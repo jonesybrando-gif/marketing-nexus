@@ -93,9 +93,10 @@ export function AuditSettingsForm({ clientId, value, rates, onSaved }: { clientI
         <div className="mt-3 flex flex-col gap-3">
         <div className="flex flex-col gap-1 sm:max-w-xs">
           <Label htmlFor="audit-lh">Page speed (Lighthouse)</Label>
-          <Select id="audit-lh" name="lighthouse" value={lighthouse} onChange={(e) => setLighthouse(e.target.value)}>
+          <Select id="audit-lh" name="lighthouse" value={lighthouse} onChange={(e) => setLighthouse(e.target.value)} aria-describedby="audit-lh-help">
             {LIGHTHOUSE_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </Select>
+          <span id="audit-lh-help" className="text-xs text-text-3">{rates.speedTester === "pagespeed" ? "Tested by Google PageSpeed Insights, from Google's servers. Free." : `Tested by DataForSEO; about ${usd(rates.lighthousePerUrl)} per page.`}</span>
         </div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="enableJs" className="mt-0.5" checked={enableJs} onChange={(e) => setEnableJs(e.target.checked)} />
@@ -120,7 +121,7 @@ export function AuditSettingsForm({ clientId, value, rates, onSaved }: { clientI
         <input type="checkbox" name="active" value="on" defaultChecked={value.active} /> Scheduled crawls on
       </label>
       <p className="rounded-md bg-surface-2 px-3 py-2 text-sm" aria-live="polite">
-        Up to <span className="font-semibold tabular">{usd(estimate)}</span> per crawl{perMonth > 0 && <> · about <span className="tabular">{usd(perMonth)}</span>/month on this schedule</>}. Billed by DataForSEO; the agency&apos;s monthly cap applies.
+        Up to <span className="font-semibold tabular">{usd(estimate)}</span> per crawl{perMonth > 0 && <> · about <span className="tabular">{usd(perMonth)}</span>/month on this schedule</>}. Billed by DataForSEO; the agency&apos;s monthly cap applies.{lighthouse !== "off" && rates.speedTester === "pagespeed" && <> Page speed tests: free (Google PageSpeed Insights).</>}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={pending}>{pending ? "Saving…" : "Save settings"}</Button>

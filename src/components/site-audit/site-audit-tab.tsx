@@ -161,7 +161,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
         <Card>
           <CardHeader>
             <CardTitle>Page speed</CardTitle>
-            <CardDescription>Google Lighthouse on mobile. Performance 0–100 (90+ is good); LCP = when the main content shows (under 2.5 s is good); CLS = how much the layout jumps (under 0.1); TBT = time the page is unresponsive (under 200 ms).</CardDescription>
+            <CardDescription>{view.lighthouse.some((r) => r.tester === "pagespeed") ? "Google PageSpeed Insights (Lighthouse) on mobile." : "Google Lighthouse on mobile, run by DataForSEO."} Performance 0–100 (90+ is good); LCP = when the main content shows (under 2.5 s is good); CLS = how much the layout jumps (under 0.1); TBT = time the page is unresponsive (under 200 ms).</CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <table className="w-full text-sm">
