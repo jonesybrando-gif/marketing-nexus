@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { CalendarClock, Check, Copy, Link2, Send } from "lucide-react";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { CalendarClock, Check, Copy, Link2, Send, UserPlus } from "lucide-react";
 import { createShareLinkAction, saveScheduleAction, sendScheduleNowAction } from "./actions";
+import { inviteUser } from "@/app/(app)/settings/team/actions";
 import { PRESET_LABEL } from "@/lib/date-ranges";
 import { SCHEDULE_RANGES, WEEKDAYS, type ScheduleFrequency, type ScheduleRange } from "@/lib/report-schedule";
 import { useFormSubmit } from "@/components/use-form-submit";
@@ -152,5 +154,49 @@ export function ScheduleForm({ clientId, values, exists }: { clientId: string; v
       {testState?.ok && <p className="text-sm text-good-ink" role="status">{testState.ok}</p>}
       {testState?.error && <p className="text-sm text-critical-ink" role="alert">{testState.error}</p>}
     </form>
+  );
+}
+
+/**
+ * Invite someone at the client to sign in and see their reports. Uses the
+ * team invite flow (Settings › Team) with the role fixed to a client login
+ * for this client: they get a one-time link to set a password.
+ */
+export function InviteClientForm({ clientId }: { clientId: string }) {
+  const [state, action, pending] = useActionState(inviteUser, undefined);
+  const form = useFormSubmit(action, state?.ok && !state.errors ? state.ok : undefined);
+  const router = useRouter();
+  // The invite action refreshes Settings › Team; refresh this page too so the new login shows in the list.
+  useEffect(() => {
+    if (state?.ok) router.refresh();
+  }, [state, router]);
+  return (
+    <div className="flex flex-col gap-3">
+      <form {...form} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <input type="hidden" name="role" value="CLIENT_USER" />
+        <input type="hidden" name="clientId" value={clientId} />
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="invite-name">Name</Label>
+          <Input id="invite-name" name="name" required maxLength={120} autoComplete="off" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="invite-email">Email</Label>
+          <Input id="invite-email" name="email" type="email" required autoComplete="off" placeholder="dana@client.com" />
+        </div>
+        <Button type="submit" disabled={pending}><UserPlus className="h-4 w-4" aria-hidden /> {pending ? "Inviting…" : "Send invite"}</Button>
+      </form>
+      {state?.errors?.map((e) => <p key={e} className="text-sm text-critical-ink" role="alert">{e}</p>)}
+      {state?.ok && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-good-bg px-3 py-2" role="status">
+          <span className="text-sm font-medium text-good-ink">{state.ok}</span>
+          {state.link && (
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 truncate text-xs">{state.link}</code>
+              <CopyButton text={state.link} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

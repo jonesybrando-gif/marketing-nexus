@@ -43,6 +43,9 @@ import { NextStepsSection } from "@/components/next-steps/next-steps-section";
 import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { CallRailTab } from "@/components/callrail/callrail-tab";
 import { SiteAuditTab } from "@/components/site-audit/site-audit-tab";
+import { ReportWorkflow } from "@/components/reports/report-workflow";
+import { ClientPreviewBanner } from "@/components/reports/client-preview-banner";
+import { sharedReportDashboards } from "@/server/dashboards/access";
 
 export const dynamic = "force-dynamic";
 
@@ -121,7 +124,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const usesRange = !["budgets", "settings", "audit"].includes(tab);
   const base = `/clients/${id}`;
   const tabHref = (t: Tab) => {
-    const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "tab" && k !== "line" && k !== "edit" && k !== "review") as [string, string][]);
+    const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "tab" && k !== "line" && k !== "edit" && k !== "review" && k !== "preview") as [string, string][]);
     if (t !== "report") q.set("tab", t);
     const s = q.toString();
     return s ? `${base}?${s}` : base;
@@ -130,7 +133,17 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
   // Sub-pages get the range and tab so their back links return to the same view.
   const keep = (href: string) => withReportQuery(href, { ...sp, tab: sp.tab ?? "report" });
-  const editHref = `${tabHref("report")}${tabHref("report").includes("?") ? "&" : "?"}edit=1`;
+  const withParam = (href: string, kv: string) => `${href}${href.includes("?") ? "&" : "?"}${kv}`;
+  const editHref = withParam(tabHref("report"), "edit=1");
+  // Staff can open the Report exactly as the client sees it (same rendering as client logins and shared links).
+  const previewing = staff && tab === "report" && sp.preview === "client";
+  const workflowHrefs = {
+    findings: tabHref("insights"),
+    summary: `${tabHref("report")}#report-summary`,
+    nextSteps: `${tabHref("dashboards")}#next-steps`,
+    preview: withParam(tabHref("report"), "preview=client"),
+    send: keep(`${base}/share`),
+  };
 
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
@@ -230,7 +243,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       {tab === "report" && staff && (
         <Suspense fallback={<SectionSkeleton tiles={6} cards={1} tallFirst={false} />}>
           <WithReport report={loadFull()}>
-            {(rep) => <ClientReportTab rep={rep} staff canEdit={canEdit} editing={sp.edit === "1"} basePath={base} query={sp} editHref={editHref} doneHref={tabHref("report")} />}
+            {(rep) => (
+              <>
+                {sp.edit !== "1" && <ReportWorkflow rep={rep} hrefs={workflowHrefs} />}
+                <ClientReportTab rep={rep} staff canEdit={canEdit} editing={sp.edit === "1"} basePath={base} query={sp} editHref={editHref} doneHref={tabHref("report")} />
+              </>
+            )}
           </WithReport>
         </Suspense>
       )}
@@ -385,30 +403,53 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     </>
   );
 
+  // The client's own header, as client logins see it above their tabs.
+  const clientHeader = (
+    <ClientReportHeader
+      name={client.name}
+      logoUrl={client.logoUrl}
+      kicker={rep.template.title}
+      isDemo={isDemo}
+      period={
+        <>
+          {rangeLabel(preset, range)}: {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
+          {cmpRange && <> · compared with {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</>}
+        </>
+      }
+      below={<DataFreshness rep={rep} staff={false} />}
+      actions={
+        <>
+          <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
+          <div className="md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
+          <ExportButtons base={exportBase} query={sp} />
+        </>
+      }
+    />
+  );
+
+  if (previewing) {
+    // Exactly the client-facing Report: the same component client logins and shared links render, with staff=false
+    // (approved summary and next steps only, client sections only, no internal notes or AI suggestions).
+    return (
+      <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
+        <ClientPreviewBanner clientName={client.name} exitHref={tabHref("report")} />
+        {clientHeader}
+        <Suspense fallback={<SectionSkeleton tiles={6} cards={2} />}>
+          <WithReport report={loadFull()}>
+            {(rep) => (
+              <>
+                <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={base} query={sp} editHref={base} doneHref={base} />
+                <ClientFacingDashboards dashboards={sharedReportDashboards(id)} rep={rep} staff={false} basePath={base} query={sp} />
+              </>
+            )}
+          </WithReport>
+        </Suspense>
+      </div>
+    );
+  }
+
   if (!staff) {
     // Client logins: their own logo and name above the tabs (the agency's branding is in the page header).
-    const clientHeader = (
-      <ClientReportHeader
-        name={client.name}
-        logoUrl={client.logoUrl}
-        kicker={rep.template.title}
-        isDemo={isDemo}
-        period={
-          <>
-            {rangeLabel(preset, range)}: {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
-            {cmpRange && <> · compared with {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</>}
-          </>
-        }
-        below={<DataFreshness rep={rep} staff={false} />}
-        actions={
-          <>
-            <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
-            <div className="md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
-            <ExportButtons base={exportBase} query={sp} />
-          </>
-        }
-      />
-    );
     return (
       <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
         {clientHeader}
