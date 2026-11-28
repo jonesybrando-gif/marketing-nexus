@@ -10,10 +10,15 @@ const TTL_SECONDS = 600;
 
 const secret = () => new TextEncoder().encode(process.env.AUTH_SECRET!);
 
-export async function createOAuthState(userId: string, agencyId: string, platform: string, clientId?: string) {
+/** Pages a connect flow can return to instead of the default (only these, so `return` can't redirect anywhere else). */
+export const OAUTH_RETURNS = { onboarding: "/onboarding" } as const;
+export type OAuthReturn = keyof typeof OAUTH_RETURNS;
+export const isOAuthReturn = (v: unknown): v is OAuthReturn => typeof v === "string" && Object.hasOwn(OAUTH_RETURNS, v);
+
+export async function createOAuthState(userId: string, agencyId: string, platform: string, clientId?: string, ret?: OAuthReturn) {
   const nonce = randomBytes(16).toString("base64url");
-  // `cid`: the client record the connection was started from, if any.
-  const state = await new SignJWT({ nonce, aid: agencyId, p: platform, ...(clientId ? { cid: clientId } : {}) })
+  // `cid`: the client record the connection was started from, if any. `ret`: where to land afterwards.
+  const state = await new SignJWT({ nonce, aid: agencyId, p: platform, ...(clientId ? { cid: clientId } : {}), ...(ret ? { ret } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
@@ -27,7 +32,22 @@ export async function verifyOAuthState(state: string, nonceCookie: string | unde
   if (!nonceCookie || payload.nonce !== nonceCookie) throw new Error("OAuth state does not match this browser session");
   if (payload.sub !== userId) throw new Error("OAuth flow was started by a different user");
   if (payload.p !== platform) throw new Error("OAuth state is for a different platform");
-  return { agencyId: String(payload.aid), clientId: typeof payload.cid === "string" ? payload.cid : null };
+  return { agencyId: String(payload.aid), clientId: typeof payload.cid === "string" ? payload.cid : null, ret: isOAuthReturn(payload.ret) ? payload.ret : null };
+}
+
+/**
+ * Where a connect flow asked to return, read from a validly signed state even
+ * when the flow failed (e.g. the user cancelled), so errors land on the page
+ * the flow started from. Only for choosing an error page; never trust it for more.
+ */
+export async function peekOAuthReturn(state: string | null): Promise<OAuthReturn | null> {
+  if (!state) return null;
+  try {
+    const { payload } = await jwtVerify(state, secret());
+    return isOAuthReturn(payload.ret) ? payload.ret : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

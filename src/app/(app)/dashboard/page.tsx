@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAgencyStaff, visibleClientsWhere } from "@/server/access";
 import { prisma } from "@/server/db";
@@ -17,6 +18,7 @@ import { SetupChecklist } from "@/components/setup-checklist";
 import { BudgetRolloverBanner } from "@/components/dashboard/budget-rollover-banner";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { Banner } from "@/components/ui/banner";
+import { buttonVariants } from "@/components/ui/button";
 import { InsightCard } from "@/components/insight-card";
 import { HomeSummary } from "@/components/dashboard/home-summary";
 import { stillCounting } from "@/lib/results";
@@ -67,7 +69,17 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
           <p className="text-sm text-text-2">You don&apos;t have any clients yet. Work through these steps and this page fills in.</p>
         </div>
         {checklist ? (
-          <SetupChecklist steps={checklist.steps} dismissible={false} />
+          <>
+            {/* Guided first client: connect, pick the account, budget, first sync, first report. */}
+            <section aria-labelledby="first-client" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-border bg-surface px-5 py-4">
+              <div className="min-w-0 flex-1 basis-72">
+                <h2 id="first-client" className="text-[15px] font-semibold">Set up your first client</h2>
+                <p className="text-sm text-text-2">Connect Google Ads, pick the client&apos;s account and see their first report. About five minutes.</p>
+              </div>
+              <Link href="/onboarding" className={buttonVariants()}>Start guided setup</Link>
+            </section>
+            <SetupChecklist steps={checklist.steps} dismissible={false} />
+          </>
         ) : (
           <p className="text-sm text-text-2">No clients are assigned to you yet. Ask an administrator to assign you a client.</p>
         )}

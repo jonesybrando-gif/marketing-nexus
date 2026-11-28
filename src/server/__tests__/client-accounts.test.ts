@@ -82,7 +82,7 @@ describe.skipIf(!hasDb)("per-client ad accounts (database)", () => {
   it("carries the client through the OAuth state", async () => {
     process.env.AUTH_SECRET ??= "test-secret-for-oauth-state-0123456789";
     const { state, nonce } = await createOAuthState("u1", agencyId, "GOOGLE_ADS", acme);
-    expect(await verifyOAuthState(state, nonce, "u1", "GOOGLE_ADS")).toEqual({ agencyId, clientId: acme });
+    expect(await verifyOAuthState(state, nonce, "u1", "GOOGLE_ADS")).toEqual({ agencyId, clientId: acme, ret: null });
     const plain = await createOAuthState("u1", agencyId, "GOOGLE_ADS");
     expect((await verifyOAuthState(plain.state, plain.nonce, "u1", "GOOGLE_ADS")).clientId).toBeNull();
   });

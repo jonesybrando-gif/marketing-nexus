@@ -38,6 +38,7 @@ export function SetupChecklist({ steps, dismissible = true, compact = false }: {
             Next: <Link href={next.href} className="font-medium text-brand-text hover:underline">{next.title}</Link>
           </span>
         )}
+        <Link href="/onboarding" className="text-text-2 hover:text-text hover:underline">Guided setup</Link>
         <span className="ml-auto">{dismiss}</span>
       </section>
     );
@@ -47,7 +48,10 @@ export function SetupChecklist({ steps, dismissible = true, compact = false }: {
       <div className="flex items-start justify-between gap-3 px-5 pt-4">
         <div>
           <h2 className="text-sm font-semibold">Get set up · {done} of {steps.length} done</h2>
-          <p className="text-xs text-text-3">A few steps to your first useful client report.{next && <> Next: <Link href={next.href} className="text-brand-text hover:underline">{next.title.toLowerCase()}</Link>.</>}</p>
+          <p className="text-xs text-text-3">
+            A few steps to your first useful client report.{next && <> Next: <Link href={next.href} className="text-brand-text hover:underline">{next.title.toLowerCase()}</Link>.</>}{" "}
+            Or follow the <Link href="/onboarding" className="text-brand-text hover:underline">guided setup</Link> for your first client.
+          </p>
         </div>
         {dismiss}
       </div>
