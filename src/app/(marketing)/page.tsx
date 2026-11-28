@@ -2,67 +2,74 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { Clock3, Eye, FileCheck2, ListChecks, ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/server/auth";
 import { appLink, site } from "@/lib/site";
 import { AiDemo } from "./ai-demo";
+import { DESCRIPTION, FAQ, FOUNDER_NOTE, INTEGRATIONS, TITLE } from "./content";
 import { EarlyAccessForm } from "./early-access-form";
 import { PacingBoard } from "./pacing-board";
-import { ProductTour } from "./product-tour";
+import { ActionQueueView, HeroPreview, NextStepsView, ReportView, SeoView } from "./product-views";
+import { TrackedLink } from "./site-header";
 import { CTA_COOKIE, isCtaVariant, type CtaVariant } from "./signup-copy";
 
 export const dynamic = "force-dynamic";
 
-const DESCRIPTION =
-  "Go beyond traditional reporting. Marketing Nexus analyzes your advertising, SEO and analytics data to uncover opportunities, find what's holding you back and recommend the next steps to generate more leads, customers and revenue.";
+const SITE_URL = "https://www.marketingnexus.us/";
 
 export const metadata: Metadata = {
-  title: { absolute: `${site.appName}: AI marketing intelligence that shows agencies how to grow results` },
+  title: { absolute: TITLE },
   description: DESCRIPTION,
-  alternates: { canonical: "https://www.marketingnexus.us/" },
+  alternates: { canonical: SITE_URL },
   openGraph: {
-    title: "Don’t just see your results. Know how to grow them.",
+    title: TITLE,
     description: DESCRIPTION,
-    url: "https://www.marketingnexus.us/",
+    url: SITE_URL,
     siteName: site.appName,
     type: "website",
   },
 };
 
-const SOURCES = ["Google Ads", "Local Services Ads", "Meta Ads", "Google Analytics 4", "Search Console", "Keyword rankings", "CallRail"];
+// Structured data: no price, no rating (neither exists yet). FAQ answers are the visible answers.
+function jsonLd() {
+  const graph = [
+    { "@type": "Organization", "@id": `${SITE_URL}#org`, name: site.company, url: SITE_URL },
+    {
+      "@type": "SoftwareApplication",
+      name: site.appName,
+      url: SITE_URL,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      description: DESCRIPTION,
+      publisher: { "@id": `${SITE_URL}#org` },
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+    },
+  ];
+  return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
+}
 
-const FAQ: { q: string; a: React.ReactNode }[] = [
-  {
-    q: "What does the AI actually do?",
-    a: "It reads one client's figures across every connected source for the period you're looking at: ad results, calls, website visits and goals, organic search and keyword rankings. It writes what the data shows, what may explain it, and what to do next, citing the numbers it used, and answers your questions about that client's data. On your home screen it can also write a short briefing across all your clients when you ask. It never changes anything in your accounts, and nothing it writes reaches a client until you've approved it.",
-  },
-  {
-    q: "Which data sources can I connect?",
-    a: "Google Ads, Google Local Services Ads, Meta Ads, Google Analytics 4, Google Search Console, CallRail, and keyword rank tracking and technical site audits (both with your DataForSEO account). Some Google and Meta connections are still completing those platforms' app reviews, so we set them up with you during early access. Microsoft Advertising is next.",
-  },
-  {
-    q: "How fresh is the data?",
-    a: "Marketing Nexus checks every connected source every hour, and keyword positions update daily. Google and Meta can take a day or two to finish counting recent conversions, and Search Console's own data runs about two days behind, so the most recent days are marked as still counting.",
-  },
-  {
-    q: "Does it change anything in my accounts?",
-    a: "No. Marketing Nexus only reads reporting data. It never creates, changes or pauses campaigns, ads, budgets or website settings, and you can disconnect any source at any time.",
-  },
-  {
-    q: "How does budget pacing work?",
-    a: "Set each client's monthly budget once; it repeats every month. Marketing Nexus compares spend with budget every hour, forecasts where the month will land, shows the daily spend that lands on budget, and alerts you when a client drifts over or under.",
-  },
-  {
-    q: "Can my clients see their results?",
-    a: "Yes. Send branded reports weekly or monthly by private link or PDF, or give each client a login to their own dashboard.",
-  },
-  {
-    q: "What happens after I enter my email?",
-    a: "We email you an invitation to book a setup call. On the call we connect your first client's ad accounts, Google Analytics, Search Console and rankings together, so you start with your own data. There's nothing to install and no card to enter.",
-  },
-  {
-    q: "What does it cost?",
-    a: "Marketing Nexus is in early access while we onboard agencies one at a time. We'll walk you through pricing on your setup call, before you commit to anything.",
-  },
+const OUTCOMES = [
+  { t: "Catch issues earlier", d: "Know when client performance changes instead of discovering problems during the monthly reporting cycle." },
+  { t: "Manage budgets with confidence", d: "See where spending is headed and what daily spend is needed to stay on target." },
+  { t: "Give your team clear priorities", d: "Help account managers understand which clients need attention and where to focus first." },
+  { t: "Spend less time assembling reports", d: "Turn connected marketing data and approved insights into clear client communication." },
+];
+
+const SHIFT = [
+  { from: "Opening every account, every morning", to: "One ranked queue across all your clients" },
+  { from: "An hour of digging when a number moves", to: "An answer with the figures behind it" },
+  { from: "Finding budget problems at month-end", to: "A forecast and the daily spend that fixes it" },
+  { from: "Assembling reports by hand", to: "Approved summaries in a branded report" },
+];
+
+const STEPS = [
+  { t: "Connect your accounts", d: "Connect supported advertising and analytics platforms and organize them by client." },
+  { t: "Set your budgets and priorities", d: "Configure client budgets and the monitoring settings that apply." },
+  { t: "Know what needs attention", d: "Review performance changes, budget forecasts and recommended next steps." },
+  { t: "Act and communicate", d: "Prioritize the work that matters and share approved insights through branded client reports." },
 ];
 
 export default async function HomePage() {
@@ -74,225 +81,427 @@ export default async function HomePage() {
 
   return (
     <>
-      <section className="mn-hero mn-wrap" aria-labelledby="hero-title">
-        <p className="mn-eyebrow mn-eyebrow-caps">AI-Powered Marketing Intelligence for Agencies</p>
-        <h1 id="hero-title">
-          <span className="mn-h1-line">Don&rsquo;t just see your results.</span>{" "}
-          <span className="mn-h1-line mn-h1-accent">Know how to grow them.</span>
-        </h1>
-        <p className="mn-lede">
-          Go beyond traditional reporting. {site.appName} analyzes your advertising, SEO, and analytics data to uncover opportunities, identify what&rsquo;s
-          holding you back, and recommend the next steps to generate more leads, win more customers, and drive more revenue.
-        </p>
-        <EarlyAccessForm position="hero" variant={variant} />
-      </section>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd() }} />
 
-      <section className="mn-wrap mn-demo-wrap" aria-label="Try it: ask about a sample client">
-        <AiDemo />
-      </section>
-
-      <section className="mn-wrap mn-sources" aria-label="Data sources">
-        <p>Answers from every source a client is judged on</p>
-        <ul>
-          {SOURCES.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="mn-dark" aria-labelledby="problem-title">
-        <div className="mn-wrap mn-dark-inner">
-          <h2 id="problem-title">Your data lives in five places. The answers live in none of them.</h2>
-          <ul className="mn-pains">
-            <li>
-              <strong>Every channel tells half the story.</strong>
-              <span>Ads look fine, organic is down, and nothing shows how the two connect.</span>
-            </li>
-            <li>
-              <strong>Dashboards show what. Clients ask why.</strong>
-              <span>Every &ldquo;why did leads drop?&rdquo; starts an hour of digging.</span>
-            </li>
-            <li>
-              <strong>Budget problems surface on the 31st.</strong>
-              <span>By then the money is spent and the call is awkward.</span>
-            </li>
-            <li>
-              <strong>Reports eat the week.</strong>
-              <span>Time spent assembling numbers is time not spent improving them.</span>
-            </li>
-          </ul>
+      {/* 1. Hero */}
+      <section className="mn-hero" aria-labelledby="hero-title">
+        <div className="mn-wrap mn-hero-grid">
+          <div className="mn-hero-copy">
+            <p className="mn-eyebrow">The intelligent command center for agencies</p>
+            <h1 id="hero-title">
+              <span className="mn-h1-line">Know which clients need attention.</span> <span className="mn-h1-line mn-h1-quiet">Know exactly what to do next.</span>
+            </h1>
+            <p className="mn-lede">
+              {site.appName} monitors your clients&rsquo; advertising, SEO and analytics in one place, helping your team catch performance issues, stay on budget and
+              prioritize the work that matters most.
+            </p>
+            <EarlyAccessForm position="hero" variant={variant} />
+            <TrackedLink href="#product" event="cta_secondary_click" params={{ position: "hero" }} className="mn-text-link">
+              See how it works <span aria-hidden>→</span>
+            </TrackedLink>
+          </div>
+          <div className="mn-hero-visual">
+            <HeroPreview />
+          </div>
         </div>
       </section>
 
-      <section id="product" className="mn-wrap mn-feature" aria-labelledby="f1">
-        <div className="mn-feature-copy">
-          <p className="mn-kicker">Cross-channel intelligence</p>
-          <h2 id="f1" className="mn-h2">See how paid, organic and your website affect each other.</h2>
-          <p className="mn-body">
-            When leads drop, {site.appName} checks every channel at once: whether paid traffic changed, whether organic clicks fell, which rankings moved and whether
-            the website still converts. You get one answer instead of five dashboards.
-          </p>
-          <ul className="mn-checks">
-            <li>See every channel&apos;s change side by side, so you know where to look first</li>
-            <li>AI points out where paid and organic results moved together, citing each source&apos;s figures</li>
-            <li>Never double-count: ad conversions and website goals are kept apart</li>
+      {/* 2. Integrations */}
+      <section className="mn-integrations" aria-labelledby="int-title">
+        <div className="mn-wrap">
+          <h2 id="int-title" className="mn-int-title">
+            Your clients&rsquo; marketing data. Finally connected.
+          </h2>
+          <ul className="mn-int-list">
+            {INTEGRATIONS.map((i) => (
+              <li key={i.name} className={i.status ? "is-soon" : undefined}>
+                <span className="mn-glyph" style={{ background: i.color, color: i.ink ?? "#fff" }} aria-hidden>
+                  {i.glyph}
+                </span>
+                <span className="mn-int-name">
+                  {i.name}
+                  {i.status && <span className="mn-int-status">{i.status}</span>}
+                </span>
+              </li>
+            ))}
           </ul>
+          <p className="mn-int-note">Rank tracking and site audits run on your own DataForSEO account. Product names are trademarks of their owners; no endorsement implied.</p>
         </div>
-        <figure className="mn-shot mn-channels" aria-label="One client's channels side by side. Sample data.">
-          <div className="mn-shot-head">
-            <span>Harbor Dental, October so far</span>
-            <span className="mn-sample">Sample data</span>
-          </div>
-          <div className="mn-channel-grid">
-            <div className="mn-channel"><span className="mn-src src-ads">Paid</span><strong>118</strong><span>leads</span><em className="tone-down">-10%</em></div>
-            <div className="mn-channel"><span className="mn-src src-sc">Organic</span><strong>1,702</strong><span>search clicks</span><em className="tone-down">-26%</em></div>
-            <div className="mn-channel"><span className="mn-src src-rank">Rankings</span><strong>11 of 24</strong><span>in the top 10</span><em className="tone-down">-3</em></div>
-            <div className="mn-channel"><span className="mn-src src-ga">Website</span><strong>152</strong><span>goals completed</span><em className="tone-down">-19%</em></div>
-          </div>
-          <div className="mn-connect">
-            <span className="mn-insight-kind">What lines up</span>
-            <p>Website goals from organic search fell by 19 in the same weeks two rankings slipped; goals from paid search fell by 17. The rankings are the first thing to check.</p>
-          </div>
-        </figure>
       </section>
 
-      <section className="mn-wrap mn-feature mn-feature-flip" aria-labelledby="f2">
-        <div className="mn-feature-copy">
-          <p className="mn-kicker">SEO and keyword rankings</p>
-          <h2 id="f2" className="mn-h2">Know when rankings move, and what moved with them.</h2>
-          <p className="mn-body">
-            Daily keyword positions sit beside Search Console clicks and Google Analytics goals from organic search, so you can see whether a ranking change
-            lines up with a change in traffic and leads, and decide what to look into first.
-          </p>
-          <ul className="mn-checks">
-            <li>Daily rank tracking for the keywords that matter to each client</li>
-            <li>Search Console queries and pages, with clicks, impressions and position</li>
-            <li>Website visits and goals from Google Analytics 4, by channel and landing page</li>
-          </ul>
-        </div>
-        <figure className="mn-shot" aria-label="Keyword rankings for one client. Sample data.">
-          <div className="mn-shot-head">
-            <span>Keyword rankings, last 30 days</span>
-            <span className="mn-sample">Sample data</span>
+      {/* 3. Pain points and outcomes */}
+      <section id="why" className="mn-dark mn-section" aria-labelledby="why-title">
+        <div className="mn-wrap">
+          <div className="mn-split-head">
+            <h2 id="why-title" className="mn-h2">
+              Managing more clients shouldn&rsquo;t mean more chaos.
+            </h2>
+            <p className="mn-body">
+              As your agency grows, so does the time spent checking accounts, monitoring budgets, investigating performance changes and preparing client reports.{" "}
+              {site.appName} brings that work together so your team can focus on improving results.
+            </p>
           </div>
-          <table className="mn-rank">
+          <ol className="mn-outcomes">
+            {OUTCOMES.map((o, i) => (
+              <li key={o.t}>
+                <span className="mn-outcome-n" aria-hidden>
+                  0{i + 1}
+                </span>
+                <h3>{o.t}</h3>
+                <p>{o.d}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* 4. Command center */}
+      <div id="product">
+        <section id="command-center" className="mn-section" aria-labelledby="cc-title">
+          <div className="mn-wrap">
+            <div className="mn-split-head">
+              <div>
+                <p className="mn-kicker">Agency command center</p>
+                <h2 id="cc-title" className="mn-h2">
+                  Start every day knowing where to focus.
+                </h2>
+              </div>
+              <div>
+                <p className="mn-body">
+                  See which client accounts need attention, understand why they have been flagged and prioritize the work that matters most, without opening multiple
+                  platforms.
+                </p>
+                <ul className="mn-checks">
+                  <li>Monitor performance across your whole client portfolio</li>
+                  <li>Spot budget and performance issues as they develop</li>
+                  <li>Work through clients by urgency, critical first</li>
+                  <li>See the evidence behind every flag</li>
+                </ul>
+              </div>
+            </div>
+            <ActionQueueView />
+            <div className="mn-cc-foot">
+              <div className="mn-cc-explain">
+                <h3 className="mn-h3">Monitoring that runs itself. AI when you ask.</h3>
+                <dl className="mn-def">
+                  <div>
+                    <dt>Every hour, automatically</dt>
+                    <dd>The queue, budget forecasts and alerts are calculated from each client&rsquo;s data. No AI involved, nothing to set off.</dd>
+                  </div>
+                  <div>
+                    <dt>When you click Brief me</dt>
+                    <dd>AI writes a short briefing across all your clients: what changed, who needs you today and which budgets are at risk.</dd>
+                  </div>
+                  <div>
+                    <dt>From recommendation to plan</dt>
+                    <dd>Next steps start as drafts only your team sees. Approve one and it becomes the plan your client sees; mark it done when it&rsquo;s done.</dd>
+                  </div>
+                </dl>
+              </div>
+              <NextStepsView />
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* 5. Budget pacing */}
+      <section id="budget-pacing" className="mn-section mn-section-alt" aria-labelledby="bp-title">
+        <div className="mn-wrap">
+          <div className="mn-split-head">
+            <div>
+              <p className="mn-kicker">Proactive budget management</p>
+              <h2 id="bp-title" className="mn-h2">
+                Know where every budget is headed.
+              </h2>
+            </div>
+            <div>
+              <p className="mn-body">Monitor advertising spend throughout the month, forecast where budgets will land and see the daily spend needed to stay on target.</p>
+              <p className="mn-pull">
+                Fix the budget on the 9th, not the 31st. <span>{site.appName} flags it; your team makes the change in the ad platform.</span>
+              </p>
+            </div>
+          </div>
+          <PacingBoard />
+          <dl className="mn-specs">
+            <div>
+              <dt>Hourly pacing</dt>
+              <dd>Spend is compared with every budget each hour.</dd>
+            </div>
+            <div>
+              <dt>Forecast and daily target</dt>
+              <dd>Where the month will land, and the daily spend that lands on budget.</dd>
+            </div>
+            <div>
+              <dt>Alerts</dt>
+              <dd>Overspending, underspending, sudden spikes and stalled spend.</dd>
+            </div>
+            <div>
+              <dt>Any level</dt>
+              <dd>Budgets for a client, a platform account or a single campaign.</dd>
+            </div>
+            <div>
+              <dt>Monthly or flight</dt>
+              <dd>Repeat every month, or set a custom date range that doesn&rsquo;t repeat.</dd>
+            </div>
+            <div>
+              <dt>Budget history</dt>
+              <dd>Every revision is kept, so you can see what changed and when.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      {/* 6. Cross-channel intelligence */}
+      <section id="intelligence" className="mn-section" aria-labelledby="ai-title">
+        <div className="mn-wrap">
+          <div className="mn-split-head">
+            <div>
+              <p className="mn-kicker">Cross-channel marketing intelligence</p>
+              <h2 id="ai-title" className="mn-h2">
+                Stop switching between dashboards to find the answer.
+              </h2>
+            </div>
+            <p className="mn-body">
+              {site.appName} brings advertising, organic search, website analytics and other connected data together to help explain performance changes and identify
+              meaningful next steps. Every answer separates what the data shows from what may explain it.
+            </p>
+          </div>
+          <AiDemo />
+        </div>
+      </section>
+
+      {/* 7. SEO */}
+      <section id="seo" className="mn-section mn-section-alt" aria-labelledby="seo-title">
+        <div className="mn-wrap mn-feature">
+          <div className="mn-feature-copy">
+            <p className="mn-kicker">Organic search intelligence</p>
+            <h2 id="seo-title" className="mn-h2">
+              See what changed in search, and why it matters.
+            </h2>
+            <p className="mn-body">
+              Connect keyword rankings, Search Console data and website analytics to understand how changes in organic visibility relate to traffic, conversions and client
+              performance.
+            </p>
+            <ul className="mn-checks">
+              <li>Daily keyword positions, with the changes that matter highlighted</li>
+              <li>Search Console clicks, impressions and queries</li>
+              <li>Organic traffic, website goals and landing page performance from GA4</li>
+              <li>Scheduled technical site audits with a health score and fixes</li>
+            </ul>
+          </div>
+          <SeoView />
+        </div>
+      </section>
+
+      {/* 8. Client reporting */}
+      <section id="reporting" className="mn-section" aria-labelledby="rep-title">
+        <div className="mn-wrap mn-feature mn-feature-flip">
+          <div className="mn-feature-copy">
+            <p className="mn-kicker">Client reporting</p>
+            <h2 id="rep-title" className="mn-h2">
+              Turn better insights into better client conversations.
+            </h2>
+            <p className="mn-body">
+              Give clients a clear understanding of what happened, what it means and what your team is doing next, with branded reports that are easy to understand.
+            </p>
+            <dl className="mn-def mn-def-tight">
+              <div>
+                <dt>Shareable links</dt>
+                <dd>Live report links, with an optional password and expiry date.</dd>
+              </div>
+              <div>
+                <dt>Client portal</dt>
+                <dd>Give each client a login to their own dashboard.</dd>
+              </div>
+              <div>
+                <dt>Scheduled PDFs</dt>
+                <dd>Branded reports emailed weekly or monthly.</dd>
+              </div>
+            </dl>
+            <p className="mn-assure">
+              <FileCheck2 aria-hidden size={18} /> Your agency reviews AI-generated insights before they are shared with clients.
+            </p>
+          </div>
+          <ReportView />
+        </div>
+      </section>
+
+      {/* 9. Productivity and difference */}
+      <section id="productivity" className="mn-section mn-section-alt" aria-labelledby="prod-title">
+        <div className="mn-wrap">
+          <div className="mn-split-head">
+            <h2 id="prod-title" className="mn-h2">
+              Grow your agency without growing your workload at the same rate.
+            </h2>
+            <p className="mn-body">
+              Spend less time checking dashboards, investigating routine performance changes and assembling reports. Give your team more time for strategy, optimization
+              and client relationships.
+            </p>
+          </div>
+          <div className="mn-diff" role="list" aria-label="How Marketing Nexus differs">
+            <div role="listitem">
+              <p className="mn-diff-who">Reporting tools</p>
+              <p className="mn-diff-what">tell you what happened.</p>
+            </div>
+            <div role="listitem">
+              <p className="mn-diff-who">Intelligence tools</p>
+              <p className="mn-diff-what">help explain why.</p>
+            </div>
+            <div role="listitem" className="is-us">
+              <p className="mn-diff-who">{site.appName}</p>
+              <p className="mn-diff-what">shows what needs attention and what to do next.</p>
+            </div>
+          </div>
+          <table className="mn-shift">
+            <caption className="mn-sr">Where the time goes, before and with Marketing Nexus</caption>
             <thead>
               <tr>
-                <th scope="col">Keyword</th>
-                <th scope="col">Position</th>
-                <th scope="col">Change</th>
-                <th scope="col">Clicks</th>
+                <th scope="col">Where the time goes today</th>
+                <th scope="col">With {site.appName}</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td>emergency dentist</td><td>6</td><td className="tone-down">▼ 4</td><td>212</td></tr>
-              <tr><td>dentist near me</td><td>9</td><td className="tone-down">▼ 6</td><td>148</td></tr>
-              <tr><td>teeth whitening harbor city</td><td>2</td><td className="tone-up">▲ 3</td><td>96</td></tr>
-              <tr><td>dental implants cost</td><td>4</td><td className="tone-up">▲ 1</td><td>74</td></tr>
-              <tr><td>invisalign harbor city</td><td>11</td><td className="tone-flat">—</td><td>31</td></tr>
+              {SHIFT.map((s) => (
+                <tr key={s.from}>
+                  <td>{s.from}</td>
+                  <td>{s.to}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        </figure>
+        </div>
       </section>
 
-      <section className="mn-wrap mn-feature" aria-labelledby="f3">
-        <div className="mn-feature-copy">
-          <p className="mn-kicker">Budget pacing</p>
-          <h2 id="f3" className="mn-h2">Fix the budget on the 9th, not the 31st.</h2>
-          <p className="mn-body">
-            Spend is checked against every client&apos;s budget every hour. You see where the month will land, the daily spend that lands on budget, and an alert
-            when a client drifts.
-          </p>
-          <ul className="mn-checks">
-            <li>Month-end forecast for every client and campaign budget</li>
-            <li>The exact daily spend that lands on budget</li>
-            <li>Alerts for overspend, underspend, spend spikes and stalled campaigns</li>
+      {/* 10. How it works */}
+      <section id="how" className="mn-section" aria-labelledby="how-title">
+        <div className="mn-wrap">
+          <h2 id="how-title" className="mn-h2 mn-h2-narrow">
+            From connected data to confident decisions.
+          </h2>
+          <ol className="mn-how">
+            {STEPS.map((s, i) => (
+              <li key={s.t}>
+                <span className="mn-how-n" aria-hidden>
+                  {i + 1}
+                </span>
+                <h3>{s.t}</h3>
+                <p>{s.d}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* 11. Founder credibility and trust */}
+      <section id="trust" className="mn-section mn-section-alt" aria-labelledby="trust-title">
+        <div className="mn-wrap mn-trust">
+          <div>
+            <p className="mn-kicker">Built for agencies</p>
+            <h2 id="trust-title" className="mn-h2">
+              Built by agency operators. For agency operators.
+            </h2>
+            <p className="mn-body">
+              {site.appName} was built from firsthand experience managing paid media and digital marketing across large client portfolios. It is designed around the
+              everyday work agency teams do, from budget pacing and performance monitoring to reporting and client communication.
+            </p>
+            {FOUNDER_NOTE && <p className="mn-body mn-founder">{FOUNDER_NOTE}</p>}
+          </div>
+          <ul className="mn-trust-list">
+            <li>
+              <Eye aria-hidden size={20} />
+              <div>
+                <h3>Only reads your data</h3>
+                <p>{site.appName} never creates, edits or pauses campaigns, ads or budgets. No automatic changes, ever.</p>
+              </div>
+            </li>
+            <li>
+              <ShieldCheck aria-hidden size={20} />
+              <div>
+                <h3>You approve what clients see</h3>
+                <p>AI summaries and next steps stay drafts until your team approves them.</p>
+              </div>
+            </li>
+            <li>
+              <ListChecks aria-hidden size={20} />
+              <div>
+                <h3>Every figure has a source</h3>
+                <p>Answers name the platform and the numbers they used. Ad conversions and website goals are kept apart.</p>
+              </div>
+            </li>
+            <li>
+              <Clock3 aria-hidden size={20} />
+              <div>
+                <h3>Fresh, and honest about it</h3>
+                <p>Sources are checked hourly and rankings daily. Recent days still being counted are marked.</p>
+              </div>
+            </li>
+            <li>
+              <FileCheck2 aria-hidden size={20} />
+              <div>
+                <h3>Documented data handling</h3>
+                <p>
+                  Read the <Link href="/privacy">privacy policy</Link> and <Link href="/privacy#google">how we handle Google data</Link>.
+                </p>
+              </div>
+            </li>
           </ul>
         </div>
-        <PacingBoard />
       </section>
 
-      <section id="how" className="mn-wrap mn-section" aria-labelledby="tour-title">
-        <h2 id="tour-title" className="mn-h2 mn-center">From data to decisions in four steps.</h2>
-        <ProductTour />
-      </section>
-
-      <section id="why" className="mn-wrap mn-section" aria-labelledby="why-title">
-        <h2 id="why-title" className="mn-h2">Why agencies choose {site.appName}</h2>
-        <div className="mn-why">
-          <div>
-            <h3>Answers, not more dashboards</h3>
-            <p>Every insight says what happened, what may explain it and what to do, with the figures behind it.</p>
-          </div>
-          <div>
-            <h3>Paid and organic in one view</h3>
-            <p>See how ads, rankings, search and the website move together for each client.</p>
-          </div>
-          <div>
-            <h3>No more budget surprises</h3>
-            <p>Hourly pacing, month-end forecasts and alerts keep every client on plan.</p>
-          </div>
-          <div>
-            <h3>Reports clients understand</h3>
-            <p>Branded, plain-English reports and client logins, sent on your schedule.</p>
-          </div>
-          <div>
-            <h3>Hands off your accounts</h3>
-            <p>{site.appName} only reads data. It never changes a campaign, budget or website setting, and data from Google Analytics and Search Console is used only to build your reports. <Link href="/privacy#google">How we handle Google data</Link>.</p>
-          </div>
-          <div>
-            <h3>Your morning in one screen</h3>
-            <p>Every client that needs attention, most urgent first, with the evidence, the budget impact and the next step. Ask for an AI briefing when you want one.</p>
-          </div>
-          <div>
-            <h3>Technical SEO audits</h3>
-            <p>Scheduled site crawls give each client a health score and a list of issues with how to fix them, on your own DataForSEO account.</p>
-          </div>
-          <div>
-            <h3>Built by agency operators</h3>
-            <p>Designed by people who have run paid media and SEO for many clients, around the work agencies do every week.</p>
+      {/* 12. Early access */}
+      <section id="start" className="mn-section" aria-labelledby="start-title">
+        <div className="mn-wrap">
+          <div className="mn-start">
+            <div>
+              <p className="mn-kicker mn-kicker-dark">Early access</p>
+              <h2 id="start-title">See what {site.appName} can uncover in your own accounts.</h2>
+              <p className="mn-start-sub">
+                We&rsquo;re onboarding agencies through early access. Connect your first client with our team and experience {site.appName} using your own marketing data.
+              </p>
+              <ol className="mn-start-steps">
+                <li>Enter your work email.</li>
+                <li>Receive an invitation to schedule a setup call.</li>
+                <li>Connect your first client with our team.</li>
+                <li>Explore your insights, budget forecasts and reporting.</li>
+              </ol>
+            </div>
+            <div className="mn-start-form">
+              <EarlyAccessForm position="start" variant={variant} tone="dark" />
+              <p className="mn-start-signin">
+                Already have an account? <a href={appLink("/login")}>Sign in</a>
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      <section id="start" className="mn-wrap mn-section" aria-labelledby="start-title">
-        <div className="mn-start">
+      {/* 13. FAQ */}
+      <section id="faq" className="mn-section mn-section-tight" aria-labelledby="faq-title">
+        <div className="mn-wrap mn-faq">
+          <h2 id="faq-title" className="mn-h2">
+            Questions agencies ask
+          </h2>
           <div>
-            <h2 id="start-title">See your own clients&apos; answers this week.</h2>
-            <ol className="mn-start-steps">
-              <li><strong>Enter your work email.</strong> That&apos;s the whole form.</li>
-              <li><strong>Get an invitation by email.</strong> Pick a time for your setup call.</li>
-              <li><strong>Connect your first client together.</strong> Ads, Analytics, Search Console and rankings.</li>
-              <li><strong>Start with your own data.</strong> Insights, a pacing forecast and a first report.</li>
-            </ol>
-          </div>
-          <div className="mn-start-form">
-            <p className="mn-start-label">Early access</p>
-            <p className="mn-start-sub">We&apos;re onboarding agencies one at a time.</p>
-            <EarlyAccessForm position="start" variant={variant} tone="dark" />
-            <p className="mn-start-signin">
-              Already have an account? <a href={appLink("/login")}>Sign in</a>
-            </p>
+            {FAQ.map((f, i) => (
+              <details key={f.q} open={i === 0}>
+                <summary>
+                  <h3>{f.q}</h3>
+                  <span className="mn-plus" aria-hidden />
+                </summary>
+                <p>{f.a}</p>
+              </details>
+            ))}
           </div>
         </div>
       </section>
 
-      <section id="faq" className="mn-wrap mn-section mn-faq" aria-labelledby="faq-title">
-        <h2 id="faq-title" className="mn-h2">Questions</h2>
-        <div>
-          {FAQ.map((f, i) => (
-            <details key={f.q} open={i === 0}>
-              <summary>{f.q}</summary>
-              <p>{f.a}</p>
-            </details>
-          ))}
+      {/* 14. Final CTA */}
+      <section className="mn-final" aria-labelledby="final-title">
+        <div className="mn-wrap mn-final-inner">
+          <h2 id="final-title">Run your agency with fewer surprises.</h2>
+          <p>Know what changed, understand what matters and give your team a clear direction for what to do next.</p>
+          <EarlyAccessForm position="final" variant={variant} />
         </div>
-      </section>
-
-      <section className="mn-wrap mn-final" aria-labelledby="final-title">
-        <h2 id="final-title">Stop reading reports. Start acting on them.</h2>
-        <p>All your marketing data in one place, with answers you can act on.</p>
-        <EarlyAccessForm position="final" variant={variant} />
       </section>
     </>
   );
