@@ -1,6 +1,7 @@
-// Budget pacing, drawn with sample data: one client's month (figures and a
-// chart of actual spend, forecast and budget) beside the agency-wide pace of
-// every client. Server-rendered SVG. Every figure comes from ./sample-data.
+// Budget pacing, drawn with sample data: the five figures that matter for one
+// client's month, a chart of actual spend, forecast and budget, and (from
+// 640px) every client's pace. Server-rendered SVG. Every figure comes from
+// ./sample-data.
 
 import { DAY, DAYS_IN_MONTH, DAYS_LEFT, HARBOR, HARBOR_DAILY_CUMULATIVE, HARBOR_PACE, MONTH, PACED, currentDaily, paceOf, signedUsd, usd } from "./sample-data";
 
@@ -20,45 +21,44 @@ const STATUS = { over: "Over pace", under: "Under pace", ok: "On pace" } as cons
 
 export function PacingBoard() {
   return (
-    <figure className="mn-frame mn-pacing" aria-label={`Example: budget pacing on day ${DAY} of ${DAYS_IN_MONTH}. Sample data.`}>
+    <figure className="mn-frame mn-pacing" aria-label={`Example: budget pacing for one client on day ${DAY} of ${DAYS_IN_MONTH}, beside every client's forecast. Sample data.`}>
       <div className="mn-frame-bar">
         <span className="mn-frame-title">
-          Budget pacing <span className="muted">· {MONTH}, day {DAY} of {DAYS_IN_MONTH}</span>
+          {HARBOR.name} <span className="muted">· {MONTH}, day {DAY} of {DAYS_IN_MONTH}</span>
         </span>
         <span className="mn-sample">Sample data</span>
       </div>
 
+      <dl className="mn-pace-kpis">
+        <div>
+          <dt>Monthly budget</dt>
+          <dd>{usd(HARBOR.budget)}</dd>
+        </div>
+        <div>
+          <dt>Actual spend</dt>
+          <dd>{usd(HARBOR.spent)}</dd>
+        </div>
+        <div>
+          <dt>Forecast</dt>
+          <dd>{usd(HARBOR_PACE.forecast)}</dd>
+        </div>
+        <div className="is-over">
+          <dt>
+            <span className="mn-dot mn-dot-critical" aria-hidden /> Over budget
+          </dt>
+          <dd>{signedUsd(HARBOR_PACE.variance)}</dd>
+        </div>
+        <div className="is-rec">
+          <dt>Recommended daily spend</dt>
+          <dd>
+            {usd(HARBOR_PACE.required)}
+            <span className="mn-kpi-sub">now {usd(currentDaily(HARBOR.spent))} a day</span>
+          </dd>
+        </div>
+      </dl>
+
       <div className="mn-pacing-body">
         <div className="mn-pacing-detail">
-          <div className="mn-pacing-head">
-            <p className="mn-pacing-client">{HARBOR.name}</p>
-            <p className="mn-flag mn-flag-over">
-              <span className="mn-dot mn-dot-critical" aria-hidden /> Forecast {usd(HARBOR_PACE.variance)} over budget by Oct 31
-            </p>
-          </div>
-          <dl className="mn-figs">
-            <div>
-              <dt>Monthly budget</dt>
-              <dd>{usd(HARBOR.budget)}</dd>
-            </div>
-            <div>
-              <dt>Spent so far</dt>
-              <dd>{usd(HARBOR.spent)}</dd>
-            </div>
-            <div>
-              <dt>Forecast</dt>
-              <dd>
-                {usd(HARBOR_PACE.forecast)} <span className="mn-figs-sub tone-down">{signedUsd(HARBOR_PACE.variance)}</span>
-              </dd>
-            </div>
-            <div>
-              <dt>Needed per day</dt>
-              <dd>
-                {usd(HARBOR_PACE.required)} <span className="mn-figs-sub muted">now {usd(currentDaily(HARBOR.spent))}</span>
-              </dd>
-            </div>
-          </dl>
-
           <div className="mn-chart">
             <svg
               viewBox={`0 0 ${W} ${H}`}
@@ -93,7 +93,7 @@ export function PacingBoard() {
           </div>
         </div>
 
-        <div className="mn-pacing-agency">
+        <div className="mn-pacing-agency hide-sm">
           <p className="mn-pane-title">
             All clients <span className="muted">· forecast vs budget</span>
           </p>
@@ -101,8 +101,8 @@ export function PacingBoard() {
             <thead>
               <tr>
                 <th scope="col">Client</th>
-                <th scope="col" className="num hide-sm">Budget</th>
-                <th scope="col" className="num hide-sm">Forecast</th>
+                <th scope="col" className="num">Budget</th>
+                <th scope="col" className="num">Forecast</th>
                 <th scope="col">Pace</th>
               </tr>
             </thead>
@@ -113,13 +113,10 @@ export function PacingBoard() {
                   <tr key={c.name} className={c.name === HARBOR.name ? "is-selected" : undefined}>
                     <th scope="row">
                       {c.name}
-                      <span className="mn-cell-sub">
-                        <span className="show-sm">{usd(p.forecast)} of {usd(c.budget)} · </span>
-                        {c.platforms}
-                      </span>
+                      <span className="mn-cell-sub">{c.platforms}</span>
                     </th>
-                    <td className="num hide-sm">{usd(c.budget)}</td>
-                    <td className="num hide-sm">{usd(p.forecast)}</td>
+                    <td className="num">{usd(c.budget)}</td>
+                    <td className="num">{usd(p.forecast)}</td>
                     <td>
                       <span className="mn-pace">
                         <span className="mn-pace-bar" aria-hidden>

@@ -17,11 +17,11 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "How is it different from traditional reporting tools?",
-    a: "Reporting tools show what happened, usually once a month. Marketing Nexus is built for the days in between: it ranks the clients that need attention, forecasts where each budget will land, explains changes across channels with the figures behind them, and turns what you approve into the client report.",
+    a: "Traditional reporting workflows show what happened, usually once a month. Marketing Nexus is built for the days in between: it ranks the clients that need attention, forecasts where each budget will land, helps explain changes across channels with the figures behind them, and turns the insights you approve into the client report.",
   },
   {
     q: "Which marketing platforms can I connect?",
-    a: "Available now: Google Ads, Google Local Services Ads, Google Analytics 4, Google Search Console, CallRail, and keyword rank tracking and technical site audits, both run on your own DataForSEO account. Meta Ads is built and waiting on Meta's app review, so agencies can't connect it on their own yet. Microsoft Advertising is coming soon.",
+    a: "Available now: Google Ads, Google Local Services Ads, Google Analytics 4, Google Search Console, CallRail, and keyword rank tracking and technical site audits, both run on your own DataForSEO account. Site audits run on a schedule and give each site a health score, with how to fix each issue. Meta Ads is built and waiting on Meta's app review, so agencies can't connect it on their own yet. Microsoft Advertising is coming soon.",
   },
   {
     q: "How frequently is my data updated?",
@@ -41,7 +41,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Can my clients access their reports?",
-    a: "Yes. Share a report by link, with an optional password and expiry date, give each client a login to their own portal, or email a branded PDF weekly or monthly. Reports carry your logo and colors. AI summaries and next steps appear only after your team approves them.",
+    a: "Yes. Share a report by link, with an optional password and expiry date, give each client a login to their own portal, or email a branded PDF weekly or monthly. Reports carry your logo and colors. AI summaries and next steps start as drafts only your team sees, and appear in the client's report only after your team approves them.",
   },
   {
     q: "Can I use Marketing Nexus alongside my existing reporting software?",
@@ -55,6 +55,14 @@ export const FAQ: { q: string; a: string }[] = [
     q: "How much does Marketing Nexus cost?",
     a: "Pricing isn't published yet. Marketing Nexus is in early access while we onboard agencies one at a time, and we'll walk you through pricing on your setup call before you commit to anything.",
   },
+];
+
+/** The comparison near the top of the page. Against traditional workflows, never named products. */
+export const COMPARISON: { before: string; after: string }[] = [
+  { before: "Show what happened", after: "Show what needs attention" },
+  { before: "Require manual investigation", after: "Help explain why" },
+  { before: "Report historical spend", after: "Forecast future spend" },
+  { before: "Summarize performance", after: "Recommend next steps" },
 ];
 
 export type Integration = { name: string; glyph: string; color: string; ink?: string; status?: string };

@@ -6,7 +6,6 @@ import { BrandMark } from "@/components/brand-mark";
 import { PRODUCT_LINKS } from "./content";
 import { track } from "./track";
 
-
 const MAIN_LINKS = [
   { href: "#how", label: "How It Works" },
   { href: "#why", label: "Why Marketing Nexus" },
@@ -99,7 +98,7 @@ export function SiteHeader({ appName, signInHref }: { appName: string; signInHre
           <a href={signInHref} className="mn-nav-signin">
             Sign in
           </a>
-          <a href="#start" className="mn-btn mn-btn-primary mn-btn-sm" onClick={() => track("cta_header_click", { position: "header" })}>
+          <a href="#start" className="mn-btn mn-btn-primary mn-btn-sm mn-header-cta" onClick={() => track("early_access_click", { position: "header" })}>
             Get early access
           </a>
           <button
@@ -143,14 +142,5 @@ export function SiteHeader({ appName, signInHref }: { appName: string; signInHre
         </nav>
       </div>
     </header>
-  );
-}
-
-/** An in-page link that records a click, e.g. the hero's secondary CTA. */
-export function TrackedLink({ href, event, params, className, children }: { href: string; event: string; params?: Record<string, string>; className?: string; children: React.ReactNode }) {
-  return (
-    <a href={href} className={className} onClick={() => track(event, params)}>
-      {children}
-    </a>
   );
 }

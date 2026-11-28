@@ -50,6 +50,33 @@ export const NORTHGATE_PACE = paceOf(PACED[1]); // forecast 4,030 · −970
 /** Cumulative Harbor Dental spend for days 1–14. Ends at HARBOR.spent. */
 export const HARBOR_DAILY_CUMULATIVE = [388, 790, 1161, 1616, 2063, 2475, 2895, 3331, 3732, 4184, 4652, 5097, 5527, 5990];
 
+/** Whole-number percentage change, as every picture on the page shows it. */
+export function pctChange(now: number, before: number) {
+  return Math.round((now / before - 1) * 100);
+}
+export const signedPct = (n: number) => (n === 0 ? "0%" : `${n < 0 ? "−" : "+"}${Math.abs(n)}%`);
+
+/** Harbor Dental, Oct 1–14 against the same days in September. Shared by the AI answers, the SEO view and the client report. */
+export const HARBOR_RESULTS = {
+  leads: { now: 118, before: 131 },
+  spendBefore: 5_790.2,
+  websiteGoals: { now: 152, before: 188 },
+  organicGoals: { now: 38, before: 57 },
+  searchClicks: { now: 1_702, before: 2_315 },
+  impressions: { now: 48_900, before: 49_400 },
+} as const;
+/** Cost per lead = spend ÷ leads. */
+export const HARBOR_CPL = { now: HARBOR.spent / HARBOR_RESULTS.leads.now, before: HARBOR_RESULTS.spendBefore / HARBOR_RESULTS.leads.before };
+export const cents = (n: number) => `$${n.toFixed(2)}`;
+
+/** Daily keyword positions (change = places since Oct 1; negative is a drop). Clicks from Search Console. */
+export const KEYWORDS = [
+  { kw: "emergency dentist", pos: 6, change: -4, clicks: 212 },
+  { kw: "dentist near me", pos: 9, change: -6, clicks: 148 },
+  { kw: "teeth whitening harbor city", pos: 2, change: 3, clicks: 96 },
+  { kw: "dental implants cost", pos: 4, change: 1, clicks: 74 },
+];
+
 export const usd = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US")}`;
 export const signedUsd = (n: number) => `${n < 0 ? "−" : "+"}$${Math.abs(n).toLocaleString("en-US")}`;
 
@@ -63,7 +90,7 @@ export const QUEUE: QueueRow[] = [
     client: "Harbor Dental",
     platforms: "Google Ads",
     issue: `Forecast ${usd(HARBOR_PACE.variance)} over budget`,
-    also: "Cost per lead up 15%",
+    also: `Cost per lead up ${pctChange(HARBOR_CPL.now, HARBOR_CPL.before)}%`,
     impact: `${signedUsd(HARBOR_PACE.variance)} over by month-end`,
     next: "Review budget",
   },
@@ -80,21 +107,17 @@ export const QUEUE: QueueRow[] = [
   },
 ];
 
+/** The hero shows the first three rows of the queue. */
+export const HERO_ISSUES = QUEUE.slice(0, 3);
+
 export const EXCEPTIONS = {
   critical: QUEUE.filter((r) => r.tier === "critical").length,
   over: PACED.filter((c) => paceOf(c).tone === "over").length,
   under: PACED.filter((c) => paceOf(c).tone === "under").length,
   connection: 1,
 };
+/** "Budgets off pace" in the hero: every client the pacing table marks over or under. */
+export const OFF_PACE = EXCEPTIONS.over + EXCEPTIONS.under;
 
-/** What the AI briefing on Home says when someone clicks "Brief me". Taken from the queue above. */
-export const BRIEFING = {
-  writtenAt: "8:02 am",
-  headline: `${PORTFOLIO.attention} clients need you today. Harbor Dental is the one budget heading over.`,
-  priorities: [
-    { client: "Harbor Dental", action: "Review the budget before it overspends.", why: `Forecast ${usd(HARBOR_PACE.forecast)} against ${usd(HARBOR.budget)}, ${usd(HARBOR_PACE.variance)} over by Oct 31.` },
-    { client: "Lakeside Auto Glass", action: "Reconnect Google Ads.", why: "No new data since Oct 12." },
-    { client: "Summit Heating & Air", action: "Investigate the rise in cost per lead.", why: "$88.32 per lead vs $69.00 last month (+28%)." },
-    { client: "Elm Street Law", action: "Check conversion tracking.", why: "22 leads vs 32 (−31%) with spend steady." },
-  ],
-};
+/** The client update the AI demo drafts and the client report shows once approved, word for word. */
+export const DRAFT_SUMMARY = "Ads are still bringing in steady leads. Two emergency searches slipped in Google, so we are covering them with ads while we fix the page.";
