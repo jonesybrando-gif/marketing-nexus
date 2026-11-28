@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { readSecret, markDataSourceNeedsReauth } from "../data-sources/credentials";
 import { agencyDataForSeoConnection } from "../data-sources/dataforseo/account";
 import { onPageRates } from "../data-sources/dataforseo/pricing";
+import { pagespeedKey } from "../data-sources/google/pagespeed";
 import type { FetchLike } from "../data-sources/dataforseo/api";
 import { metricBreakdown } from "../metrics/query";
 import { draftSiteAuditSummary } from "../ai/assistant";
@@ -12,7 +13,7 @@ import { checkCostCap, estimateAuditCost, lighthouseUrlCount } from "@/lib/site-
 import { healthScore } from "@/lib/site-audit/score";
 import { nextAuditRun } from "@/lib/site-audit/schedule";
 import { zonedTime } from "@/lib/report-schedule";
-import { AuditError, classifyError, collectCrawl, crawlProgress, hostOfTarget, NO_AUTO_RETRY, runLighthouse, startCrawl, stopCrawl, type AuditErrorCode, type LighthouseRow } from "./engine";
+import { AuditError, classifyError, collectCrawl, crawlProgress, hostOfTarget, NO_AUTO_RETRY, runSpeedTests, startCrawl, stopCrawl, type AuditErrorCode, type LighthouseRow } from "./engine";
 import { ISSUE_BY_KEY, type CrawlFindings } from "@/lib/site-audit/issues";
 import { auditSummaryData } from "./summary-data";
 
@@ -27,7 +28,16 @@ export const CRAWL_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 export const KEEP_DETAIL = 6;
 const ACTIVE = ["queued", "crawling", "processing"];
 
-export interface JobDeps { fetch?: FetchLike; now?: Date; /** Lighthouse retry wait (tests use 0). */ retryDelayMs?: number }
+export interface JobDeps {
+  fetch?: FetchLike;
+  now?: Date;
+  /** Speed test retry wait (tests use 0). */
+  retryDelayMs?: number;
+  /** PageSpeed Insights API key; undefined = GOOGLE_PAGESPEED_API_KEY, null = none (DataForSEO Lighthouse). */
+  pagespeedKey?: string | null;
+}
+
+const speedKey = (deps: JobDeps) => (deps.pagespeedKey === undefined ? pagespeedKey() : deps.pagespeedKey);
 
 async function agencySecret(agencyId: string): Promise<{ secret: string; connectionId: string }> {
   const c = await agencyDataForSeoConnection(agencyId);
@@ -234,13 +244,13 @@ async function storeFindings(auditId: string, findings: CrawlFindings, data: Pri
   ]);
 }
 
-/** Collects a finished crawl: issues, pages, score, Lighthouse, costs. Leaves the audit completed (or failed). */
+/** Collects a finished crawl: issues, pages, score, page speed, costs. Leaves the audit completed (or failed). */
 async function finishAudit(audit: SiteAudit, secret: string, crawl: { domainChecks: Record<string, boolean | null> | null; onpageScore: number | null; pagesCrawled: number; server: string | null }, deps: JobDeps) {
   const now = deps.now ?? new Date();
   const client = await prisma.client.findUniqueOrThrow({ where: { id: audit.clientId }, select: { timezone: true } });
   const ignore = await ignorePatternsFor(audit.clientId);
   const { findings, cost } = await collectCrawl(secret, audit.providerTaskId!, { targetUrl: audit.targetUrl, maxPages: audit.maxPages, domainChecks: crawl.domainChecks, ignore }, deps.fetch);
-  const lh = await runLighthouse(secret, await lighthouseUrls(audit.clientId, audit.targetUrl, audit.lighthouseMode, client.timezone, now), deps.fetch, { server: crawl.server, retryDelayMs: deps.retryDelayMs });
+  const lh = await runSpeedTests(await lighthouseUrls(audit.clientId, audit.targetUrl, audit.lighthouseMode, client.timezone, now), { secret, pagespeedKey: speedKey(deps), fetch: deps.fetch, server: crawl.server, retryDelayMs: deps.retryDelayMs });
   await storeFindings(audit.id, findings, {
     status: "completed",
     finishedAt: now,
@@ -304,17 +314,18 @@ export async function reanalyzeAudit(auditId: string, deps: JobDeps = {}): Promi
 }
 
 /**
- * Re-runs only the Lighthouse tests of an audit that failed, keeping the ones
- * that worked. DataForSEO doesn't charge for failed tests, so this costs $0
- * if the site still blocks the tester (and stores the real reason), $0.005 per
- * page if it now works. Returns how many were re-run.
+ * Re-runs only the page speed tests of an audit that failed, keeping the ones
+ * that worked, with the current tester (Google PageSpeed Insights when its key
+ * is set: free). With DataForSEO, failed tests aren't charged, so this costs $0
+ * if the site still blocks the tester, $0.005 per page if it now works.
+ * Returns how many were re-run.
  */
 async function retryFailedSpeedTests(audit: SiteAudit & { client: { agencyId: string } }, deps: JobDeps): Promise<number> {
   const rows = Array.isArray(audit.lighthouse) ? (audit.lighthouse as unknown as LighthouseRow[]) : [];
   const failed = rows.filter((r) => r.error);
   if (!failed.length) return 0;
   const { secret } = await agencySecret(audit.client.agencyId);
-  const lh = await runLighthouse(secret, failed.map((r) => r.url), deps.fetch, { server: audit.serverSoftware, retryDelayMs: deps.retryDelayMs });
+  const lh = await runSpeedTests(failed.map((r) => r.url), { secret, pagespeedKey: speedKey(deps), fetch: deps.fetch, server: audit.serverSoftware, retryDelayMs: deps.retryDelayMs });
   const fresh = new Map(lh.rows.map((r) => [r.url, r]));
   await prisma.siteAudit.update({
     where: { id: audit.id },

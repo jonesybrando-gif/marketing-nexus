@@ -7,7 +7,7 @@ On-Page API, using the agency's DataForSEO login from Settings › Connections
 ## Flow
 1. **Settings** (client › Site Audit › Settings): `SiteAuditConfig` with target URL,
    schedule (weekly / monthly / manual), max pages (default 500), JavaScript
-   rendering (off by default, about 10× the cost) and Lighthouse (off / homepage /
+   rendering (off by default, about 10× the cost) and page speed (off / homepage /
    homepage + 5 top landing pages from GA4, else Search Console).
 2. **Start** (`jobs.ts › startAudit`): refuses a second crawl while one is running,
    estimates the cost (`@/lib/site-audit/cost.ts`, rates from `../data-sources/dataforseo/pricing.ts`),
@@ -16,7 +16,7 @@ On-Page API, using the agency's DataForSEO login from Settings › Connections
 3. **Poll** (`pollActiveAudits`): `GET /v3/on_page/summary/{id}` until
    `crawl_progress` is `finished`; then pages (paginated), non-indexable pages,
    redirect chains and broken internal links are fetched and analysed
-   (`@/lib/site-audit/issues.ts`), Lighthouse runs, and the score, issues, pages
+   (`@/lib/site-audit/issues.ts`), page speed tests run, and the score, issues, pages
    and actual cost are stored. Crawls older than 24 h fail with `timeout`.
 4. **AI summary** (`summarizeAudit`): what changed, the 3–5 top fixes and any
    regressions, via the app's AI pipeline (`../ai/assistant.ts`). Failures are
@@ -53,9 +53,15 @@ noindex bookings, carts or filters on purpose.
   counts are re-scored with the current formula and severities instead
   (exclusions then apply from the next crawl). `SiteAudit.analysisVersion` and
   `SiteAudit.ignorePatterns` show when results predate the current rules.
-- **Lighthouse**: a failed test is retried once; the reason is stored and shown
-  (e.g. a 403 from a site behind Cloudflare: its bot protection blocked the
-  tester). DataForSEO doesn't charge for failed tests.
+- **Page speed** (Lighthouse, mobile: performance, LCP, CLS, TBT): run by
+  Google PageSpeed Insights API v5 (`../data-sources/google/pagespeed.ts`) when
+  `GOOGLE_PAGESPEED_API_KEY` is set. Free, and tested from Google's servers, so
+  sites that block non-US traffic (DataForSEO's tester runs from servers in
+  Germany) still get measured. Without the key, DataForSEO's Lighthouse is used
+  ($0.005 per test; failed tests aren't charged). Either way a failed test is
+  retried once (a rejected Google API key isn't) and the reason is stored and
+  shown, e.g. a 403 from a site behind Cloudflare. Each row records its tester.
+  "Re-check" re-runs failed tests with the current tester.
 
 ## Errors
 `engine.ts › classifyError` maps DataForSEO errors to `bad_credentials`,

@@ -9,7 +9,7 @@ import { isSystemUrl, matchesIgnore, parseIgnorePatterns } from "@/lib/site-audi
 import { changed, diffIssues, summarizeDiff } from "@/lib/site-audit/diff";
 import { checkCostCap, DEFAULT_ONPAGE_RATES, estimateAuditCost, lighthouseUrlCount } from "@/lib/site-audit/cost";
 import { nextAuditRun } from "@/lib/site-audit/schedule";
-import { classifyError, collectCrawl, crawlProgress, lighthouseFailure, normalizeTargetUrl, runLighthouse, startCrawl, stopCrawl } from "../engine";
+import { classifyError, collectCrawl, crawlProgress, lighthouseFailure, normalizeTargetUrl, pagespeedFailure, runLighthouse, runPageSpeedTests, runSpeedTests, startCrawl, stopCrawl } from "../engine";
 import { DataForSeoError } from "../../data-sources/dataforseo/api";
 import { issueRows } from "../queries";
 
@@ -304,6 +304,80 @@ describe("Lighthouse failures", () => {
   });
 });
 
+describe("Google PageSpeed Insights", () => {
+  const psi = (bodies: { name: string; status: number }[]) => {
+    const calls: { url: string; key: string | null }[] = [];
+    let i = 0;
+    const f = (async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), key: new Headers(init?.headers).get("x-goog-api-key") });
+      const b = bodies[Math.min(i++, bodies.length - 1)];
+      return Response.json(fx(b.name), { status: b.status });
+    }) as unknown as typeof fetch;
+    return { f, calls };
+  };
+
+  it("tests on mobile, performance only, key in a header (not the URL), same fields, free", async () => {
+    const { f, calls } = psi([{ name: "pagespeed", status: 200 }]);
+    const r = await runPageSpeedTests("psi-key", ["https://dataforseo.com/"], f, { retryDelayMs: 0 });
+    expect(calls).toHaveLength(1);
+    const u = new URL(calls[0].url);
+    expect(u.origin + u.pathname).toBe("https://www.googleapis.com/pagespeedonline/v5/runPagespeed");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ url: "https://dataforseo.com/", strategy: "mobile", category: "performance" });
+    expect(calls[0].key).toBe("psi-key");
+    expect(calls[0].url).not.toContain("psi-key");
+    expect(r.cost).toBe(0);
+    expect(r.rows[0]).toEqual({ url: "https://dataforseo.com/", performance: 82, lcpMs: 2247.7675, cls: 0.01169944696173715, tbtMs: 28, tester: "pagespeed" });
+  });
+
+  it("explains a 403 from a site behind Cloudflare and retries once", async () => {
+    const { f, calls } = psi([{ name: "pagespeed_403", status: 500 }]);
+    const r = await runPageSpeedTests("psi-key", ["https://galaxyparties.biz/"], f, { server: "cloudflare", retryDelayMs: 0 });
+    expect(calls).toHaveLength(2);
+    expect(r.rows[0]).toMatchObject({ performance: null, errorCode: "ERRORED_DOCUMENT_REQUEST", tester: "pagespeed" });
+    expect(r.rows[0].error).toMatch(/refused the speed test \(HTTP 403\).*Cloudflare.*Google's PageSpeed tester/);
+  });
+
+  it("keeps the second attempt when the retry works", async () => {
+    const { f, calls } = psi([{ name: "pagespeed_429", status: 429 }, { name: "pagespeed", status: 200 }]);
+    const r = await runPageSpeedTests("psi-key", ["https://dataforseo.com/"], f, { retryDelayMs: 0 });
+    expect(calls).toHaveLength(2);
+    expect(r.rows[0]).toMatchObject({ performance: 82 });
+    expect(r.rows[0].error).toBeUndefined();
+  });
+
+  it("doesn't retry a rejected API key, and says what to check", async () => {
+    const { f, calls } = psi([{ name: "pagespeed_bad_key", status: 400 }]);
+    const r = await runPageSpeedTests("bad", ["https://dataforseo.com/", "https://dataforseo.com/apis"], f, { retryDelayMs: 0 });
+    expect(calls).toHaveLength(2); // one per page, no retries
+    expect(r.rows[0]).toMatchObject({ errorCode: "API_KEY_INVALID" });
+    expect(r.rows[0].error).toMatch(/Google rejected the PageSpeed Insights API key.*GOOGLE_PAGESPEED_API_KEY/);
+    expect(r.rows[0].error).not.toContain("bad");
+  });
+
+  it("words quota, network and other errors plainly", async () => {
+    expect(pagespeedFailure({ status: 429, reason: "RATE_LIMIT_EXCEEDED", message: "Quota exceeded" }, null)).toMatchObject({ final: false, error: expect.stringMatching(/quota is used up/) });
+    expect(pagespeedFailure({ status: 403, reason: "SERVICE_DISABLED", message: "PageSpeed Insights API has not been used in project 1 before or it is disabled." }, null)).toMatchObject({ final: true });
+    expect(pagespeedFailure({ status: 500, reason: null, message: "Lighthouse returned error: NO_FCP. The page did not paint any content." }, null).error).toMatch(/didn't show any content/);
+    expect(pagespeedFailure({ status: 500, reason: "internalError", message: "Internal error encountered." }, null).error).toBe("Google PageSpeed Insights returned an error (HTTP 500): Internal error encountered.");
+    const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    const r = await runPageSpeedTests("k", ["https://dataforseo.com/"], down, { retryDelayMs: 0 });
+    expect(r.rows[0].error).toBe("Could not reach Google PageSpeed Insights (network error).");
+  });
+
+  it("uses Google when the key is set, DataForSEO Lighthouse when it isn't", async () => {
+    const hits: string[] = [];
+    const f = (async (url: string | URL) => {
+      hits.push(new URL(String(url)).hostname);
+      return Response.json(String(url).includes("googleapis") ? fx("pagespeed") : fx("lighthouse"));
+    }) as unknown as typeof fetch;
+    const g = await runSpeedTests(["https://dataforseo.com/"], { secret: "login:pass", pagespeedKey: "k", fetch: f, retryDelayMs: 0 });
+    const d = await runSpeedTests(["https://dataforseo.com/"], { secret: "login:pass", pagespeedKey: null, fetch: f, retryDelayMs: 0 });
+    expect(hits).toEqual(["www.googleapis.com", "api.dataforseo.com"]);
+    expect([g.rows[0].tester, d.rows[0].tester]).toEqual(["pagespeed", "dataforseo"]);
+    expect([g.rows[0].performance, d.rows[0].performance]).toEqual([82, 82]);
+  });
+});
+
 describe("diff vs the previous crawl", () => {
   it("marks new, fixed, worse, better and unchanged issues", () => {
     const d = diffIssues(
@@ -335,6 +409,8 @@ describe("cost estimate and monthly cap", () => {
     expect(estimateAuditCost({ maxPages: 50, enableJs: true, lighthouseUrls: 6 })).toBeCloseTo(50 * 0.00015 * 10 + 6 * 0.005, 6);
     expect(estimateAuditCost({ maxPages: 100, enableJs: false, lighthouseUrls: 0 }, { ...DEFAULT_ONPAGE_RATES, basicPerPage: 0.0002 })).toBeCloseTo(100 * 0.0002 * 3, 6);
     expect(lighthouseUrlCount("top_pages")).toBe(6);
+    // Google PageSpeed Insights: the speed test is free.
+    expect(estimateAuditCost({ maxPages: 500, enableJs: false, lighthouseUrls: 6 }, { ...DEFAULT_ONPAGE_RATES, lighthousePerUrl: 0, speedTester: "pagespeed" })).toBeCloseTo(500 * 0.00015 * 3, 6);
   });
   it("charges only the pages crawled (DataForSEO refunds the rest of the up-front charge)", async () => {
     const { crawlCharge } = await import("../jobs");
@@ -419,6 +495,7 @@ const SLUG = "site-audit-test";
 describe.skipIf(!hasDb)("site audit jobs (database, recorded sandbox responses)", () => {
   let agencyId = "", clientId = "";
   beforeAll(async () => {
+    delete process.env.GOOGLE_PAGESPEED_API_KEY; // these tests replay DataForSEO's Lighthouse
     await prisma.agency.deleteMany({ where: { slug: SLUG } });
     const agency = await prisma.agency.create({ data: { name: "Audit", slug: SLUG, siteAuditMonthlyCapUsd: 1 } });
     agencyId = agency.id;
@@ -532,6 +609,39 @@ describe.skipIf(!hasDb)("site audit jobs (database, recorded sandbox responses)"
     expect(rows[1].performance).toBe(70);
     expect(after.actualCost).toBe(0.2);
     await prisma.siteAudit.delete({ where: { id: audit.id } });
+  });
+
+  it("with the PageSpeed key, a re-check re-runs the failed test through Google (free) and the estimate drops the speed test", async () => {
+    const { reanalyzeAudit, auditEstimate } = await import("../jobs");
+    const tested: string[] = [];
+    const base = sandboxReplay().f;
+    const f = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).startsWith("https://www.googleapis.com/pagespeedonline/v5/runPagespeed")) { tested.push(new URL(String(url)).searchParams.get("url")!); return Response.json(fx("pagespeed")); }
+      if (String(url).endsWith("/on_page/lighthouse/live/json")) throw new Error("DataForSEO Lighthouse must not be used with the PageSpeed key");
+      return base(url, init);
+    }) as typeof fetch;
+    const audit = await prisma.siteAudit.create({
+      data: { clientId, status: "completed", providerTaskId: "t-old", targetUrl: "https://galaxyparties.biz", maxPages: 500, pagesCrawled: 10, healthScore: 0, serverSoftware: "cloudflare", actualCost: 0.2, finishedAt: new Date("2026-11-25T10:00:00Z"), createdAt: new Date("2026-11-25T09:00:00Z"),
+        lighthouse: [{ url: "https://galaxyparties.biz/", performance: null, lcpMs: null, cls: null, tbtMs: null, error: "The site refused the speed test (HTTP 403)." }] },
+    });
+    const r = await reanalyzeAudit(audit.id, { fetch: f, retryDelayMs: 0, pagespeedKey: "psi-key" });
+    expect(r.speedRetried).toBe(1);
+    expect(tested).toEqual(["https://galaxyparties.biz/"]);
+    const after = await prisma.siteAudit.findUniqueOrThrow({ where: { id: audit.id } });
+    expect((after.lighthouse as { performance: number; tester: string }[])[0]).toMatchObject({ performance: 82, tester: "pagespeed" });
+    expect(after.actualCost).toBe(0.2);
+    await prisma.siteAudit.delete({ where: { id: audit.id } });
+
+    const cfg = { maxPages: 500, enableJs: false, lighthouse: "top_pages" };
+    const prev = process.env.GOOGLE_PAGESPEED_API_KEY;
+    try {
+      delete process.env.GOOGLE_PAGESPEED_API_KEY;
+      expect(auditEstimate(cfg)).toBeCloseTo(500 * 0.00015 * 3 + 6 * 0.005, 6);
+      process.env.GOOGLE_PAGESPEED_API_KEY = "psi-key";
+      expect(auditEstimate(cfg)).toBeCloseTo(500 * 0.00015 * 3, 6);
+    } finally {
+      if (prev === undefined) delete process.env.GOOGLE_PAGESPEED_API_KEY; else process.env.GOOGLE_PAGESPEED_API_KEY = prev;
+    }
   });
 
   it("stops a running crawl at DataForSEO and then collects what was crawled", async () => {

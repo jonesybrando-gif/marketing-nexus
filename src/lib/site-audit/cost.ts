@@ -9,8 +9,10 @@ export interface OnPageRates {
   loadResourcesFactor: number;
   /** Multiplier with JavaScript rendering on. */
   javascriptFactor: number;
-  /** Lighthouse test, per URL. */
+  /** Page speed test, per URL (0 with Google PageSpeed Insights). */
   lighthousePerUrl: number;
+  /** Who runs page speed tests: Google PageSpeed Insights (free) or DataForSEO Lighthouse. Defaults to DataForSEO. */
+  speedTester?: "pagespeed" | "dataforseo";
 }
 
 /**
@@ -25,7 +27,7 @@ export interface AuditCostInput {
   maxPages: number;
   enableJs: boolean;
   loadResources?: boolean;
-  /** Lighthouse tests to run (0 = off, 1 = homepage, up to 6 = homepage + 5 top pages). */
+  /** Page speed tests to run (0 = off, 1 = homepage, up to 6 = homepage + 5 top pages). */
   lighthouseUrls: number;
 }
 

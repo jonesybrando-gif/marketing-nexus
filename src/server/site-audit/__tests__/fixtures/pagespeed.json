@@ -1,0 +1,33 @@
+{
+ "captchaResult": "CAPTCHA_NOT_NEEDED",
+ "kind": "pagespeedonline#result",
+ "id": "https://dataforseo.com/",
+ "analysisUTCTimestamp": "2026-11-28T20:00:00.000Z",
+ "lighthouseResult": {
+  "requestedUrl": "https://dataforseo.com/",
+  "finalUrl": "https://dataforseo.com/",
+  "categories": {
+   "performance": {
+    "score": 0.82
+   }
+  },
+  "audits": {
+   "largest-contentful-paint": {
+    "numericValue": 2247.7675,
+    "displayValue": "2.2\u00a0s"
+   },
+   "cumulative-layout-shift": {
+    "numericValue": 0.01169944696173715,
+    "displayValue": "0.012"
+   },
+   "total-blocking-time": {
+    "numericValue": 28,
+    "displayValue": "30\u00a0ms"
+   }
+  },
+  "lighthouseVersion": "12.8.2",
+  "configSettings": {
+   "formFactor": "mobile"
+  }
+ }
+}

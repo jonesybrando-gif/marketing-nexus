@@ -2,11 +2,13 @@ import "server-only";
 import { analyseCrawl, failedToLoad, type CrawlFindings, type DfsPage, type SiteInputs } from "@/lib/site-audit/issues";
 import { isExcludedUrl } from "@/lib/site-audit/urls";
 import {
-  BALANCE_MESSAGE, DataForSeoError, forceStopOnPage, getLighthouse, getOnPageList, getOnPageSummary, isBalanceCode, postOnPageTask, type FetchLike,
+  BALANCE_MESSAGE, DataForSeoError, forceStopOnPage, getLighthouse, getOnPageList, getOnPageSummary, isBalanceCode, postOnPageTask, type FetchLike, type LighthouseResult,
 } from "../data-sources/dataforseo/api";
+import { runPageSpeed } from "../data-sources/google/pagespeed";
 
 // Site Auditor crawl engine: start a DataForSEO On-Page crawl, check its
-// progress, collect and analyse results, run Lighthouse. No database access
+// progress, collect and analyse results, run page speed tests (Google PageSpeed
+// Insights, or DataForSEO Lighthouse without its key). No database access
 // (./jobs.ts stores everything), so it is tested with fixtures and the sandbox.
 
 export type AuditErrorCode = "bad_credentials" | "insufficient_balance" | "invalid_target" | "rate_limit" | "provider_error" | "timeout" | "cost_cap" | "not_connected" | "already_running";
@@ -208,6 +210,8 @@ export async function collectCrawl(secret: string, taskId: string, input: { targ
   return { findings: analyseCrawl(pages.slice(0, input.maxPages), site, hostOfTarget(input.targetUrl), { ignore: input.ignore }), cost };
 }
 
+export type SpeedTester = "pagespeed" | "dataforseo";
+
 export interface LighthouseRow {
   url: string;
   performance: number | null;
@@ -216,16 +220,24 @@ export interface LighthouseRow {
   tbtMs: number | null;
   /** Why the test couldn't run, in plain words (shown on the tab). */
   error?: string;
-  /** Lighthouse's own error code, e.g. ERRORED_DOCUMENT_REQUEST. */
+  /** Lighthouse's own error code (e.g. ERRORED_DOCUMENT_REQUEST), or the provider's status / reason. */
   errorCode?: string;
+  /** Who ran the test. Missing on rows stored before Google PageSpeed Insights was added (DataForSEO). */
+  tester?: SpeedTester;
 }
 
+const TESTER_NAME: Record<SpeedTester, string> = { pagespeed: "Google's PageSpeed tester", dataforseo: "DataForSEO's crawler" };
+
 /** Plain-language reason a Lighthouse test failed, from its runtimeError. Exported for tests. */
-export function lighthouseFailure(err: { code?: string; message?: string } | null | undefined, taskMessage: string, server: string | null): string {
+export function lighthouseFailure(err: { code?: string; message?: string } | null | undefined, taskMessage: string, server: string | null, tester: SpeedTester = "dataforseo"): string {
   const status = Number(err?.message?.match(/Status code:\s*(\d{3})/i)?.[1] ?? NaN);
   const behindCloudflare = /cloudflare/i.test(server ?? "");
   if (status === 403 || status === 401 || status === 429) {
-    return `The site refused the speed test (HTTP ${status}).${behindCloudflare ? " It's behind Cloudflare, whose bot protection likely blocked the tester: allow DataForSEO's crawler (or the Lighthouse user agent) in Cloudflare's security settings, then run the audit again." : " A firewall or bot protection likely blocked the tester: allow DataForSEO's crawler, then run the audit again."}`;
+    const who = TESTER_NAME[tester];
+    const cloudflare = tester === "pagespeed"
+      ? ` It's behind Cloudflare, whose security rules likely blocked ${who}: allow the "Chrome-Lighthouse" user agent in Cloudflare's security settings, then re-check.`
+      : ` It's behind Cloudflare, whose bot protection likely blocked the tester: allow ${who} (or the Lighthouse user agent) in Cloudflare's security settings, then run the audit again.`;
+    return `The site refused the speed test (HTTP ${status}).${behindCloudflare ? cloudflare : ` A firewall or bot protection likely blocked the tester: allow ${who}, then run the audit again.`}`;
   }
   if (Number.isFinite(status)) return `The page returned HTTP ${status} to the speed test.`;
   if (err?.code === "NO_FCP") return "The page didn't show any content to the speed test (it may need JavaScript or block automated browsers).";
@@ -233,39 +245,95 @@ export function lighthouseFailure(err: { code?: string; message?: string } | nul
   return taskMessage.slice(0, 300) || "The speed test failed.";
 }
 
+/** Google error reasons that mean the API key itself is wrong: retrying won't help. */
+const KEY_REASONS = new Set(["API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED", "SERVICE_DISABLED", "keyInvalid", "accessNotConfigured", "forbidden"]);
+
+/** Plain-language reason a PageSpeed Insights request failed; `final` = don't retry. Exported for tests. */
+export function pagespeedFailure(r: { status: number; reason: string | null; message: string }, server: string | null): { error: string; errorCode: string; final: boolean } {
+  // Lighthouse ran but couldn't test the page: "Lighthouse returned error: ERRORED_DOCUMENT_REQUEST. … (Status code: 403)".
+  const lh = r.message.match(/Lighthouse returned error:\s*([A-Z_]+)\.?\s*(.*)$/s);
+  if (lh) return { error: lighthouseFailure({ code: lh[1], message: lh[2] }, r.message, server, "pagespeed"), errorCode: lh[1], final: false };
+  if (KEY_REASONS.has(r.reason ?? "") || ((r.status === 400 || r.status === 403) && /api key|has not been used|is disabled|are blocked/i.test(r.message))) {
+    return { error: `Google rejected the PageSpeed Insights API key (${r.message.slice(0, 200)}). Check GOOGLE_PAGESPEED_API_KEY and that the PageSpeed Insights API is enabled for its Google Cloud project.`, errorCode: r.reason ?? String(r.status), final: true };
+  }
+  if (r.status === 429) return { error: "Google's PageSpeed Insights quota is used up for now (HTTP 429). The test runs again with the next audit or re-check.", errorCode: r.reason ?? "429", final: false };
+  if (r.status === 0) return { error: r.message, errorCode: "network", final: false };
+  return { error: `Google PageSpeed Insights returned an error (HTTP ${r.status}): ${r.message.slice(0, 200)}`, errorCode: r.reason ?? String(r.status), final: false };
+}
+
+/** Performance, LCP, CLS and TBT from a Lighthouse result, or null without a performance score. */
+function metrics(url: string, result: LighthouseResult | null | undefined, tester: SpeedTester): LighthouseRow | null {
+  const perf = result?.categories?.performance?.score;
+  if (result?.runtimeError || typeof perf !== "number") return null;
+  const a = result?.audits ?? {};
+  const num = (k: string) => (typeof a[k]?.numericValue === "number" ? a[k]!.numericValue! : null);
+  return { url, performance: Math.round(perf * 100), lcpMs: num("largest-contentful-paint"), cls: num("cumulative-layout-shift"), tbtMs: num("total-blocking-time"), tester };
+}
+
+const failedRow = (url: string, tester: SpeedTester, error: string, errorCode?: string): LighthouseRow => ({ url, performance: null, lcpMs: null, cls: null, tbtMs: null, error, ...(errorCode ? { errorCode } : {}), tester });
+
 const RETRY_DELAY_MS = 5_000;
 
-/**
- * Lighthouse (mobile, performance) for each URL, one at a time. A failed test
- * is retried once; if it fails again, the row records why. DataForSEO doesn't
- * charge for failed tests.
- */
-export async function runLighthouse(secret: string, urls: string[], f?: FetchLike, opts: { server?: string | null; retryDelayMs?: number } = {}): Promise<{ rows: LighthouseRow[]; cost: number }> {
+/** Runs `test` for each URL, one at a time; a failed test is retried once (unless `final`), and the last row is kept. */
+async function eachWithRetry(urls: string[], retryDelayMs: number | undefined, test: (url: string) => Promise<{ row: LighthouseRow; cost: number; final?: boolean }>) {
   const rows: LighthouseRow[] = [];
   let cost = 0;
   for (const url of urls) {
     let row: LighthouseRow | null = null;
-    for (let attempt = 0; attempt < 2 && !(row && !row.error); attempt++) {
-      if (attempt) await new Promise((r) => setTimeout(r, opts.retryDelayMs ?? RETRY_DELAY_MS));
-      try {
-        const t = await getLighthouse(secret, url, f);
-        cost += t.cost;
-        const result = t.result;
-        const perf = result?.categories?.performance?.score;
-        if (t.status !== 20000 || result?.runtimeError || typeof perf !== "number") {
-          row = { url, performance: null, lcpMs: null, cls: null, tbtMs: null, error: lighthouseFailure(result?.runtimeError, t.message, opts.server ?? null), errorCode: result?.runtimeError?.code ?? String(t.status) };
-          continue;
-        }
-        const a = result?.audits ?? {};
-        const num = (k: string) => (typeof a[k]?.numericValue === "number" ? a[k]!.numericValue! : null);
-        row = { url, performance: Math.round(perf * 100), lcpMs: num("largest-contentful-paint"), cls: num("cumulative-layout-shift"), tbtMs: num("total-blocking-time") };
-      } catch (e) {
-        const k = classifyError(e).code;
-        if (k === "bad_credentials" || k === "insufficient_balance") throw e;
-        row = { url, performance: null, lcpMs: null, cls: null, tbtMs: null, error: (e as Error).message.slice(0, 300) };
-      }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, retryDelayMs ?? RETRY_DELAY_MS));
+      const t = await test(url);
+      cost += t.cost;
+      row = t.row;
+      if (!row.error || t.final) break;
     }
     rows.push(row!);
   }
   return { rows, cost };
+}
+
+/**
+ * DataForSEO Lighthouse (mobile, performance) for each URL. A failed test is
+ * retried once; if it fails again, the row records why. DataForSEO doesn't
+ * charge for failed tests.
+ */
+export async function runLighthouse(secret: string, urls: string[], f?: FetchLike, opts: { server?: string | null; retryDelayMs?: number } = {}): Promise<{ rows: LighthouseRow[]; cost: number }> {
+  return eachWithRetry(urls, opts.retryDelayMs, async (url) => {
+    try {
+      const t = await getLighthouse(secret, url, f);
+      const ok = t.status === 20000 ? metrics(url, t.result, "dataforseo") : null;
+      return { cost: t.cost, row: ok ?? failedRow(url, "dataforseo", lighthouseFailure(t.result?.runtimeError, t.message, opts.server ?? null), t.result?.runtimeError?.code ?? String(t.status)) };
+    } catch (e) {
+      const k = classifyError(e).code;
+      if (k === "bad_credentials" || k === "insufficient_balance") throw e;
+      return { cost: 0, row: failedRow(url, "dataforseo", (e as Error).message.slice(0, 300)) };
+    }
+  });
+}
+
+/**
+ * Google PageSpeed Insights (mobile, performance) for each URL: Lighthouse run
+ * from Google's servers. Free. Same retry-once rule; a rejected API key isn't
+ * retried and the row says so.
+ */
+export async function runPageSpeedTests(key: string, urls: string[], f?: FetchLike, opts: { server?: string | null; retryDelayMs?: number } = {}): Promise<{ rows: LighthouseRow[]; cost: number }> {
+  return eachWithRetry(urls, opts.retryDelayMs, async (url) => {
+    const r = await runPageSpeed(key, url, f);
+    if (r.ok) {
+      const ok = metrics(url, r.result, "pagespeed");
+      if (ok) return { cost: 0, row: ok };
+      return { cost: 0, row: failedRow(url, "pagespeed", lighthouseFailure(r.result.runtimeError, "Google returned no performance score.", opts.server ?? null, "pagespeed"), r.result.runtimeError?.code) };
+    }
+    const why = pagespeedFailure(r, opts.server ?? null);
+    return { cost: 0, final: why.final, row: failedRow(url, "pagespeed", why.error, why.errorCode) };
+  });
+}
+
+/**
+ * Page speed for the audit: Google PageSpeed Insights when its API key is set,
+ * otherwise DataForSEO's Lighthouse (charged per test).
+ */
+export function runSpeedTests(urls: string[], opts: { secret: string; pagespeedKey: string | null; fetch?: FetchLike; server?: string | null; retryDelayMs?: number }): Promise<{ rows: LighthouseRow[]; cost: number }> {
+  const o = { server: opts.server, retryDelayMs: opts.retryDelayMs };
+  return opts.pagespeedKey ? runPageSpeedTests(opts.pagespeedKey, urls, opts.fetch, o) : runLighthouse(opts.secret, urls, opts.fetch, o);
 }
