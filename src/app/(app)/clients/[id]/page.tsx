@@ -3,7 +3,10 @@ import Link from "next/link";
 import { linkedSources } from "@/server/dashboards/sources";
 import type { Metadata } from "next";
 import { CalendarClock, ChevronRight, Gauge, LayoutDashboard, Sparkles, StickyNote, Download, Database, FileSliders, FileText, Link2, ListChecks, Mail, Plug, Search, Share2, Wallet } from "lucide-react";
-import { AiSuggestionsCard } from "@/components/ai/suggestions-card";
+import { ClientInsightCards } from "@/components/ai/insight-cards";
+import { SummaryRow } from "@/components/ai/summary-row";
+import { AskPanel } from "@/components/ai/ask-panel";
+import { aiConfigured } from "@/server/ai/assistant";
 import { requireClientView, userCanEditClient, visibleClientsWhere } from "@/server/access";
 import { withRememberedRange } from "@/server/remembered-range";
 import { shortRangeLabel, withReportQuery } from "@/lib/client-nav";
@@ -20,13 +23,11 @@ import { CompactRangeControls, RangeControls } from "@/components/range-controls
 import { ExportButtons, exportHref } from "@/components/export-buttons";
 import { Menu } from "@/components/ui/menu";
 import { ClientReportHeader } from "@/components/reports/client-report-header";
-import { ClientVisibilityToggle } from "@/components/reports/visibility-toggle";
 import { ActionButton } from "@/components/action-button";
 import { ChartNoteForm } from "./notes-form";
 import { deleteChartNoteAction } from "./notes-actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SectionSkeleton } from "@/components/ui/skeleton";
-import { ExecutiveSummary } from "@/components/reports/executive-summary";
 import { ClientDashboardsTab } from "@/components/dashboards/client-dashboards-tab";
 import { ClientReportTab } from "@/components/dashboards/client-report-tab";
 import { ClientBudgetTable } from "./client-budget-table";
@@ -39,7 +40,6 @@ import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { ClientLogo } from "@/components/client-logo";
 import { SeoTab } from "@/components/seo/seo-tab";
 import { NextStepsSection } from "@/components/next-steps/next-steps-section";
-import { OpportunitiesList } from "@/app/(app)/insights/opportunities";
 import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { CallRailTab } from "@/components/callrail/callrail-tab";
 import { SiteAuditTab } from "@/components/site-audit/site-audit-tab";
@@ -121,7 +121,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const usesRange = !["budgets", "settings", "audit"].includes(tab);
   const base = `/clients/${id}`;
   const tabHref = (t: Tab) => {
-    const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "tab" && k !== "line" && k !== "edit") as [string, string][]);
+    const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "tab" && k !== "line" && k !== "edit" && k !== "review") as [string, string][]);
     if (t !== "report") q.set("tab", t);
     const s = q.toString();
     return s ? `${base}?${s}` : base;
@@ -329,26 +329,20 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       )}
 
       {tab === "insights" && staff && (
-        // One place for every AI-written insight, with a clear switch for what the client sees.
+        // One place for every AI-written insight. The full executive summary lives on the Report tab.
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-1.5"><Sparkles className="h-4 w-4 text-brand-text" aria-hidden /> AI Insights</CardTitle>
-            <CardDescription>The summary can go in the client&apos;s report; suggestions and answers stay with your team.</CardDescription>
+            <CardDescription>Ask about this client, and review AI suggestions with the figures behind them. Suggestions and answers stay with your team.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
-            <section className="flex flex-col gap-3" aria-label="Executive summary">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">Executive summary</h3>
-                <ClientVisibilityToggle clientId={id} section="executive" visible={rep.template.sections.executive} label="Executive summary" />
-              </div>
-              <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-                <WithReport report={loadFull()}>{(rep) => <ExecutiveSummary rep={rep} copyable bare />}</WithReport>
-              </Suspense>
-            </section>
-            <div className="flex flex-col gap-4 border-t border-border pt-5">
-              <AiSuggestionsCard clientId={id} query={sp} bare hideList />
-              <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-                <OpportunitiesList user={user} clientId={id} status={sp.status} clients={[{ id, name: client.name }]} />
+            <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
+              <WithReport report={loadFull()}>{(rep) => <SummaryRow rep={rep} reportHref={tabHref("report")} />}</WithReport>
+            </Suspense>
+            {aiConfigured() && <AskPanel clientId={id} query={sp} />}
+            <div className="border-t border-border pt-5">
+              <Suspense fallback={<SectionSkeleton cards={2} tallFirst={false} />}>
+                <ClientInsightCards user={user} clientId={id} query={sp} status={sp.status} reviewId={sp.review} />
               </Suspense>
             </div>
           </CardContent>
@@ -377,7 +371,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               { href: keep(`${base}/report`), Icon: FileSliders, title: "Report layout, logo & goal", body: "The client's logo and goal, the figures and sections they see, and the default date range." },
               { href: keep(`${base}/rankings`), Icon: Search, title: "Keyword rankings", body: "Daily Google positions for the client's keywords." },
               { href: tabHref("audit"), Icon: Gauge, title: "Site audit", body: "Scheduled website crawls: health score, technical SEO issues and how to fix them." },
-              { href: tabHref("insights"), Icon: Sparkles, title: "AI insights", body: "The executive summary, suggestions and opportunities for this client." },
+              { href: tabHref("insights"), Icon: Sparkles, title: "AI insights", body: "Ask about this client, and review AI suggestions with the figures behind them." },
               { href: tabHref("dashboards"), Icon: LayoutDashboard, title: "Next steps & extra dashboards", body: "Agreed next steps, and any custom dashboards beyond the Report." },
             ].map(({ href, Icon, title, body }) => (
               <Link key={title} href={href} className="flex min-h-10 flex-col gap-1 rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">

@@ -85,21 +85,41 @@ export const SuggestionsSchema = z.object({
       title: z.string().describe("Short imperative, e.g. 'Shift budget from X to Y'"),
       priority: z.enum(["high", "medium", "low"]),
       category: z.enum(["budget", "performance", "tracking", "data"]),
-      detail: z.string().describe("Two to four sentences: what to do and why"),
-      evidence: z.string().describe("The specific figures from the data that support this"),
+      observation: z.string().describe("One or two sentences: what the data shows, as fact, with its figures. No causes and no advice here"),
+      whyItMatters: z.string().describe("One sentence: what this means for the client's results or budget"),
+      evidence: z.string().describe("The specific figures from the data that support this, separated by semicolons, each saying which source it comes from"),
+      explanations: z.array(z.string()).describe("Zero to three possible explanations, each one short sentence using 'may'. Never stated as fact; empty when the data gives no hint"),
+      detail: z.string().describe("One or two sentences: the recommended next action for a person at the agency to take"),
       impact: z
         .string()
         .nullable()
         .describe("Expected impact only when the data supports a reasonable estimate, as a range with its assumption (e.g. 'about 4–5 more leads this month if spent at the current cost per lead'); null when it can't be estimated. Never a promise."),
+      sources: z.array(z.string()).describe("The data sources this rests on, named as in the data, e.g. 'Google Ads', 'Google Analytics', 'Search Console', 'CallRail', 'Budget pacing'"),
+      limitations: z.array(z.string()).describe("Zero to three short sentences on what the data can't show here: sources not connected, stale or estimated figures, too little data, conversions that are platform-reported rather than verified sales or qualified leads"),
     }),
   ),
 });
 export type Suggestions = z.infer<typeof SuggestionsSchema>;
 
-/** Reads stored suggestions, including ones saved before `impact` existed. */
+/**
+ * Reads stored suggestions, including ones saved before `impact` and before
+ * the evidence-card fields (observation, whyItMatters, explanations, sources,
+ * limitations) existed. Old rows render from title, detail and evidence.
+ */
+const stored = SuggestionsSchema.shape.suggestions.element;
 export const StoredSuggestionsSchema = z.object({
-  suggestions: z.array(SuggestionsSchema.shape.suggestions.element.extend({ impact: z.string().nullable().optional() })),
+  suggestions: z.array(
+    stored.extend({
+      impact: z.string().nullable().optional(),
+      observation: z.string().optional(),
+      whyItMatters: z.string().optional(),
+      explanations: z.array(z.string()).optional(),
+      sources: z.array(z.string()).optional(),
+      limitations: z.array(z.string()).optional(),
+    }),
+  ),
 });
+export type StoredSuggestion = z.infer<typeof StoredSuggestionsSchema>["suggestions"][number];
 
 export async function generateSuggestions(data: string): Promise<Suggestions> {
   const out = await generate(
@@ -107,9 +127,14 @@ export async function generateSuggestions(data: string): Promise<Suggestions> {
     `Review this client's advertising data and give the account manager up to 6 proactive, specific recommendations, most important first.
 Look for: budget pacing risks and how much to change daily spend; campaigns or platforms whose cost per result is clearly worse or better than the rest; meaningful changes against the comparison period; tracking gaps (spend with no conversions or leads); stale or estimated data that limits conclusions.
 When website, organic search or keyword ranking data is present, also look across channels: organic clicks or rankings falling where paid search could cover the gap (or the reverse), paid traffic rising while website goals fall (a possible landing page or tracking issue), and keywords that moved in or out of the top 10.
-In "detail", give the action and, separately, what may explain the finding, using "may". Never state a cause the data doesn't show, and never say anything has already been done.
-In "impact", estimate the effect only when the figures support it (for example unspent budget at the current cost per result), as a range with the assumption; otherwise null.
-Each recommendation must cite the figures it rests on in "evidence". Skip anything the data doesn't support. If nothing needs attention, return one low-priority suggestion saying so.`,
+Each recommendation is an evidence card that keeps facts, possibilities and advice apart:
+- "observation": only what the data shows, with figures. "whyItMatters": the consequence for the client.
+- "evidence": the figures it rests on, quoted exactly, separated by semicolons.
+- "explanations": possible causes, each with "may"; never a cause the data doesn't show.
+- "detail": the next action for a person to take. Never say or imply anything has already been changed in an ad account.
+- "impact": only when the figures support an estimate (for example unspent budget at the current cost per result), as a range with the assumption; otherwise null.
+- "sources": which data each card uses. "limitations": what the data can't tell here. Name any source the data says is not connected when it would change the conclusion, flag stale or estimated figures and small samples, and when a card rests on ad conversions, note that they are platform-reported, not verified sales or qualified leads.
+Skip anything the data doesn't support. If nothing needs attention, return one low-priority suggestion saying so.`,
     data,
     "high",
   );
