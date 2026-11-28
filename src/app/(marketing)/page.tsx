@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/server/auth";
 import { appLink, site } from "@/lib/site";
 import { AiDemo } from "./ai-demo";
-import { COMPARISON, DESCRIPTION, FAQ, INTEGRATIONS, TITLE } from "./content";
+import { COMPARISON, DESCRIPTION, FAQ, FAQ_SHOWN, INTEGRATIONS, TITLE } from "./content";
 import { EarlyAccessForm } from "./early-access-form";
 import { PacingBoard } from "./pacing-board";
 import { ActionQueueView, HeroPreview, ReportView, SeoView } from "./product-views";
@@ -72,7 +72,7 @@ export default async function HomePage() {
             <h1 id="hero-title">
               <span className="mn-h1-line">Know which clients need attention.</span> <span className="mn-h1-line mn-h1-quiet">Know what to do next.</span>
             </h1>
-            <p className="mn-lede">Monitor client performance, forecast ad budgets and uncover actionable insights. All in one place.</p>
+            <p className="mn-lede">Monitor client performance, forecast ad budgets and get AI-powered recommendations. All in one place.</p>
             <EarlyAccessForm position="hero" />
           </div>
           <div className="mn-hero-visual">
@@ -120,8 +120,8 @@ export default async function HomePage() {
             <tbody>
               {COMPARISON.map((c) => (
                 <tr key={c.before}>
-                  <td>{c.before}</td>
-                  <td>{c.after}</td>
+                  <td data-label="Traditional reporting">{c.before}</td>
+                  <td data-label={site.appName}>{c.after}</td>
                 </tr>
               ))}
             </tbody>
@@ -278,8 +278,8 @@ export default async function HomePage() {
           <div className="mn-start">
             <div>
               <p className="mn-kicker mn-kicker-dark">Early access</p>
-              <h2 id="start-title">Experience {site.appName} with your own client data.</h2>
-              <p className="mn-start-sub">Connect your first client with our team and discover what {site.appName} can uncover.</p>
+              <h2 id="start-title">See what you&rsquo;ve been missing.</h2>
+              <p className="mn-start-sub">Connect your first client and discover what {site.appName} can uncover in your marketing data.</p>
             </div>
             <div className="mn-start-form">
               <EarlyAccessForm position="start" tone="dark" help="start" />
@@ -297,15 +297,15 @@ export default async function HomePage() {
             Questions agencies ask
           </h2>
           <div>
-            {FAQ.map((f, i) => (
-              <details key={f.q} open={i === 0}>
-                <summary>
-                  <h3>{f.q}</h3>
-                  <span className="mn-plus" aria-hidden />
-                </summary>
-                <p>{f.a}</p>
-              </details>
-            ))}
+            {FAQ.slice(0, FAQ_SHOWN).map((f, i) => <FaqItem key={f.q} q={f.q} a={f.a} open={i === 0} />)}
+            {/* The rest stay in the HTML (and the FAQ structured data), one click away. */}
+            <details className="mn-faq-more">
+              <summary>
+                <span className="mn-faq-more-closed">More questions ({FAQ.length - FAQ_SHOWN})</span>
+                <span className="mn-faq-more-open">Fewer questions</span>
+              </summary>
+              {FAQ.slice(FAQ_SHOWN).map((f) => <FaqItem key={f.q} q={f.q} a={f.a} />)}
+            </details>
           </div>
         </div>
       </section>
@@ -313,5 +313,17 @@ export default async function HomePage() {
       <StickyCta />
       <ScrollDepth />
     </>
+  );
+}
+
+function FaqItem({ q, a, open = false }: { q: string; a: string; open?: boolean }) {
+  return (
+    <details open={open}>
+      <summary>
+        <h3>{q}</h3>
+        <span className="mn-plus" aria-hidden />
+      </summary>
+      <p>{a}</p>
+    </details>
   );
 }
