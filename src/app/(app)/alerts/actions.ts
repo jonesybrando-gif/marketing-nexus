@@ -5,6 +5,9 @@ import type { AlertType } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { requireAdmin, requireAgencyStaff, userCanEditClient, visibleClientsWhere } from "@/server/access";
 import { evaluateAgencyAlerts } from "@/server/alerts";
+import { ownerAllowed } from "@/server/action-owners";
+import { parseDueDate } from "@/lib/action-items";
+import { isoToDate } from "@/lib/pacing/dates";
 
 /** Alerts this person may act on: their agency's, for clients they can see. */
 async function scope(ids: string[]) {
@@ -36,6 +39,30 @@ export async function snoozeAlerts(alertIds: string[], days: number): Promise<vo
 export async function unsnoozeAlerts(alertIds: string[]): Promise<void> {
   const { where } = await scope(alertIds);
   await prisma.alert.updateMany({ where, data: { snoozedUntil: null } });
+  revalidatePath("/insights");
+}
+
+/**
+ * Action Center: who owns these alerts (one alert, or every alert in an issue).
+ * The owner must be staff who can see each alert's client. Ownership does not
+ * change the alert's status.
+ */
+export async function setAlertOwner(alertIds: string[], ownerId: string | null): Promise<void> {
+  const { user, where } = await scope(alertIds);
+  const rows = await prisma.alert.findMany({ where: { ...where, status: { in: ["OPEN", "ACKNOWLEDGED"] } }, select: { id: true, clientId: true } });
+  if (!rows.length) return;
+  const clientIds = [...new Set(rows.map((r) => r.clientId).filter((x): x is string => !!x))];
+  if (!(await ownerAllowed(user, ownerId || null, clientIds))) throw new Error("That person can't own work for this client.");
+  await prisma.alert.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { ownerId: ownerId || null } });
+  revalidatePath("/insights");
+}
+
+/** Action Center: an optional due date ("" clears it). Overdue alerts are flagged, nothing else happens. */
+export async function setAlertDue(alertIds: string[], due: string): Promise<void> {
+  const parsed = parseDueDate(due);
+  if (!parsed.ok) throw new Error("Enter a valid date.");
+  const { where } = await scope(alertIds);
+  await prisma.alert.updateMany({ where: { ...where, status: { in: ["OPEN", "ACKNOWLEDGED"] } }, data: { dueAt: parsed.value ? isoToDate(parsed.value) : null } });
   revalidatePath("/insights");
 }
 

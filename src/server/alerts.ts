@@ -12,6 +12,7 @@ import { dateToIso, dayOfWeek, todayInTimeZone } from "@/lib/pacing/dates";
 import { resultCount } from "@/lib/portfolio";
 import { summaryLines } from "@/lib/daily-summary";
 import { groupAlertsByCause, visibleAlerts } from "@/lib/alert-groups";
+import { carriedOwnerId, OWNER_CARRY_DAYS } from "@/lib/action-items";
 import { applyEfficiencyAdvice, highCostPerResultClients, portfolioResults } from "./portfolio";
 import { visibleClientsWhere } from "./client-scope";
 
@@ -136,6 +137,14 @@ async function reconcile(agencyId: string, candidates: AlertCandidate[], now: Da
   const seen = new Set<string>();
   const created: { id: string; c: AlertCandidate }[] = [];
   let refreshed = 0;
+  // An alert that comes back after resolving keeps the owner someone chose last time (Action Center).
+  const newKeys = candidates.map((c) => c.dedupeKey).filter((k) => !byKey.has(k));
+  const priorOwners = newKeys.length
+    ? await prisma.alert.findMany({
+        where: { agencyId, status: "RESOLVED", ownerId: { not: null }, dedupeKey: { in: newKeys }, resolvedAt: { gte: new Date(now.getTime() - OWNER_CARRY_DAYS * 864e5) } },
+        select: { dedupeKey: true, ownerId: true, resolvedAt: true },
+      })
+    : [];
   for (const c of candidates) {
     if (seen.has(c.dedupeKey)) continue;
     seen.add(c.dedupeKey);
@@ -147,7 +156,19 @@ async function reconcile(agencyId: string, candidates: AlertCandidate[], now: Da
       refreshed++;
     } else {
       const a = await prisma.alert.create({
-        data: { agencyId, clientId: c.clientId, accountId: c.accountId ?? null, type: c.kind as AlertType, severity: c.severity, dedupeKey: c.dedupeKey, message: c.title, details, firstSeenAt: now, lastSeenAt: now },
+        data: {
+          agencyId,
+          clientId: c.clientId,
+          accountId: c.accountId ?? null,
+          type: c.kind as AlertType,
+          severity: c.severity,
+          dedupeKey: c.dedupeKey,
+          message: c.title,
+          details,
+          firstSeenAt: now,
+          lastSeenAt: now,
+          ownerId: carriedOwnerId(priorOwners.filter((p) => p.dedupeKey === c.dedupeKey), now),
+        },
       });
       created.push({ id: a.id, c });
     }

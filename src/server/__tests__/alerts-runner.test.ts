@@ -73,6 +73,25 @@ describe.skipIf(!hasDb)("alert runner (database)", () => {
     expect((await evaluateAgencyAlerts(ids.agency, NOW)).created).toBe(1);
   });
 
+  it("keeps an alert's owner and due date while it stays open, and carries the owner (not the due date) when it comes back", async () => {
+    await evaluateAgencyAlerts(ids.agency, NOW);
+    const b = await prisma.alert.findFirstOrThrow({ where: { accountId: ids.accB } });
+    await prisma.alert.update({ where: { id: b.id }, data: { ownerId: ids.manager, dueAt: isoToDate("2026-10-21"), status: "ACKNOWLEDGED" } });
+    // Still true an hour later: same row, owner and due date untouched.
+    await evaluateAgencyAlerts(ids.agency, new Date(NOW.getTime() + 3600_000));
+    expect(await prisma.alert.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ ownerId: ids.manager, status: "ACKNOWLEDGED", dueAt: isoToDate("2026-10-21") });
+    // Clears: resolves itself (acknowledging never resolves).
+    await prisma.adAccount.update({ where: { id: ids.accB }, data: { status: "ACTIVE", lastSuccessfulSyncAt: NOW } });
+    await evaluateAgencyAlerts(ids.agency, NOW);
+    expect((await prisma.alert.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("RESOLVED");
+    // Comes back: a new alert that needs review again, with the same owner but no due date.
+    await prisma.adAccount.update({ where: { id: ids.accB }, data: { status: "NEEDS_REAUTH" } });
+    await evaluateAgencyAlerts(ids.agency, NOW);
+    const again = await prisma.alert.findFirstOrThrow({ where: { accountId: ids.accB, status: "OPEN" } });
+    expect(again.id).not.toBe(b.id);
+    expect(again).toMatchObject({ ownerId: ids.manager, dueAt: null });
+  });
+
   it("an acknowledged alert stays open without new notifications", async () => {
     await evaluateAgencyAlerts(ids.agency, NOW);
     await prisma.alert.updateMany({ where: { agencyId: ids.agency }, data: { status: "ACKNOWLEDGED" } });

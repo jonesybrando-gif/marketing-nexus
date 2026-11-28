@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     cookies(),
   ]);
   const staff = user.role !== "CLIENT_USER";
-  // Order: Home (Agency overview, the landing page), Clients, Budget Pacing, AI Insights (issues and opportunities; formerly Alerts), Reports, Site Audits, Settings (incl. connections).
+  // Order: Home (Agency overview, the landing page), Clients, Budget Pacing, Action Center (alerts and AI opportunities; formerly AI Insights and Alerts), Reports, Site Audits, Settings (incl. connections).
   // The former Home page stays reachable as "Agency overview" from search and the Clients page.
   const admin = user.role === "AGENCY_ADMIN";
   const nav: NavItem[] = staff
@@ -32,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/dashboard", label: "Home", icon: "home", match: ["/home"] },
         { href: "/clients", label: "Clients", icon: "clients" },
         { href: "/budget-pacing", label: "Budget Pacing", icon: "pacing" },
-        { href: "/insights", label: "AI Insights", icon: "insights", count: unread, match: ["/alerts"] },
+        { href: "/insights", label: "Action Center", icon: "insights", count: unread, match: ["/alerts", "/action-center"] },
         { href: "/reports", label: "Reports", icon: "report" },
         { href: "/site-audits", label: "Site Audits", icon: "audit" },
         // Account managers can't change agency settings, but they manage connections.
@@ -46,6 +46,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/clients?new=1", label: "New client", kind: "Action" as const },
         ...nav.map((n) => ({ href: n.href, label: n.label, kind: "Page" as const })),
         { href: "/dashboard", label: "Agency overview", kind: "Page" as const, hint: "Home: month so far, who needs attention, budget health", searchOnly: true },
+        { href: "/insights", label: "Alerts", kind: "Page" as const, hint: "Action Center: rule-based, checked hourly", searchOnly: true },
+        { href: "/insights", label: "Action Center (formerly AI Insights)", kind: "Page" as const, searchOnly: true },
+        { href: "/insights?view=opportunities", label: "Opportunities", kind: "Page" as const, hint: "Action Center: AI suggestions", searchOnly: true },
+        { href: "/insights?owner=me", label: "Assigned to me", kind: "Page" as const, hint: "Action Center", searchOnly: true },
         { href: "/clients?view=performance", label: "Client performance", kind: "Page" as const, hint: "Clients" },
         { href: "/clients?view=manage", label: "Manage clients", kind: "Page" as const, hint: "Clients" },
         ...(user.role === "AGENCY_ADMIN"
