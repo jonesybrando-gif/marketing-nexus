@@ -96,6 +96,9 @@ model User {
   budgetRevisions BudgetRevision[]
   notifications   Notification[]
   authTokens      AuthToken[]
+  // Action Center: alerts and AI opportunities this person owns.
+  ownedAlerts     Alert[]            @relation("AlertOwner")
+  ownedInsights   InsightStatus[]    @relation("InsightOwner")
 
   @@index([agencyId])
 }
@@ -561,11 +564,18 @@ model Alert {
   resolvedAt       DateTime?
   /// Hidden from the open list until this time (the alert stays open and keeps updating).
   snoozedUntil     DateTime?
+  /// Action Center owner (agency staff). Null = the client's primary manager, when there is one.
+  /// Carried over when an alert with the same dedupeKey comes back.
+  ownerId          String?
+  owner            User?       @relation("AlertOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Optional due date (a calendar date, not a time).
+  dueAt            DateTime?   @db.Date
 
   notifications Notification[]
 
   @@index([agencyId, status])
   @@index([dedupeKey, status])
+  @@index([ownerId])
 }
 
 model Notification {
@@ -933,12 +943,17 @@ model InsightStatus {
   client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   fingerprint String
   title       String
-  /// "REVIEWED" | "PLANNED" | "DONE" | "DISMISSED" (no row = new)
+  /// "NEW" | "REVIEWED" | "PLANNED" | "DONE" | "DISMISSED" (no row = new; a "NEW" row only keeps an owner or due date)
   status      String
   reason      String?
   updatedById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  /// Action Center owner (agency staff). Null = the client's primary manager, when there is one.
+  ownerId     String?
+  owner       User?     @relation("InsightOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Optional due date (a calendar date, not a time).
+  dueAt       DateTime? @db.Date
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@unique([clientId, fingerprint])
 }

@@ -22,7 +22,9 @@ export async function setInsightStatusAction(clientId: string, title: string, st
   if (!isInsightState(status)) throw new Error("Unknown status");
   const fingerprint = insightFingerprint(title);
   if (status === "NEW") {
-    await prisma.insightStatus.deleteMany({ where: { clientId, fingerprint } });
+    // Reopening keeps an Action Center owner or due date; otherwise no row means new.
+    await prisma.insightStatus.deleteMany({ where: { clientId, fingerprint, ownerId: null, dueAt: null } });
+    await prisma.insightStatus.updateMany({ where: { clientId, fingerprint }, data: { status: "NEW", reason: null, updatedById: user.id } });
   } else {
     await prisma.insightStatus.upsert({
       where: { clientId_fingerprint: { clientId, fingerprint } },

@@ -6,10 +6,10 @@ import { acknowledgeAlerts, checkAlertsNow, snoozeAlerts, unsnoozeAlerts } from 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 
-export function AcknowledgeButton({ alertIds, label = "Acknowledge", variant = "outline" }: { alertIds: string[]; label?: string; variant?: "outline" | "ghost" }) {
+export function AcknowledgeButton({ alertIds, label = "Acknowledge", variant = "outline", title }: { alertIds: string[]; label?: string; variant?: "outline" | "ghost"; title?: string }) {
   const [pending, start] = useTransition();
   return (
-    <Button variant={variant} size="sm" disabled={pending} onClick={() => start(() => acknowledgeAlerts(alertIds))}>
+    <Button variant={variant} size="sm" disabled={pending} title={title} onClick={() => start(() => acknowledgeAlerts(alertIds))}>
       {pending ? "Saving…" : label}
     </Button>
   );
@@ -58,7 +58,7 @@ export function CheckNowButton() {
 }
 
 /** Filters live in the URL so a filtered view can be shared or bookmarked. */
-export function AlertFilters({ types, clients, labels, owners }: { types: [string, string][]; clients: [string, string][]; labels: [string, string][]; owners: [string, string][] }) {
+export function AlertFilters({ types, clients, labels, owners, dues }: { types: [string, string][]; clients: [string, string][]; labels: [string, string][]; owners: [string, string][]; dues?: [string, string][] }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -76,10 +76,11 @@ export function AlertFilters({ types, clients, labels, owners }: { types: [strin
   );
   return (
     <div className="flex flex-wrap gap-2">
-      {select("type", "All alert types", types)}
+      {types.length > 0 && select("type", "All alert types", types)}
       {select("client", "All clients", clients)}
       {labels.length > 0 && select("label", "All labels", labels, "sm:w-40")}
       {select("owner", "All owners", owners, "sm:w-44")}
+      {dues && dues.length > 0 && select("due", "Any due date", dues, "sm:w-40")}
     </div>
   );
 }
