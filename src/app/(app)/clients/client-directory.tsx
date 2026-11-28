@@ -2,35 +2,128 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { LayoutGrid, List, Search } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, LayoutGrid, List, Search } from "lucide-react";
 import { loadOnHover } from "@/lib/link-hover";
 import { cn } from "@/components/ui/cn";
 import { CLIENTS_VIEW_COOKIE, type DirectoryLayout } from "@/lib/client-directory";
+import { formatMoney } from "@/lib/money";
+import { budgetStatusWords, type BudgetState } from "@/lib/budget-status";
+import type { PlatformKey } from "@/lib/platforms";
+import { Dot } from "@/components/status-dot";
+import { PlatformIcons } from "@/components/platform-badge";
 
 export interface DirectoryClient {
   id: string;
   name: string;
   /** Logo URL (cached image route), or null when the client has no logo. */
   logo: string | null;
+  platforms: PlatformKey[];
+  currency: string;
+  manager: string | null;
+  /** Month to date, from the budget lines that have data. Null when the client has no budget. */
+  spendMinor: number | null;
+  budgetMinor: number | null;
+  expectedMinor: number | null;
+  projectedVarianceMinor: number | null;
+  requiredDailyMinor: number | null;
+  state: BudgetState;
+  alerts: number;
+  criticalAlerts: number;
+}
+
+type Filter = "all" | "attention" | "over" | "under" | "nobudget";
+type SortKey = "name" | "spend" | "used" | "alerts";
+
+const OVER: BudgetState[] = ["OVERSPENDING", "SLIGHTLY_OVER"];
+const UNDER: BudgetState[] = ["UNDERSPENDING", "SLIGHTLY_UNDER"];
+const needsAttention = (c: DirectoryClient) => c.criticalAlerts > 0 || c.state === "OVERSPENDING" || c.state === "UNDERSPENDING";
+
+const FILTERS: { key: Filter; label: string; test: (c: DirectoryClient) => boolean }[] = [
+  { key: "all", label: "All", test: () => true },
+  { key: "attention", label: "Needs attention", test: needsAttention },
+  { key: "over", label: "Over budget", test: (c) => OVER.includes(c.state) },
+  { key: "under", label: "Under budget", test: (c) => UNDER.includes(c.state) },
+  { key: "nobudget", label: "No budget", test: (c) => c.state === "NO_BUDGET" || c.state === "NOT_CONNECTED" },
+];
+
+const usedPct = (c: DirectoryClient) => (c.budgetMinor && c.spendMinor !== null ? (c.spendMinor / c.budgetMinor) * 100 : null);
+const money = (n: number | null, currency: string) => (n === null ? "—" : formatMoney(n, currency, { whole: true }));
+
+/** Spend so far against the month's budget, with a tick where spend should be today. */
+function PaceBar({ c }: { c: DirectoryClient }) {
+  const used = usedPct(c);
+  if (used === null) return <div className="h-1.5 rounded-full bg-track/60" aria-hidden />;
+  const expected = c.budgetMinor && c.expectedMinor !== null ? (c.expectedMinor / c.budgetMinor) * 100 : null;
+  const tone = budgetStatusWords(c.state).tone;
+  const fill = tone === "critical" ? "bg-critical" : tone === "watch" ? "bg-dot-watch" : tone === "good" ? "bg-good" : "bg-text-3";
+  return (
+    <div className="relative h-1.5 rounded-full bg-track" aria-hidden>
+      <div className={cn("h-full rounded-full", fill)} style={{ width: `${Math.min(100, used)}%` }} />
+      {expected !== null && <span className="absolute -top-1 -bottom-1 w-0.5 rounded bg-text" style={{ left: `calc(${Math.min(100, expected)}% - 1px)` }} />}
+    </div>
+  );
+}
+
+function Logo({ c, size }: { c: DirectoryClient; size: "sm" | "md" }) {
+  const box = size === "md" ? "h-10 w-10 text-sm" : "h-8 w-8 text-xs";
+  if (c.logo) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={c.logo} alt="" loading="lazy" decoding="async" className={cn("shrink-0 rounded-lg border border-border bg-surface object-contain p-1", box)} />;
+  }
+  const initials = c.name.replace(/^(dr\.?\s+)/i, "").split(/[\s:&,|]+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-lg bg-surface-2 font-semibold text-text-2 ring-1 ring-inset ring-border", box)}>{initials}</span>;
+}
+
+function AlertBadge({ c }: { c: DirectoryClient }) {
+  if (!c.alerts) return null;
+  const crit = c.criticalAlerts > 0;
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular", crit ? "bg-critical-bg text-critical-ink" : "bg-warning-bg text-warning-ink")}>
+      <AlertTriangle className="h-3 w-3" aria-hidden />
+      {c.alerts}
+      <span className="sr-only"> open alert{c.alerts === 1 ? "" : "s"}{crit ? `, ${c.criticalAlerts} critical` : ""}</span>
+    </span>
+  );
 }
 
 /**
- * The Clients page: find a client and open its dashboard. Grid (default) or
- * list, filtered as you type; the chosen layout is remembered in a cookie so
- * the server renders it straight away next time.
+ * The Clients page: every client with this month's spend, budget pacing and open
+ * alerts, so a glance at the page shows who needs you. Grid (default) or a
+ * sortable table; the chosen layout is remembered in a cookie.
  */
-export function ClientDirectory({ clients, initialLayout, actions }: { clients: DirectoryClient[]; initialLayout: DirectoryLayout; actions?: React.ReactNode }) {
+export function ClientDirectory({ clients, initialLayout, initialFilter, actions }: { clients: DirectoryClient[]; initialLayout: DirectoryLayout; initialFilter?: string; actions?: React.ReactNode }) {
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>(FILTERS.some((f) => f.key === initialFilter) ? (initialFilter as Filter) : "all");
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
   const [layout, setLayout] = useState<DirectoryLayout>(initialLayout);
+
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, clients.filter(f.test).length])) as Record<Filter, number>, [clients]);
   const shown = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase();
-    return needle ? clients.filter((c) => c.name.toLocaleLowerCase().includes(needle)) : clients;
-  }, [clients, q]);
+    const test = FILTERS.find((f) => f.key === filter)!.test;
+    const list = clients.filter((c) => test(c) && (!needle || c.name.toLocaleLowerCase().includes(needle)));
+    const val = (c: DirectoryClient): number | string => (sort.key === "name" ? c.name.toLocaleLowerCase() : sort.key === "spend" ? c.spendMinor ?? -1 : sort.key === "used" ? usedPct(c) ?? -1 : c.criticalAlerts * 1000 + c.alerts);
+    return [...list].sort((a, b) => {
+      const x = val(a), y = val(b);
+      const r = typeof x === "string" ? x.localeCompare(y as string) : (x as number) - (y as number);
+      return sort.desc ? -r : r;
+    });
+  }, [clients, q, filter, sort]);
 
   const choose = (l: DirectoryLayout) => {
     setLayout(l);
     document.cookie = `${CLIENTS_VIEW_COOKIE}=${l}; path=/; max-age=31536000; samesite=lax`;
   };
+  const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "name" }));
+
+  const SortHead = ({ k, children, className }: { k: SortKey; children: React.ReactNode; className?: string }) => (
+    <th scope="col" aria-sort={sort.key === k ? (sort.desc ? "descending" : "ascending") : undefined} className={cn("px-3 py-2.5 font-medium", className)}>
+      <button type="button" onClick={() => sortBy(k)} className="inline-flex cursor-pointer items-center gap-1 hover:text-text">
+        {children}
+        {sort.key === k && (sort.desc ? <ArrowDown className="h-3 w-3" aria-hidden /> : <ArrowUp className="h-3 w-3" aria-hidden />)}
+      </button>
+    </th>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -54,8 +147,8 @@ export function ClientDirectory({ clients, initialLayout, actions }: { clients: 
                 key={l}
                 type="button"
                 aria-pressed={layout === l}
-                aria-label={l === "grid" ? "Grid view" : "List view"}
-                title={l === "grid" ? "Grid view" : "List view"}
+                aria-label={l === "grid" ? "Grid view" : "Table view"}
+                title={l === "grid" ? "Grid view" : "Table view"}
                 onClick={() => choose(l)}
                 className={cn(
                   "inline-flex h-8 w-9 cursor-pointer items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
@@ -70,48 +163,115 @@ export function ClientDirectory({ clients, initialLayout, actions }: { clients: 
         {actions && <div className="ml-auto">{actions}</div>}
       </div>
 
+      <div role="group" aria-label="Filter clients" className="flex flex-wrap gap-2">
+        {FILTERS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            aria-pressed={filter === f.key}
+            onClick={() => setFilter(f.key)}
+            disabled={f.key !== "all" && counts[f.key] === 0}
+            className={cn(
+              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium disabled:cursor-default disabled:opacity-40",
+              filter === f.key ? "border-text bg-text text-surface" : "border-border bg-surface text-text-2 hover:text-text",
+            )}
+          >
+            {f.label}
+            <span className={cn("tabular", filter === f.key ? "text-surface/70" : "text-text-3")}>{counts[f.key]}</span>
+          </button>
+        ))}
+      </div>
+
       {shown.length === 0 ? (
-        <p className="rounded-xl border border-border bg-surface px-5 py-10 text-center text-sm text-text-3">{clients.length === 0 ? "No clients yet." : "No clients found"}</p>
+        <p className="rounded-xl border border-border bg-surface px-5 py-10 text-center text-sm text-text-3">{clients.length === 0 ? "No clients yet." : "No clients match"}</p>
       ) : layout === "grid" ? (
-        <ul className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {shown.map((c) => (
-            <li key={c.id}>
-              <Link
-                {...loadOnHover}
-                href={`/clients/${c.id}`}
-                className="flex h-28 flex-col items-center justify-center gap-2.5 rounded-xl sm:h-32 border border-border bg-surface px-4 text-center transition hover:border-text-3/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              >
-                {c.logo ? (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={c.logo} alt="" loading="lazy" decoding="async" className="h-12 max-w-[85%] object-contain" />
-                    <span className="line-clamp-2 text-sm font-medium leading-snug text-text">{c.name}</span>
-                  </>
-                ) : (
-                  <span className="line-clamp-3 text-base font-semibold leading-snug text-text">{c.name}</span>
-                )}
-              </Link>
-            </li>
-          ))}
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {shown.map((c) => {
+            const w = budgetStatusWords(c.state, c.projectedVarianceMinor, c.currency);
+            return (
+              <li key={c.id}>
+                <Link
+                  {...loadOnHover}
+                  href={`/clients/${c.id}`}
+                  className="group flex h-full flex-col gap-4 rounded-xl border border-border bg-surface p-4 transition hover:-translate-y-px hover:border-text-3/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  <div className="flex items-start gap-3">
+                    <Logo c={c} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-text group-hover:text-brand-text">{c.name}</p>
+                      <div className="mt-1 flex items-center gap-2 text-xs text-text-3">
+                        <PlatformIcons platforms={c.platforms} size="xs" />
+                        {c.manager && <span className="truncate">{c.manager}</span>}
+                      </div>
+                    </div>
+                    <AlertBadge c={c} />
+                  </div>
+                  <div className="mt-auto flex flex-col gap-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-lg font-semibold tabular">{money(c.spendMinor, c.currency)}</span>
+                      <span className="text-xs text-text-3 tabular">{c.budgetMinor ? `of ${money(c.budgetMinor, c.currency)}` : ""}</span>
+                    </div>
+                    <PaceBar c={c} />
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 text-text-2" title={w.detail}><Dot tone={w.tone} />{w.label}</span>
+                      {c.requiredDailyMinor !== null && c.state !== "ON_TARGET" && c.budgetMinor ? (
+                        c.requiredDailyMinor <= 0
+                          ? <span className="font-medium text-critical-ink">Budget used up</span>
+                          : <span className="text-text-3 tabular">{money(c.requiredDailyMinor, c.currency)}/day to land</span>
+                      ) : null}
+                    </div>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-          {shown.map((c) => (
-            <li key={c.id}>
-              <Link
-                {...loadOnHover}
-                href={`/clients/${c.id}`}
-                className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-surface-2/70 focus-visible:bg-surface-2/70 focus-visible:outline-none sm:px-5"
-              >
-                <span className="flex h-7 w-14 shrink-0 items-center justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {c.logo && <img src={c.logo} alt="" loading="lazy" decoding="async" className="max-h-7 max-w-14 object-contain" />}
-                </span>
-                <span className="min-w-0 truncate text-sm font-medium text-text">{c.name}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead className="border-b border-border text-left text-xs text-text-3">
+              <tr>
+                <SortHead k="name" className="pl-5">Client</SortHead>
+                <th scope="col" className="px-3 py-2.5 font-medium">Platforms</th>
+                <SortHead k="spend" className="text-right">Spend (MTD)</SortHead>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Budget</th>
+                <SortHead k="used" className="w-48">Budget used</SortHead>
+                <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
+                <SortHead k="alerts" className="pr-5">Alerts</SortHead>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {shown.map((c) => {
+                const w = budgetStatusWords(c.state, c.projectedVarianceMinor, c.currency);
+                const used = usedPct(c);
+                return (
+                  <tr key={c.id} className="group relative hover:bg-surface-2/70">
+                    <td className="py-2.5 pr-3 pl-5">
+                      <Link {...loadOnHover} href={`/clients/${c.id}`} className="flex items-center gap-3 font-medium text-text after:absolute after:inset-0 focus-visible:outline-none group-hover:text-brand-text">
+                        <Logo c={c} size="sm" />
+                        <span className="min-w-0">
+                          <span className="block truncate">{c.name}</span>
+                          {c.manager && <span className="block truncate text-xs font-normal text-text-3">{c.manager}</span>}
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2.5"><PlatformIcons platforms={c.platforms} size="xs" /></td>
+                    <td className="px-3 py-2.5 text-right font-medium tabular">{money(c.spendMinor, c.currency)}</td>
+                    <td className="px-3 py-2.5 text-right text-text-2 tabular">{money(c.budgetMinor, c.currency)}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1"><PaceBar c={c} /></div>
+                        <span className="w-10 text-right text-xs text-text-3 tabular">{used === null ? "" : `${Math.round(used)}%`}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1.5 whitespace-nowrap text-text-2" title={w.detail}><Dot tone={w.tone} />{w.label}</span></td>
+                    <td className="py-2.5 pr-5 pl-3"><AlertBadge c={c} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

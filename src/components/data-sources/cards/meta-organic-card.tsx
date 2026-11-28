@@ -38,12 +38,11 @@ export async function MetaOrganicCard() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Facebook &amp; Instagram (organic)</CardTitle>
-          <Badge variant={missing.length ? "warning" : connections.length ? "good" : "info"}>{missing.length ? "Waiting for API credentials" : connections.length ? "Connected" : "Ready to connect"}</Badge>
+          <Badge variant={missing.length ? "neutral" : connections.length ? "good" : "info"}>{missing.length ? "Coming soon" : connections.length ? "Connected" : "Ready to connect"}</Badge>
         </div>
         <CardDescription>Page and Instagram followers, reach, views, engagement and top posts from the Meta Graph API. Separate from the Meta Ads login.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
-        {missing.length > 0 && <p className="text-xs text-warning-ink">Missing server settings: {missing.join(", ")}</p>}
         {connections.map((c) => {
           const badge = STATUS_BADGE[c.status] ?? STATUS_BADGE.ACTIVE;
           const pages = c.assets.filter((a) => a.kind === "FB_PAGE").length;
@@ -92,7 +91,9 @@ export async function MetaOrganicCard() {
             </div>
           );
         })}
-        <div>
+        <details className="group text-xs text-text-2">
+          <summary className="cursor-pointer list-none text-text-3 hover:text-text"><span className="group-open:hidden">Show technical setup notes</span><span className="hidden group-open:inline">Hide technical setup notes</span></summary>
+          <div className="mt-2 rounded-md bg-surface-2 p-3">
           <p className="text-xs font-medium text-text-2">Known limitations</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-2">
             <li>Facebook logins last about 60 days and cannot be renewed automatically; reconnect before the date shown.</li>
@@ -100,7 +101,8 @@ export async function MetaOrganicCard() {
             <li>Instagram views, interactions, profile visits and website taps go back 90 days; new followers 30 days.</li>
             <li>Reach is unique per day; over a range it adds the days up.</li>
           </ul>
-        </div>
+          </div>
+        </details>
         {admin ? (
           missing.length ? (
             <span className={`${buttonVariants({ variant: "outline" })} pointer-events-none self-start opacity-50`} aria-disabled>

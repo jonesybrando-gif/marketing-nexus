@@ -261,6 +261,32 @@ export async function openAlertIssueCount(agencyId: string, userId?: string): Pr
   return { alerts: shown.length, issues: groupAlertsByCause(shown).length };
 }
 
+/** Open (not snoozed, not muted) alerts per client the user can see: for client cards and lists. */
+export async function openAlertsByClient(agencyId: string, userId?: string): Promise<Map<string, { total: number; critical: number }>> {
+  const user = userId ? await prisma.user.findFirst({ where: { id: userId, agencyId } }) : null;
+  const where = user ? visibleClientsWhere(user) : { agencyId, archivedAt: null };
+  const clients = await prisma.client.findMany({ where, select: { id: true, mutedAlertTypes: true } });
+  const now = new Date();
+  const alerts = await prisma.alert.findMany({
+    where: { agencyId, clientId: { in: clients.map((c) => c.id) }, status: "OPEN", OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] },
+    select: { id: true, type: true, severity: true, clientId: true, accountId: true, details: true, account: { select: { platform: true, connection: { select: { id: true, platform: true, status: true } } } } },
+    take: 2000,
+  });
+  const shown = visibleAlerts(
+    alerts.map((a) => ({ ...a, connection: a.account?.connection ?? null, platform: a.account?.platform ?? null })),
+    new Map(clients.map((c) => [c.id, c.mutedAlertTypes as string[]])),
+  );
+  const out = new Map<string, { total: number; critical: number }>();
+  for (const a of shown) {
+    if (!a.clientId) continue;
+    const cur = out.get(a.clientId) ?? { total: 0, critical: 0 };
+    cur.total++;
+    if (a.severity === "critical") cur.critical++;
+    out.set(a.clientId, cur);
+  }
+  return out;
+}
+
 /** Alerts + daily summaries for every agency. Called by the cron endpoints and `npm run alerts`. */
 export async function runAllAlerts(now: Date = new Date()) {
   const agencies = await prisma.agency.findMany({ select: { id: true } });

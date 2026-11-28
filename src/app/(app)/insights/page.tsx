@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import type { AlertType, Prisma } from "@prisma/client";
 import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronRight, Info } from "lucide-react";
 import { prisma } from "@/server/db";
@@ -16,15 +17,15 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "AI Insights" };
 
 const SEV = {
-  critical: { Icon: AlertOctagon, cls: "text-critical-ink", label: "Critical" },
-  warning: { Icon: AlertTriangle, cls: "text-warning-ink", label: "Warning" },
-  info: { Icon: Info, cls: "text-info-ink", label: "Info" },
+  critical: { Icon: AlertOctagon, cls: "text-critical-ink", label: "Critical", stripe: "border-l-critical" },
+  warning: { Icon: AlertTriangle, cls: "text-warning-ink", label: "Warning", stripe: "border-l-warning" },
+  info: { Icon: Info, cls: "text-info-ink", label: "Info", stripe: "border-l-info-ink" },
 } as const;
 
 const TABS = [
   { key: "open", label: "Open" },
   { key: "snoozed", label: "Snoozed" },
-  { key: "resolved", label: "Resolved (14 days)" },
+  { key: "resolved", label: "Resolved" },
 ] as const;
 
 type Sp = { view?: string; status?: string; tab?: string; type?: string; client?: string; label?: string; owner?: string };
@@ -65,7 +66,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   if (view === "opportunities") {
     // Recommendations only: no alert queries, and alert notifications stay unread.
     return (
-      <div className="mx-auto flex max-w-[1100px] flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
         <InsightsHeader view="opportunities" admin={user.role === "AGENCY_ADMIN"} issueCount={null} />
         <OpportunitiesList user={user} status={sp.status} clients={visibleClients.map((c) => ({ id: c.id, name: c.name }))} />
       </div>
@@ -120,7 +121,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
     const ids = issue.alerts.map((a) => a.id);
     const clientsIn = [...new Set(issue.alerts.map((a) => a.clientId))];
     return (
-      <Card key={issue.key}>
+      <Card key={issue.key} className={`border-l-4 ${sev.stripe}`}>
         <div className="flex flex-wrap items-start gap-3 px-5 py-4">
           <sev.Icon className={`mt-0.5 h-5 w-5 shrink-0 ${sev.cls}`} aria-label={sev.label} />
           <div className="min-w-0 flex-1">
@@ -138,8 +139,12 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
           </div>
           {tab !== "resolved" && (
             <div className="flex flex-wrap items-center gap-2">
-              {!acked && tab === "open" && <AcknowledgeButton alertIds={ids} label={single ? "Acknowledge" : `Acknowledge all ${ids.length}`} />}
+              {/* Look first: the main action opens the client; dismissing is secondary. */}
+              {single && issue.alerts[0].clientId && (
+                <Link href={alertFixLink(issue.alerts[0].type, issue.alerts[0].clientId)?.href ?? `/clients/${issue.alerts[0].clientId}`} className={buttonVariants({ size: "sm" })}>Review</Link>
+              )}
               <SnoozeControl alertIds={ids} snoozed={tab === "snoozed"} label={single ? "Snooze" : "Snooze all"} />
+              {!acked && tab === "open" && <AcknowledgeButton alertIds={ids} variant="ghost" label={single ? "Acknowledge" : `Acknowledge ${ids.length}`} />}
             </div>
           )}
         </div>
@@ -190,12 +195,13 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const header = <InsightsHeader view="issues" admin={user.role === "AGENCY_ADMIN"} issueCount={tab === "open" ? issues.length : null} />;
 
   return (
-    <div className="mx-auto flex max-w-[1100px] flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
       {header}
       <p className="text-sm text-text-2">
         {tab === "open" ? (
           <>
             <span className="font-medium text-text">{plural(issues.length, "issue")}</span>
+            {openIds.length !== issues.length && <> ({plural(openIds.length, "alert")})</>}
             {acknowledged.length > 0 && <> · {acknowledged.length} acknowledged</>}
             {filtered && " (filtered)"}
             {" · "}
@@ -203,19 +209,22 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         ) : null}
         Problems with connections, tracking, spend and budgets, checked after every hourly sync. Each one closes itself when it clears.
       </p>
-      <nav className="flex gap-1 border-b border-border">
-        {TABS.map((t) => (
-          <Link key={t.key} href={tabHref(t.key)} aria-current={tab === t.key ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === t.key ? "border-brand font-medium" : "border-transparent text-text-2 hover:text-text"}`}>{t.label}</Link>
-        ))}
-      </nav>
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+        {/* Status is one more filter, not a second row of tabs. */}
+        <nav aria-label="Alert status" className="inline-flex rounded-lg bg-track/50 p-0.5">
+          {TABS.map((t) => (
+            <Link key={t.key} href={tabHref(t.key)} aria-current={tab === t.key ? "page" : undefined} className={`inline-flex h-8 items-center rounded-md px-3 text-[13px] ${tab === t.key ? "bg-surface font-semibold text-text shadow-sm" : "font-medium text-text-2 hover:text-text"}`}>{t.label}</Link>
+          ))}
+        </nav>
         <AlertFilters
           types={Object.entries(ALERT_KIND_LABEL)}
           clients={visibleClients.map((c) => [c.id, c.name])}
           labels={labels.map((l) => [l.id, l.name])}
           owners={[["me", "My clients"], ...owners, ["none", "Unassigned"]]}
         />
-        {tab === "open" && openIds.length > 1 && <AcknowledgeButton alertIds={openIds} label={`Acknowledge all ${openIds.length} shown`} />}
+        </div>
+        {tab === "open" && openIds.length > 1 && <AcknowledgeButton alertIds={openIds} variant="ghost" label={`Acknowledge all ${openIds.length}`} />}
       </div>
 
       {alerts.length === 0 ? (
@@ -259,7 +268,7 @@ function InsightsHeader({ view, admin, issueCount }: { view: "issues" | "opportu
       <div role="tablist" aria-label="AI Insights" className="inline-flex self-start rounded-lg bg-surface-2 p-1">
         {(["issues", "opportunities"] as const).map((v) => (
           <Link key={v} role="tab" aria-selected={view === v} href={v === "issues" ? "/insights" : "/insights?view=opportunities"} className={`min-h-9 rounded-md px-3 py-1.5 text-sm ${view === v ? "bg-surface font-semibold text-text shadow-sm" : "text-text-2 hover:text-text"}`}>
-            {v === "issues" ? "Issues" : "Opportunities"}
+            {v === "issues" ? "Alerts" : "Opportunities"}
             {v === "issues" && issueCount ? <span className="ml-1.5 tabular text-text-3">{issueCount}</span> : null}
           </Link>
         ))}

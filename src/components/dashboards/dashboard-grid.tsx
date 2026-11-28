@@ -42,7 +42,29 @@ export function segmentLayout(widgets: DashboardWidget[]): Segment[] {
  * A dashboard in view mode: a 12-column grid on tablets and up, widgets
  * stacked in reading order on phones.
  */
-export function DashboardGrid({ widgets, data, currency, slots, staff = false }: { widgets: DashboardWidget[]; data: DashboardData; currency: string; slots?: AdSlots; staff?: boolean }) {
+/**
+ * Drops KPI tiles for metrics the client's accounts don't report (ROAS without conversion
+ * values, say) and closes any grid rows they leave empty. Returns the dropped tiles' titles.
+ */
+export function withoutUntracked(widgets: DashboardWidget[], data: DashboardData): { widgets: DashboardWidget[]; hidden: string[] } {
+  const untracked = (w: DashboardWidget) => w.kind === "kpi" && data[w.id]?.kind === "kpi" && (data[w.id] as { notTracked?: boolean }).notTracked === true;
+  const hidden = widgets.filter(untracked);
+  if (!hidden.length) return { widgets, hidden: [] };
+  const kept = widgets.filter((w) => !untracked(w));
+  const used = new Set<number>();
+  for (const w of kept) for (let r = w.y; r < w.y + w.h; r++) used.add(r);
+  const shift = (y: number) => { let n = 0; for (let r = 0; r < y; r++) if (!used.has(r)) n++; return n; };
+  return {
+    widgets: kept.map((w) => ({ ...w, y: w.y - shift(w.y) })),
+    hidden: hidden.map((w) => {
+      const d = data[w.id];
+      return d?.kind === "kpi" ? d.metric.label : (w.title ?? "");
+    }).filter(Boolean),
+  };
+}
+
+export function DashboardGrid({ widgets: all, data, currency, slots, staff = false }: { widgets: DashboardWidget[]; data: DashboardData; currency: string; slots?: AdSlots; staff?: boolean }) {
+  const { widgets, hidden } = withoutUntracked(all, data);
   if (widgets.length === 0) return null;
   const view = (w: DashboardWidget) => <WidgetView widget={w} data={data[w.id]} currency={currency} slots={slots} staff={staff} />;
   return (
@@ -65,6 +87,11 @@ export function DashboardGrid({ widgets, data, currency, slots, staff = false }:
             ))}
           </div>
         ),
+      )}
+      {staff && hidden.length > 0 && (
+        <p className="rounded-lg border border-dashed border-border px-4 py-2.5 text-xs text-text-2">
+          Not shown: {hidden.join(", ")}. These accounts don&apos;t report them yet; add conversion values in the ad platform to unlock them.
+        </p>
       )}
     </div>
   );

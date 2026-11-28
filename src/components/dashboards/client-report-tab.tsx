@@ -15,8 +15,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DashboardGrid } from "./dashboard-grid";
 import { ReportEditor } from "./report-editor";
-import { AddSectionMenu, NewSectionsNotice, ReportSectionView } from "./report-section-view";
-import { availableSectionTypes, SECTION_TYPE, type SectionType } from "@/lib/dashboards/report-sections";
+import { NewSectionsNotice, ReportSectionView } from "./report-section-view";
+import { SECTION_TYPE, type SectionType } from "@/lib/dashboards/report-sections";
 import type { DashboardWidget } from "@/lib/dashboards/types";
 import type { PlatformKey } from "@/lib/platforms";
 import { adSlots } from "./dashboard-section";
@@ -83,7 +83,8 @@ export async function ClientReportTab({
       title={staff ? "AI Executive Summary" : "Executive Summary"}
       marker={staff && !rep.template.sections.executive ? <HiddenFromClient /> : undefined}
       actions={
-        staff && canEdit ? (
+        // Reading view looks like what the client gets; summary controls appear in edit mode.
+        staff && canEdit && editing ? (
           <>
             {wantsAiSummary(rep) && <RegenerateSummaryButton clientId={clientId} params={params} />}
             <ClientVisibilityToggle clientId={clientId} section="executive" visible={rep.template.sections.executive} label="Executive summary" />
@@ -131,8 +132,8 @@ export async function ClientReportTab({
         <div className="-mb-2 flex flex-wrap items-center justify-between gap-2">
           {showAccountFilter && <AccountFilter accounts={scope.all} selected={scope.selected} />}
           {canEdit && (
-            <Link href={editHref} scroll={false} className={buttonVariants({ variant: "ghost", size: "sm", className: "ml-auto" })}>
-              <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit Report
+            <Link href={editHref} scroll={false} className={buttonVariants({ variant: "outline", size: "sm", className: "ml-auto" })}>
+              <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit report
             </Link>
           )}
         </div>
@@ -142,34 +143,17 @@ export async function ClientReportTab({
       {sections.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-sm text-text-2">
-            {canEdit ? "This report has no sections yet. Use Edit Report to add Paid Media, CallRail, SEO, Google Analytics or Budget Pacing." : "This report has no figures yet."}
+            {canEdit ? "This report has no sections yet. Use Edit report to add Paid Media, CallRail, SEO, Google Analytics or Budget Pacing." : "This report has no figures yet."}
           </CardContent>
         </Card>
       ) : (
         sections.map((s) => (
-          <ReportSectionView key={s.id} storageKey={`${clientId}:${s.id}`} title={s.title} defaultCollapsed={s.collapsed} remove={canEdit ? { clientId, sectionId: s.id } : undefined}>
+          <ReportSectionView key={s.id} storageKey={`${clientId}:${s.id}`} title={s.title} defaultCollapsed={s.collapsed}>
             <DashboardGrid widgets={s.widgets} data={data} currency={rep.client.currency} slots={adSlots(slotOpts, s.widgets, platformOf(s.type))} staff={staff} />
           </ReportSectionView>
         ))
       )}
-      {canEdit && (
-        <AddSectionMenu
-          clientId={clientId}
-          options={availableAddOptions(layout.layout.sections.map((s) => s.type), layout.layout.removed, availableSectionTypes(linked, platforms))}
-        />
-      )}
+      {/* Adding and removing sections happens in Edit report. */}
     </div>
   );
-}
-
-/** Add Section choices: every type, marked connected, already in the report, or removed earlier. */
-function availableAddOptions(present: SectionType[], removed: SectionType[], available: SectionType[]) {
-  return (Object.keys(SECTION_TYPE) as SectionType[]).map((t) => ({
-    type: t,
-    title: SECTION_TYPE[t].title,
-    description: SECTION_TYPE[t].description,
-    inReport: present.includes(t),
-    connected: available.includes(t),
-    removed: removed.includes(t) && !present.includes(t),
-  }));
 }

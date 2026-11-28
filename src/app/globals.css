@@ -12,9 +12,10 @@
   /* --text-3 contrast (WCAG): 5.42:1 on --surface #fff, 5.01:1 on --background
      #f6f6f4, 5.28:1 on --surface-2. (Was #7a7974: 4.36 / 4.03, below 4.5.) */
   --text-3: #6b6a65;
-  --brand: #4f46e5;
+  --brand: #e8792b;
+  /* Default (no agency brand): Marketing Nexus orange, same as the public site. */
   /* Set per agency with inkFor() from src/lib/brand-color.ts (black or white). */
-  --brand-ink: #ffffff;
+  --brand-ink: #000000;
 
   /* Selection and keyboard focus. --selected follows the agency brand as a
      ~12% tint; selected items also get a brand edge (.ui-selected) so the state
@@ -214,4 +215,20 @@ body {
   0% { width: 0; }
   10% { width: 35%; }
   100% { width: 85%; }
+}
+
+/* Dropdowns: a custom chevron instead of the browser's default arrow, so every
+   filter and picker looks the same across browsers. The control stays a native
+   <select> (keyboard, screen readers and phone pickers keep working). */
+@layer base {
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b6a65' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 14px 14px;
+    padding-right: 2rem;
+    cursor: pointer;
+  }
 }

@@ -16,25 +16,34 @@ import { SummaryApproval } from "./summary-approval";
 function Sections({ summary, clientFacing }: { summary: ExecSummary; clientFacing: boolean }) {
   const sections = summaryOutline(summary, clientFacing);
   if (!sections.length) return null;
+  // Side by side on wide screens so the summary scans as three answers, not one wall of text.
   return (
-    <article className="flex max-w-[85ch] flex-col gap-4 text-[15px] leading-relaxed text-text">
-      {sections.map((sec) => (
-        <section key={sec.title}>
-          <h3 className="mb-1 text-sm font-semibold">{sec.title}</h3>
+    <article className={`grid gap-3 text-sm leading-relaxed text-text ${sections.length >= 3 ? "xl:grid-cols-3" : sections.length === 2 ? "lg:grid-cols-2" : ""}`}>
+      {sections.map((sec, n) => (
+        <section key={sec.title} className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2/60 p-4">
+          <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-text-2 uppercase">
+            <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] text-brand-ink">{n + 1}</span>
+            {sec.title}
+          </h3>
           {sec.text && <p>{sec.text}</p>}
           {sec.labelled && (
             <dl className="flex flex-col gap-2">
               {sec.labelled.map((l) => (
-                <div key={l.label} className="grid gap-x-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
-                  <dt className="text-sm font-semibold text-text-2 sm:pt-0.5">{l.label}</dt>
+                <div key={l.label}>
+                  <dt className="text-xs font-semibold text-text-2">{l.label}</dt>
                   <dd>{l.text}</dd>
                 </div>
               ))}
             </dl>
           )}
           {sec.items.length > 0 && (
-            <ol className="flex list-decimal flex-col gap-1 pl-5">
-              {sec.items.map((x, i) => <li key={i} className="pl-1">{x}</li>)}
+            <ol className="flex flex-col gap-2">
+              {sec.items.map((x, i) => (
+                <li key={i} className="flex gap-2">
+                  <span aria-hidden className="mt-0.5 shrink-0 text-xs font-semibold text-brand-text tabular">{i + 1}.</span>
+                  <span>{x}</span>
+                </li>
+              ))}
             </ol>
           )}
         </section>
@@ -49,7 +58,7 @@ function Sections({ summary, clientFacing }: { summary: ExecSummary; clientFacin
  * (AI Insights, staff): the takeaway and the three questions together.
  */
 function SummaryText({ summary, heading, pending, copyable, compact, clientFacing = false }: { summary: ExecSummary; heading: string; pending?: boolean; copyable: boolean; compact?: boolean; clientFacing?: boolean }) {
-  const takeaway = summary.takeaway.trim() && <p className="max-w-[85ch] text-[15px] leading-relaxed font-medium text-text">{summary.takeaway.trim()}</p>;
+  const takeaway = summary.takeaway.trim() && <p className="max-w-[90ch] text-lg leading-snug font-semibold tracking-tight text-text">{summary.takeaway.trim()}</p>;
   // The agency's own updates, in their words, right under the takeaway (also while collapsed).
   const notes = summary.notes?.trim() && (
     <section className="max-w-[85ch] rounded-lg border-l-2 border-brand bg-surface-2 px-3 py-2">

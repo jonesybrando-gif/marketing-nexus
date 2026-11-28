@@ -8,7 +8,7 @@ export default async function SettingsPage() {
   const user = await requireAdmin();
   const a = await prisma.agency.findUniqueOrThrow({ where: { id: user.agencyId } });
   return (
-    <div className="flex max-w-[900px] flex-col gap-5">
+    <div className="flex w-full flex-col gap-5">
       <SettingsForm
         values={{
           name: a.name,

@@ -36,12 +36,11 @@ export async function GoogleDataSourceCard() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Google {productNames}</CardTitle>
-          <Badge variant={configured ? "info" : "warning"}>{configured ? "Ready to connect" : "Waiting for API credentials"}</Badge>
+          <Badge variant={configured ? "info" : "neutral"}>{configured ? "Ready to connect" : "Coming soon"}</Badge>
         </div>
         <CardDescription>One Google login covers {GBP_ENABLED ? "GA4 properties, Search Console sites and Business Profile locations" : "GA4 properties and Search Console sites"}. Read-only, through the official Google APIs.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
-        {!configured && <p className="text-xs text-warning-ink">Missing server settings: GOOGLE_DATA_CLIENT_ID, GOOGLE_DATA_CLIENT_SECRET</p>}
         {connections.map((c) => {
           const cb = CONNECTION_BADGE[c.status] ?? CONNECTION_BADGE.ACTIVE;
           const counts = GOOGLE_MODULES.map((m) => ({ kind: m.kind, n: c.assets.filter((a) => a.kind === m.kind).length }));
@@ -79,14 +78,17 @@ export async function GoogleDataSourceCard() {
             </div>
           );
         })}
-        <div>
+        <details className="group text-xs text-text-2">
+          <summary className="cursor-pointer list-none text-text-3 hover:text-text"><span className="group-open:hidden">Show technical setup notes</span><span className="hidden group-open:inline">Hide technical setup notes</span></summary>
+          <div className="mt-2 rounded-md bg-surface-2 p-3">
           <p className="text-xs font-medium text-text-2">Known limitations</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-2">
             <li>GA4 users are stored per day, so users over a range are a sum of daily users.</li>
             <li>Breakdowns keep the top 100 landing pages and top 50 sources per day.</li>
             <li>Each Google API must be enabled in the Google Cloud project behind the OAuth client.</li>
           </ul>
-        </div>
+          </div>
+        </details>
         {admin && configured ? (
           <a href="/api/data-sources/google/connect" className={`${buttonVariants()} self-start`}>Connect Google ({productNames})</a>
         ) : (

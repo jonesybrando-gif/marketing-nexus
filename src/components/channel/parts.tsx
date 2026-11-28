@@ -65,7 +65,7 @@ export function NotConnected({ title, body, actions }: { title: string; body: Re
       <p className="max-w-[65ch] text-sm text-text-2">{body}</p>
       <div className="flex flex-wrap gap-2">
         {actions.map((a) => (
-          <Link key={a.href} href={a.href} className={cn("inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-medium", a.primary ? "bg-text text-background hover:opacity-90" : "border border-border hover:bg-surface-2")}>{a.label}</Link>
+          <Link key={a.href} href={a.href} className={cn("inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-medium", a.primary ? "bg-brand text-brand-ink hover:opacity-90" : "border border-border hover:bg-surface-2")}>{a.label}</Link>
         ))}
       </div>
     </section>

@@ -61,13 +61,12 @@ export function SeriesChart({
     );
   }
 
-  const axes = (
-    <>
-      <CartesianGrid stroke="var(--grid)" vertical={false} />
-      <XAxis dataKey="date" tickFormatter={(d) => formatDate(d)} tick={{ fill: "var(--text-3)", fontSize: 11 }} axisLine={{ stroke: "var(--border)" }} tickLine={false} minTickGap={24} />
-      <YAxis tickFormatter={(v) => formatMetric(m, v, currency, { axis: true })} tick={{ fill: "var(--text-3)", fontSize: 11 }} axisLine={false} tickLine={false} width={56} reversed={m.format === "position"} />
-    </>
-  );
+  // An array, not a fragment: Recharts 2 only finds axes and grid that are direct children of the chart.
+  const axes = [
+    <CartesianGrid key="grid" stroke="var(--grid)" vertical={false} />,
+    <XAxis key="x" dataKey="date" tickFormatter={(d) => formatDate(d)} tick={{ fill: "var(--text-3)", fontSize: 11 }} axisLine={{ stroke: "var(--border)" }} tickLine={false} minTickGap={24} />,
+    <YAxis key="y" tickFormatter={(v) => formatMetric(m, v, currency, { axis: true })} tick={{ fill: "var(--text-3)", fontSize: 11 }} axisLine={false} tickLine={false} width={56} reversed={m.format === "position"} />,
+  ];
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">

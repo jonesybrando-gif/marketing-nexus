@@ -21,9 +21,10 @@ import { CombinedView } from "./combined-view";
 import { ClientDirectory, type DirectoryClient } from "./client-directory";
 import { CLIENTS_VIEW_COOKIE, parseLayout } from "@/lib/client-directory";
 import type { SessionUser } from "@/lib/access";
-import { setupChecklist } from "@/server/first-run";
-import { SetupChecklist } from "@/components/setup-checklist";
-import { BudgetRolloverBanner } from "@/components/dashboard/budget-rollover-banner";
+import { loadPacing } from "@/server/pacing-service";
+import { openAlertsByClient } from "@/server/alerts";
+import { displayPacingStatus } from "@/lib/pacing/display-status";
+import type { BudgetState } from "@/lib/budget-status";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clients" };
@@ -47,7 +48,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const raw = await searchParams;
   const admin = user.role === "AGENCY_ADMIN";
   if (raw.view === "budgets") redirect(raw.month ? `/budget-pacing?month=${encodeURIComponent(raw.month)}` : "/budget-pacing");
-  if (!raw.view) return <Directory user={user} openNew={raw.new === "1"} />;
+  if (!raw.view) return <Directory user={user} openNew={raw.new === "1"} initialFilter={raw.filter} />;
   const view: View = raw.view === "removed" && admin ? "removed" : raw.view === "manage" || raw.view === "combined" ? raw.view : "performance";
   const dated = view === "performance" || view === "combined";
   // Only the Performance views use a date range; the others keep their own query untouched.
@@ -120,38 +121,61 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
 }
 
 /** The directory: every client the user can see, A–Z, with a logo when there is one. */
-async function Directory({ user, openNew }: { user: SessionUser; openNew: boolean }) {
+async function Directory({ user, openNew, initialFilter }: { user: SessionUser; openNew: boolean; initialFilter?: string }) {
   const admin = user.role === "AGENCY_ADMIN";
-  const [clients, managers, jar, checklist] = await Promise.all([
-    prisma.client.findMany({ where: visibleClientsWhere(user), select: { id: true, name: true }, orderBy: { name: "asc" } }),
+  const visible = visibleClientsWhere(user);
+  const [clients, managers, jar, pacing, alerts] = await Promise.all([
+    prisma.client.findMany({ where: visible, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     admin ? prisma.user.findMany({ where: { agencyId: user.agencyId, role: "ACCOUNT_MANAGER" }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : Promise.resolve([]),
     cookies(),
-    admin ? setupChecklist(user.agencyId).catch(() => null) : Promise.resolve(null),
+    // Month-to-date spend, budget and status for each card. A failure only drops the figures, never the list.
+    loadPacing(visible).catch(() => []),
+    openAlertsByClient(user.agencyId, user.id).catch(() => new Map<string, { total: number; critical: number }>()),
   ]);
+  const pacingBy = new Map(pacing.map((p) => [p.client.id, p]));
   // Only a fingerprint of each logo: the images load from /api/clients/[id]/logo, cached by version.
   const versions = clients.length
     ? await prisma.$queryRaw<{ id: string; v: string }[]>`SELECT id, md5("logoUrl") AS v FROM "Client" WHERE id IN (${Prisma.join(clients.map((c) => c.id))}) AND "logoUrl" IS NOT NULL AND "logoUrl" <> ''`
     : [];
   const version = new Map(versions.map((r) => [r.id, r.v.slice(0, 12)]));
   const rows: DirectoryClient[] = clients
-    .map((c) => ({ id: c.id, name: c.name, logo: version.has(c.id) ? `/api/clients/${c.id}/logo?v=${version.get(c.id)}` : null }))
+    .map((c) => {
+      const p = pacingBy.get(c.id);
+      const t = p?.connectedTotal ?? null;
+      const connected = p?.rows.filter((r) => !r.notConnected) ?? [];
+      const state: BudgetState = !p || p.accounts.length === 0 || (p.rows.length > 0 && connected.length === 0) ? "NOT_CONNECTED" : t ? displayPacingStatus(t).status : "NO_BUDGET";
+      const a = alerts.get(c.id);
+      return {
+        id: c.id,
+        name: c.name,
+        logo: version.has(c.id) ? `/api/clients/${c.id}/logo?v=${version.get(c.id)}` : null,
+        platforms: [...new Set(p?.accounts.map((x) => x.platform) ?? [])],
+        currency: p?.client.currency ?? "USD",
+        manager: p?.client.managerName ?? null,
+        spendMinor: t?.actualToDateMinor ?? null,
+        budgetMinor: t?.budgetMinor ?? null,
+        expectedMinor: t?.expectedToDateMinor ?? null,
+        projectedVarianceMinor: t?.projectedVarianceMinor ?? null,
+        requiredDailyMinor: t?.requiredDailyMinor ?? null,
+        state,
+        alerts: a?.total ?? 0,
+        criticalAlerts: a?.critical ?? 0,
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
-        <Link href="/dashboard" className="text-sm font-medium text-brand-text hover:underline">Agency overview</Link>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
+          <p className="mt-1 text-sm text-text-2">{clients.length} client{clients.length === 1 ? "" : "s"} · spend and budget for this month so far</p>
+        </div>
+        <Link href="/clients?view=performance" className="text-sm font-medium text-brand-text hover:underline">Compare performance</Link>
       </header>
-      {/* Agency-wide notices that used to sit on Home: next month's budgets and first-run setup. */}
-      <div className="flex flex-col gap-3 empty:hidden">
-        <Suspense fallback={null}>
-          <BudgetRolloverBanner user={user} />
-        </Suspense>
-        {checklist && !checklist.dismissed && <SetupChecklist steps={checklist.steps} compact />}
-      </div>
       <ClientDirectory
         clients={rows}
         initialLayout={parseLayout(jar.get(CLIENTS_VIEW_COOKIE)?.value)}
+        initialFilter={initialFilter}
         actions={
           admin ? (
             <DialogButton label="New Client" title="New client" description="Link its ad accounts afterwards from the client's Ad accounts page." defaultOpen={openNew} icon={<Plus className="h-4 w-4" aria-hidden />}>

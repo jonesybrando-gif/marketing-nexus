@@ -21,6 +21,7 @@ import { BudgetOverviewPanel, PacingStatus } from "@/components/budgets/budget-o
 const FILTER_LABEL: Record<PlatformKey, string> = { ...PLATFORM_LABEL, GOOGLE_LSA: "Google Local Services Ads" };
 const DOT: Record<SimpleTone, string> = { red: "bg-critical", amber: "bg-dot-watch", green: "bg-good", gray: "bg-transparent ring-1 ring-inset ring-text-3/60" };
 
+type SimpleStatusKey = "OVER_BUDGET" | "OVERSPENDING" | "UNDERSPENDING" | "ON_PACE" | "UNKNOWN";
 type SortKey = "client" | "platform" | "budget" | "used" | "left" | "adjust" | "status";
 const STATUS_ORDER = { OVER_BUDGET: 4, OVERSPENDING: 3, UNDERSPENDING: 2, ON_PACE: 1, UNKNOWN: 0 } as const;
 type Sort = { key: SortKey; dir: 1 | -1 } | null;
@@ -40,6 +41,12 @@ const adjustment = (r: SimpleRow) =>
   });
 const ADJ_TEXT: Record<Adjustment["tone"], string> = { red: "text-critical-ink", amber: "text-warning-ink", green: "text-good-ink", gray: "text-text-3" };
 const ADJ_DOT: Record<Adjustment["tone"], string> = { red: "bg-critical", amber: "bg-dot-watch", green: "bg-good", gray: "bg-transparent ring-1 ring-inset ring-text-3/60" };
+
+const TONE_RANK = { red: 3, amber: 2, green: 1, gray: 0 } as const;
+/** One status per row: the row dot shows the worse of pacing so far and the daily spend change needed, so they never disagree. */
+function worseTone(a: SimpleTone, b: SimpleTone): SimpleTone {
+  return TONE_RANK[b] > TONE_RANK[a] ? b : a;
+}
 
 /** Numbers sort with unknown values last in either direction. */
 function byNumber(a: number | null, b: number | null, dir: 1 | -1) {
@@ -92,6 +99,7 @@ export function BudgetPacingTable({
   const [platform, setPlatform] = useState<PlatformKey | "">("");
   const [label, setLabel] = useState("");
   const [sort, setSort] = useState<Sort>(null);
+  const [status, setStatus] = useState<SimpleStatusKey | "">("");
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -100,7 +108,7 @@ export function BudgetPacingTable({
       const ids = labelsByClient[r.clientId] ?? [];
       return label === "none" ? ids.length === 0 : ids.includes(label);
     };
-    const out = rows.filter((r) => (!needle || r.clientName.toLowerCase().includes(needle)) && (!platform || r.platforms.includes(platform)) && hasLabel(r));
+    const out = rows.filter((r) => (!needle || r.clientName.toLowerCase().includes(needle)) && (!platform || r.platforms.includes(platform)) && hasLabel(r) && (!status || info(r).status === status));
     // Default: who needs a daily budget change first (Pause / Review, biggest decreases, biggest increases…), then pacing.
     if (!sort) return prioritySort(out, info, platformText).sort((a, b) => compareAdjustments(adjustment(a), adjustment(b)));
     const tie = (a: SimpleRow, b: SimpleRow) => a.clientName.localeCompare(b.clientName) || platformText(a).localeCompare(platformText(b));
@@ -114,7 +122,7 @@ export function BudgetPacingTable({
       status: (a, b) => (STATUS_ORDER[info(b).status] - STATUS_ORDER[info(a).status]) * sort.dir || tie(a, b),
     };
     return [...out].sort(cmp[sort.key]);
-  }, [rows, q, platform, label, labelsByClient, sort]);
+  }, [rows, q, platform, label, status, labelsByClient, sort]);
 
   // Click: sort (A–Z for text, highest first for amounts); again: reverse; third time: back to most urgent first.
   const header = (key: SortKey, label: string, numeric = false, short?: string) => {
@@ -198,7 +206,30 @@ export function BudgetPacingTable({
       </div>
       )}
 
-      <div className={cn("rounded-xl border border-border bg-surface transition-opacity", single ? "overflow-visible" : "overflow-x-auto", navigating && "opacity-60")}>
+      {!single && (
+        <div role="group" aria-label="Filter by pacing" className="flex flex-wrap gap-2">
+          {([["", "All"], ["OVER_BUDGET", PACING_LABEL.OVER_BUDGET], ["OVERSPENDING", PACING_LABEL.OVERSPENDING], ["UNDERSPENDING", PACING_LABEL.UNDERSPENDING], ["ON_PACE", PACING_LABEL.ON_PACE]] as const).map(([key, text]) => {
+            const n = key ? rows.filter((r) => info(r).status === key).length : rows.length;
+            const on = status === key;
+            return (
+              <button
+                key={key || "all"}
+                type="button"
+                aria-pressed={on}
+                disabled={!!key && n === 0}
+                onClick={() => setStatus(key)}
+                className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium disabled:cursor-default disabled:opacity-40", on ? "border-text bg-text text-surface" : "border-border bg-surface text-text-2 hover:text-text")}
+              >
+                {text}
+                <span className={cn("tabular", on ? "text-surface/70" : "text-text-3")}>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Wide screens: no inner scroll box (it clipped tooltips and added a second scrollbar). */}
+      <div className={cn("rounded-xl border border-border bg-surface transition-opacity", single ? "overflow-visible" : "overflow-x-auto lg:overflow-visible", navigating && "opacity-60")}>
         <table className={cn("w-full table-fixed text-[13px] tabular sm:text-sm", !single && "sm:min-w-[760px]")}>
           <colgroup>
             <col />
@@ -215,7 +246,7 @@ export function BudgetPacingTable({
               {header("budget", "Monthly Budget", true, "Budget")}
               {header("used", single ? "Spent" : "Budget Used", true, single ? "Spent" : "Used")}
               {header("left", single ? "Remaining" : "Budget Left", true, "Left")}
-              {single ? header("status", "Pacing Status") : header("adjust", "Adjustment Needed")}
+              {single ? header("status", "Pacing Status") : header("adjust", "Daily spend to land")}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -231,7 +262,7 @@ export function BudgetPacingTable({
                     <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
                       <Tip text={s.message}>
                         <span role="img" aria-label={s.message} tabIndex={0} className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
-                          <span aria-hidden className={cn("h-2 w-2 rounded-full", DOT[s.tone])} />
+                          <span aria-hidden className={cn("h-2 w-2 rounded-full", DOT[worseTone(s.tone, single ? s.tone : adj.tone)])} />
                         </span>
                       </Tip>
                       <div className="min-w-0">
@@ -266,6 +297,7 @@ export function BudgetPacingTable({
                       )}
                       {r.spendMinor === null ? <span className="text-text-3" title="No spend data">—</span> : <span title={r.asOf ? `Through ${formatDate(r.asOf)}` : undefined}>{money(r)(r.spendMinor)}</span>}
                     </span>
+                    <MiniPace budgetMinor={r.budgetMinor} spendMinor={r.spendMinor} elapsedFraction={r.elapsedFraction} tone={worseTone(s.tone, single ? s.tone : adj.tone)} />
                   </td>
                   <td className={cn("py-2.5 pl-1.5 pr-3 text-right font-semibold whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text")}>
                     {left === null ? <span className="font-normal text-text-3">—</span> : formatSignedMoney(left, money(r))}
@@ -478,7 +510,19 @@ function BudgetCell({ row, month, canEdit, onSaved }: { row: SimpleRow; month: s
   );
 }
 
-/** "Decrease 20%" with a small dot; details on hover, keyboard focus or click. */
+/** Spend so far vs budget as a thin bar, with a tick where spend should be today. */
+function MiniPace({ budgetMinor, spendMinor, elapsedFraction, tone }: { budgetMinor: number | null; spendMinor: number | null; elapsedFraction: number | null; tone: SimpleTone }) {
+  if (!budgetMinor || spendMinor === null) return null;
+  const used = Math.min(100, (spendMinor / budgetMinor) * 100);
+  return (
+    <span aria-hidden className="relative mt-1.5 ml-auto block h-1 w-full max-w-28 rounded-full bg-track">
+      <span className={cn("block h-full rounded-full", DOT[tone] === DOT.gray ? "bg-text-3" : DOT[tone])} style={{ width: `${used}%` }} />
+      {elapsedFraction !== null && <span className="absolute -top-0.5 -bottom-0.5 w-px bg-text" style={{ left: `${Math.min(100, elapsedFraction * 100)}%` }} />}
+    </span>
+  );
+}
+
+/** "$96/day" (what lands on budget) with the % change underneath; details on hover, keyboard focus or click. */
 function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
   if (adj.kind === "NONE") return <span className="text-text-3" title={adj.note ?? undefined}>—</span>;
   const m = money(row);
@@ -502,9 +546,22 @@ function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
   );
   return (
     <Tip text={details} align="end">
-      <button type="button" className={cn("inline-flex cursor-default items-center gap-1.5 rounded-sm text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring", ADJ_TEXT[adj.tone])}>
-        <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", ADJ_DOT[adj.tone])} />
-        {adj.label}
+      <button type="button" className={cn("inline-flex cursor-default flex-col items-start rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring")}>
+        {/* Lead with the action: the daily spend that lands on budget. The % change is secondary. */}
+        {!ended && adj.neededDailyMinor !== null && adj.neededDailyMinor > 0 ? (
+          <>
+            <span className="text-[13px] font-semibold text-text">{m(adj.neededDailyMinor)}<span className="font-normal text-text-3">/day</span></span>
+            <span className={cn("inline-flex items-center gap-1 text-xs font-medium", ADJ_TEXT[adj.tone])}>
+              <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", ADJ_DOT[adj.tone])} />
+              {adj.pct !== null ? `${adj.pct > 0 ? "▲" : adj.pct < 0 ? "▼" : ""} ${Math.abs(adj.pct) > 999 ? "999+" : Math.abs(adj.pct)}% vs recent` : adj.label}
+            </span>
+          </>
+        ) : (
+          <span className={cn("inline-flex items-center gap-1.5 text-[13px] font-medium", ADJ_TEXT[adj.tone])}>
+            <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", ADJ_DOT[adj.tone])} />
+            {adj.label}
+          </span>
+        )}
         <span className="sr-only">. {[adj.recommendedDailyMinor !== null ? `Recommended daily budget ${m(adj.recommendedDailyMinor)}` : "", row.daily?.minor != null ? `current ${m(row.daily.minor)}` : "", adj.neededDailyMinor !== null ? `needed per day ${m(adj.neededDailyMinor)}` : "", adj.note ?? ""].filter(Boolean).join(", ")}</span>
       </button>
     </Tip>

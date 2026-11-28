@@ -10,15 +10,16 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DisconnectButton } from "./disconnect-button";
 import { TokenConnectForm } from "./token-connect-form";
+import { PlatformIcon } from "@/components/platform-badge";
 import { DATA_SOURCE_CARDS } from "@/components/data-sources/cards";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Connections" };
 
 const STATE_BADGE: Record<IntegrationState, { label: string; variant: "neutral" | "warning" | "info" | "good" }> = {
-  not_implemented: { label: "Not built yet", variant: "neutral" },
-  awaiting_credentials: { label: "Built · waiting for API credentials", variant: "warning" },
-  built_unverified: { label: "Ready to connect · not yet tested with a live account", variant: "info" },
+  not_implemented: { label: "Coming soon", variant: "neutral" },
+  awaiting_credentials: { label: "Coming soon", variant: "neutral" },
+  built_unverified: { label: "Ready to connect", variant: "info" },
   verified: { label: "Live", variant: "good" },
 };
 
@@ -47,12 +48,12 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const notConfigured = error?.endsWith("_not_configured");
 
   return (
-    <div className="mx-auto flex max-w-[1100px] flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
       <div>
-        {user.role === "AGENCY_ADMIN" && <p className="mb-0.5 text-xs text-text-3"><Link href="/settings" className="hover:text-text hover:underline">Settings</Link> ›</p>}
-        <h1 className="text-2xl font-semibold tracking-tight">Connections</h1>
-        {user.role === "AGENCY_ADMIN" && <SettingsTabs />}
-        <p className="text-sm text-text-2">Only official APIs and supported authentication are used. No scraping, no unofficial endpoints.</p>
+        {/* Same header as every other Settings tab, so the tab bar doesn't move. */}
+        <h1 className="text-2xl font-semibold tracking-tight">{admin ? "Settings" : "Connections"}</h1>
+        {admin && <SettingsTabs />}
+        <p className="mt-4 text-sm text-text-2">Your ad platforms and data sources. Marketing Nexus only reads data; it never changes a campaign, budget or website setting.</p>
       </div>
       {error && (
         <p role="alert" className="rounded-lg border border-border bg-critical-bg px-4 py-2 text-sm text-critical-ink">
@@ -68,16 +69,18 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
             <Card key={i.platform}>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle>{PLATFORM_LABEL[i.platform]}</CardTitle>
+                  <CardTitle className="flex items-center gap-2.5"><PlatformIcon platform={i.platform} size="md" />{PLATFORM_LABEL[i.platform]}</CardTitle>
                   <Badge variant={badge.variant}>{badge.label}</Badge>
                 </div>
-                <CardDescription>{i.api}</CardDescription>
+                <CardDescription>
+                  {conns.length > 0
+                    ? `${conns.length} login${conns.length === 1 ? "" : "s"} · ${conns.reduce((n, c) => n + c.accounts.length, 0)} linked account${conns.reduce((n, c) => n + c.accounts.length, 0) === 1 ? "" : "s"}`
+                    : "Not connected yet"}
+                </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3 text-sm">
                 {demo > 0 && <p className="text-xs text-info-ink">{demo} demo account{demo === 1 ? "" : "s"} use sample data for this platform.</p>}
-                {i.missingEnv && i.missingEnv.length > 0 && (
-                  <p className="text-xs text-warning-ink">Missing server settings: {i.missingEnv.join(", ")}</p>
-                )}
+
                 {conns.map((c) => {
                   const cb = CONNECTION_BADGE[c.status];
                   const failing = c.accounts.filter((a) => a.syncRuns[0]?.status === "FAILED").length;
@@ -116,14 +119,24 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
                     </div>
                   );
                 })}
-                <div>
-                  <p className="text-xs font-medium text-text-2">Needed before connecting</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-2">{i.requirements.map((r) => <li key={r}>{r}</li>)}</ul>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-text-2">Known limitations</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-2">{i.limitations.map((r) => <li key={r}>{r}</li>)}</ul>
-                </div>
+                {/* Developer setup notes: admins only, folded away so the page reads as a product, not a spec. */}
+                {admin && (
+                  <details className="group rounded-md text-xs text-text-2">
+                    <summary className="cursor-pointer list-none text-text-3 hover:text-text"><span className="group-open:hidden">Show technical setup notes</span><span className="hidden group-open:inline">Hide technical setup notes</span></summary>
+                    <div className="mt-2 flex flex-col gap-2 rounded-md bg-surface-2 p-3">
+                      <p>{i.api}</p>
+                      {i.missingEnv && i.missingEnv.length > 0 && <p className="text-warning-ink">Missing server settings: {i.missingEnv.join(", ")}</p>}
+                      <div>
+                        <p className="font-medium">Needed before connecting</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-5">{i.requirements.map((r) => <li key={r}>{r}</li>)}</ul>
+                      </div>
+                      <div>
+                        <p className="font-medium">Known limitations</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-5">{i.limitations.map((r) => <li key={r}>{r}</li>)}</ul>
+                      </div>
+                    </div>
+                  </details>
+                )}
                 {!i.slug ? (
                   <p className="text-xs text-text-2">
                     Uses your agency&apos;s Google Ads connection.{" "}
