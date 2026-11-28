@@ -79,21 +79,24 @@ export async function ClientReportTab({
   // Staff always see the summary (marked when it's hidden from the client); clients only when it's switched on for them.
   const showSummary = staff || rep.template.sections.executive;
   const summary = showSummary ? (
-    <AiSummarySection
-      title={staff ? "AI Executive Summary" : "Executive Summary"}
-      marker={staff && !rep.template.sections.executive ? <HiddenFromClient /> : undefined}
-      actions={
-        // Reading view looks like what the client gets; summary controls appear in edit mode.
-        staff && canEdit && editing ? (
-          <>
-            {wantsAiSummary(rep) && <RegenerateSummaryButton clientId={clientId} params={params} />}
-            <ClientVisibilityToggle clientId={clientId} section="executive" visible={rep.template.sections.executive} label="Executive summary" />
-          </>
-        ) : undefined
-      }
-    >
-      <ExecutiveSummary rep={rep} copyable={staff} compact bare clientFacing={!staff} />
-    </AiSummarySection>
+    // The anchor the Report tab's "Edit summary" step jumps to.
+    <div id="report-summary" className="scroll-mt-28">
+      <AiSummarySection
+        title={staff ? "AI Executive Summary" : "Executive Summary"}
+        marker={staff && !rep.template.sections.executive ? <HiddenFromClient /> : undefined}
+        actions={
+          // Reading view looks like what the client gets; summary controls appear in edit mode.
+          staff && canEdit && editing ? (
+            <>
+              {wantsAiSummary(rep) && <RegenerateSummaryButton clientId={clientId} params={params} />}
+              <ClientVisibilityToggle clientId={clientId} section="executive" visible={rep.template.sections.executive} label="Executive summary" />
+            </>
+          ) : undefined
+        }
+      >
+        <ExecutiveSummary rep={rep} copyable={staff} compact bare clientFacing={!staff} />
+      </AiSummarySection>
+    </div>
   ) : null;
 
   const otherCurrency = scope.otherCurrency.length > 0 && (
