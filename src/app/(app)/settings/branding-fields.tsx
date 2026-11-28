@@ -34,7 +34,7 @@ export function BrandingFields({ values }: { values: BrandingValues }) {
           </div>
           {contrastRatio(validColor, "#ffffff") < 3 && (
             <p className="text-xs text-warning-ink" role="status">
-              This colour is very light, so it is hard to see on a white page (contrast {contrastRatio(validColor, "#ffffff").toFixed(1)}:1; 3:1 or more is recommended). Buttons will use dark text automatically, but thin lines and accents in this colour may be hard to see.
+              This color is very light, so it is hard to see on a white page (contrast {contrastRatio(validColor, "#ffffff").toFixed(1)}:1; 3:1 or more is recommended). Buttons will use dark text automatically, but thin lines and accents in this color may be hard to see.
             </p>
           )}
         </div>
@@ -52,7 +52,7 @@ export function BrandingFields({ values }: { values: BrandingValues }) {
       </div>
 
       <figure className="flex flex-col gap-2" aria-label="Preview">
-        <figcaption className="text-xs font-medium text-text-3">Preview: your logo and colour (client reports show the client&apos;s own logo, set on each client&apos;s Customize report page)</figcaption>
+        <figcaption className="text-xs font-medium text-text-3">Preview: your logo and color (client reports show the client&apos;s own logo, set on each client&apos;s Customize report page)</figcaption>
         <div className="overflow-hidden rounded-lg border border-border bg-background text-text" style={brandStyle(validColor)}>
           <div className="h-1.5 bg-brand" />
           <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2">

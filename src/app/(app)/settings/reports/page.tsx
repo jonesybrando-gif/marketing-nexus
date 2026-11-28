@@ -50,7 +50,7 @@ export default async function ReportSettingsPage() {
         <CardTitle>Default client report</CardTitle>
         <CardDescription>
           Every client report uses this layout unless the client has its own (open the client and choose “Customize report”).
-          Branding (logo, colour, header and footer) comes from “Pacing &amp; branding”.
+          Branding (logo, color, header and footer) comes from the “Branding” tab.
         </CardDescription>
       </CardHeader>
       <CardContent><TemplateForm template={template} action={saveAgencyTemplateAction} submitLabel="Save default layout" /></CardContent>

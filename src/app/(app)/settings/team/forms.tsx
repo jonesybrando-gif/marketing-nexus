@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { inviteUser, sendAccessLink, setUserActive, updateUser, type TeamState } from "./actions";
+import { useActionState, useEffect, useId, useState, useTransition } from "react";
+import { cancelInvitation, inviteUser, sendAccessLink, setUserActive, updateUser, type TeamState } from "./actions";
+import { ClientMultiSelect } from "./client-multi-select";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -33,35 +34,25 @@ function Result({ state }: { state: TeamState }) {
 }
 
 function RoleFields({ role, setRole, clients, clientId, assigned }: { role: Role; setRole: (r: Role) => void; clients: ClientOpt[]; clientId?: string | null; assigned?: string[] }) {
+  const id = useId();
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <Label>Role</Label>
-        <Select name="role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+        <Label htmlFor={`${id}-role`}>Role</Label>
+        <Select id={`${id}-role`} name="role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
           {(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
         </Select>
       </div>
       {role === "CLIENT_USER" && (
         <div className="flex flex-col gap-1.5">
-          <Label>Client they can view</Label>
-          <Select name="clientId" defaultValue={clientId ?? ""} required>
+          <Label htmlFor={`${id}-client`}>Client they can view</Label>
+          <Select id={`${id}-client`} name="clientId" defaultValue={clientId ?? ""} required>
             <option value="" disabled>Choose…</option>
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </div>
       )}
-      {role === "ACCOUNT_MANAGER" && (
-        <fieldset className="flex flex-col gap-1.5 sm:col-span-2">
-          <legend className="text-xs font-medium text-text-2">Assigned clients</legend>
-          <div className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2">
-            {clients.map((c) => (
-              <label key={c.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="clientIds" value={c.id} defaultChecked={assigned?.includes(c.id)} /> {c.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
+      {role === "ACCOUNT_MANAGER" && <ClientMultiSelect name="clientIds" legend="Assigned clients" clients={clients} defaultSelected={assigned} />}
       {role === "AGENCY_ADMIN" && <p className="text-xs text-text-3 sm:col-span-2">Administrators see every client and manage integrations, budgets, settings and the team.</p>}
     </>
   );
@@ -71,6 +62,11 @@ export function InviteForm({ clients }: { clients: ClientOpt[] }) {
   const [state, action, pending] = useActionState(inviteUser, undefined);
   const form = useFormSubmit(action, state?.ok && state);
   const [role, setRole] = useState<Role>("ACCOUNT_MANAGER");
+  // The client picker keeps its selection in state, so remount it after a successful invite.
+  const [resetKey, setResetKey] = useState(0);
+  useEffect(() => {
+    if (state?.ok && !state.errors?.length) setResetKey((k) => k + 1);
+  }, [state]);
   return (
     <form {...form} className="grid gap-3 sm:grid-cols-4">
       <div className="flex flex-col gap-1.5">
@@ -81,7 +77,7 @@ export function InviteForm({ clients }: { clients: ClientOpt[] }) {
         <Label htmlFor="inv-email">Email</Label>
         <Input id="inv-email" name="email" type="email" required />
       </div>
-      <RoleFields role={role} setRole={setRole} clients={clients} />
+      <RoleFields key={resetKey} role={role} setRole={setRole} clients={clients} />
       <div className="flex flex-col gap-2 sm:col-span-4">
         <Button type="submit" disabled={pending} className="self-start">{pending ? "Inviting…" : "Send invitation"}</Button>
         <Result state={state} />
@@ -106,7 +102,7 @@ export function EditUserForm({ user, clients }: { user: { id: string; role: Role
   );
 }
 
-export function UserActions({ userId, active, invited, isSelf }: { userId: string; active: boolean; invited: boolean; isSelf: boolean }) {
+export function UserActions({ userId, active, invited, cancelable = false, isSelf }: { userId: string; active: boolean; invited: boolean; cancelable?: boolean; isSelf: boolean }) {
   const [state, setState] = useState<TeamState>(undefined);
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<TeamState>) => start(async () => setState(await fn()));
@@ -118,7 +114,20 @@ export function UserActions({ userId, active, invited, isSelf }: { userId: strin
             {invited ? "Resend invitation" : "Send password reset"}
           </Button>
         )}
+        {cancelable && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-critical-ink"
+            disabled={pending}
+            onClick={() => confirm("Cancel this invitation? Their invite link stops working and they are removed from the team.") && run(() => cancelInvitation(userId))}
+          >
+            Cancel invitation
+          </Button>
+        )}
         {!isSelf &&
+          !cancelable &&
           (active ? (
             <Button
               type="button"
