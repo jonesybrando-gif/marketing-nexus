@@ -24,6 +24,8 @@ import type { SessionUser } from "@/lib/access";
 import { loadPacing } from "@/server/pacing-service";
 import { openAlertsByClient } from "@/server/alerts";
 import { displayPacingStatus } from "@/lib/pacing/display-status";
+import { clientAttention, portfolioResults } from "@/server/portfolio";
+import { attentionTier, type AttentionReason } from "@/lib/portfolio";
 import type { BudgetState } from "@/lib/budget-status";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +135,12 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
     openAlertsByClient(user.agencyId, user.id).catch(() => new Map<string, { total: number; critical: number }>()),
   ]);
   const pacingBy = new Map(pacing.map((p) => [p.client.id, p]));
+  // "Needs attention" uses the same rule as Home (alerts, budget forecasts, cost per result, results, stale data),
+  // so the two pages always agree.
+  const agencyTz = (await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { defaultTimezone: true } }))?.defaultTimezone ?? "UTC";
+  const attention = await portfolioResults(visible, todayInTimeZone(agencyTz))
+    .then((r) => clientAttention(pacing, r))
+    .catch(() => new Map<string, AttentionReason[]>());
   // Only a fingerprint of each logo: the images load from /api/clients/[id]/logo, cached by version.
   const versions = clients.length
     ? await prisma.$queryRaw<{ id: string; v: string }[]>`SELECT id, md5("logoUrl") AS v FROM "Client" WHERE id IN (${Prisma.join(clients.map((c) => c.id))}) AND "logoUrl" IS NOT NULL AND "logoUrl" <> ''`
@@ -160,6 +168,8 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
         state,
         alerts: a?.total ?? 0,
         criticalAlerts: a?.critical ?? 0,
+        attention: (attention.get(c.id) ?? []).map((r) => r.label),
+        attentionTier: attentionTier(attention.get(c.id) ?? []),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));

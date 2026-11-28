@@ -46,8 +46,8 @@ export default function LoginPage() {
       <div className="flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-sm">
           <div className="flex items-center gap-2.5 lg:hidden"><BrandMark className="h-8 w-8" /><span className="text-lg font-semibold">{site.appName}</span></div>
-          <h1 className="mt-8 text-2xl font-semibold tracking-tight lg:mt-0">Welcome back</h1>
-          <p className="mt-1.5 text-sm text-text-2">Sign in to see your clients, budgets and reports.</p>
+          <h1 className="mt-8 text-2xl font-semibold tracking-tight lg:mt-0">Sign in to your workspace</h1>
+          <p className="mt-1.5 text-sm text-text-2">Use the email your agency or Marketing Nexus invited.</p>
           <div className="mt-8">
             <LoginForm />
             <p className="mt-5 text-sm"><a href="/forgot-password" className="text-text-2 underline-offset-4 hover:text-text hover:underline">Forgot your password?</a></p>

@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
+import { linkedSources } from "@/server/dashboards/sources";
 import type { Metadata } from "next";
 import { CalendarClock, ChevronRight, Gauge, LayoutDashboard, Sparkles, StickyNote, Download, Database, FileSliders, FileText, Link2, ListChecks, Mail, Plug, Search, Share2, Wallet } from "lucide-react";
 import { AiSuggestionsCard } from "@/components/ai/suggestions-card";
@@ -105,7 +106,17 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const isDemo = client.accounts.some((a) => a.isDemo);
   const asked = sp.tab ? LEGACY_TAB[sp.tab] ?? sp.tab : "report";
   // Client logins get the reporting tabs only (read-only); Settings and its sub-pages are for agency staff.
-  const visibleTabs = TABS.filter((t) => staff || !STAFF_TABS.includes(t.key));
+  // Client logins see only tabs for services that are actually connected, never a "not connected" page.
+  const linked = staff ? null : new Set(await linkedSources(id));
+  const CONNECTED: Partial<Record<string, (l: Set<string>) => boolean>> = {
+    paid: () => client.accounts.length > 0,
+    seo: (l) => l.has("gsc") || l.has("rank"),
+    audit: (l) => l.has("audit"),
+    analytics: (l) => l.has("ga4"),
+    callrail: (l) => l.has("callrail"),
+    budgets: () => pacing.rows.length > 0,
+  };
+  const visibleTabs = TABS.filter((t) => staff || (!STAFF_TABS.includes(t.key) && (CONNECTED[t.key]?.(linked!) ?? true)));
   const tab: Tab = visibleTabs.some((t) => t.key === asked) || (staff && (SUB_PAGES as readonly string[]).includes(asked)) ? (asked as Tab) : "report";
   const usesRange = !["budgets", "settings", "audit"].includes(tab);
   const base = `/clients/${id}`;
@@ -143,7 +154,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-2">
           {usesRange && (
             <span className="hidden md:inline">
-              {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
+              <span className="text-text-3">Report covers </span>{formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
               {cmpRange && <span className="text-text-3"> vs {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</span>}
             </span>
           )}
@@ -350,7 +361,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <WithReport report={loadFull()}>
               {(rep) => (
                 <>
-                  <PlatformSection rep={rep} staff status title="Ad accounts and data" />
+                  <PlatformSection rep={rep} staff status title="Data and connections" />
                   <ConnectedDataSection rep={rep} canEdit={canEdit} query={sp} />
                 </>
               )}

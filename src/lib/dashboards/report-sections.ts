@@ -93,15 +93,17 @@ export function sectionTemplate(type: SectionType, p: string, linked?: MetricSou
   switch (type) {
     case "google_ads":
     case "microsoft_ads": {
-      const m = ["ads.spend", "ads.impressions", "ads.clicks", "ads.ctr", "ads.cpc", "ads.conversions", "ads.costPerConversion", "ads.conversionRate", "ads.conversionValue", "ads.roas"];
+      // Outcomes first (spend, results, cost per result), then traffic.
+      const m = ["ads.spend", "ads.conversions", "ads.costPerConversion", "ads.conversionRate", "ads.clicks", "ads.cpc", "ads.ctr", "ads.impressions", "ads.conversionValue", "ads.roas"];
       return platformWidgets(p, m);
     }
     case "meta_ads":
-      return platformWidgets(p, ["ads.spend", "ads.impressions", "ads.clicks", "ads.ctr", "ads.cpc", "ads.leads", "ads.costPerLead", "ads.conversions", "ads.costPerConversion", "ads.roas"]);
+      return platformWidgets(p, ["ads.spend", "ads.leads", "ads.costPerLead", "ads.conversions", "ads.costPerConversion", "ads.clicks", "ads.cpc", "ads.ctr", "ads.impressions", "ads.roas"]);
     case "lsa":
       return platformWidgets(p, ["ads.spend", "ads.leads", "ads.costPerLead", "ads.conversions", "ads.costPerConversion", "ads.impressions", "ads.clicks"], false);
     case "ads": {
-      const m = ["ads.spend", "ads.impressions", "ads.clicks", "ads.ctr", "ads.cpc", "ads.conversions", "ads.costPerConversion", "ads.conversionRate", "ads.conversionValue", "ads.roas"];
+      // Outcomes first (spend, results, cost per result), then traffic.
+      const m = ["ads.spend", "ads.conversions", "ads.costPerConversion", "ads.conversionRate", "ads.clicks", "ads.cpc", "ads.ctr", "ads.impressions", "ads.conversionValue", "ads.roas"];
       const y = rowsOf(m.length);
       return [
         ...tiles(p, m),

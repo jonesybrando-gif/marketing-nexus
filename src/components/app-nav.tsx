@@ -56,11 +56,11 @@ export function NavLinks({ items, onNavigate, collapsed = false }: { items: NavI
               {collapsed && count > 0 && (
                 <span aria-hidden className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full bg-brand" />
               )}
-              {collapsed && count > 0 && <span className="sr-only">, {count} unread</span>}
+              {collapsed && count > 0 && <span className="sr-only">, {count} open issues</span>}
               {!collapsed && count > 0 && (
-                <span className="ml-auto text-xs font-semibold text-text-2 tabular">
+                <span className="ml-auto text-xs font-semibold text-text-2 tabular" title={`${count} open issue${count === 1 ? "" : "s"}`}>
                   <span aria-hidden>{count > 99 ? "99+" : count}</span>
-                  <span className="sr-only">, {count} unread</span>
+                  <span className="sr-only">, {count} open issues</span>
                 </span>
               )}
             </Link>

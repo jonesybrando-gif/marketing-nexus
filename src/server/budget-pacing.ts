@@ -39,6 +39,8 @@ function toLine(r: PacingRow): LineInput {
     currentDaily: r.currentDaily,
     latestSpendMinor: r.latestSpendMinor,
     recentDailySpendMinor: r.result && !r.notConnected ? r.result.currentDailyRateMinor : null,
+    // Only while the month is running; a finished month has an actual result, not a forecast.
+    projectedVarianceMinor: r.result && !r.notConnected && r.result.phase === "ACTIVE" ? r.result.projectedVarianceMinor : null,
   };
 }
 

@@ -63,7 +63,8 @@ export const KPIS: KpiDef[] = [
 
 export const KPI_BY_KEY = Object.fromEntries(KPIS.map((k) => [k.key, k])) as Record<KpiKey, KpiDef>;
 export const ALL_KPI_KEYS = KPIS.map((k) => k.key);
-export const DEFAULT_KPIS: KpiKey[] = ["spend", "impressions", "clicks", "ctr", "cpc", "conversions", "conversionRate", "costPerConversion", "leads", "costPerLead", "conversionValue", "roas"];
+// Outcomes first (spend, results, cost per result), then traffic.
+export const DEFAULT_KPIS: KpiKey[] = ["spend", "conversions", "costPerConversion", "conversionRate", "leads", "costPerLead", "clicks", "cpc", "ctr", "impressions", "conversionValue", "roas"];
 
 export function isKpiKey(k: unknown): k is KpiKey {
   return typeof k === "string" && k in KPI_BY_KEY;

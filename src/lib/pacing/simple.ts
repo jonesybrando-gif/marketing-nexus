@@ -61,6 +61,8 @@ export interface SimpleRow {
   remainingDays: number | null;
   /** Average daily spend over the last up-to-7 complete days; null = unknown. */
   recentDailySpendMinor: number | null;
+  /** Pacing engine's month-end forecast minus budget (+ over, − under); null = unknown. Same figure as Home and alerts. */
+  projectedVarianceMinor?: number | null;
 }
 
 export interface SimpleStatusInfo {
@@ -161,6 +163,7 @@ export interface LineInput {
   currentDaily?: CurrentDailyBudget | null;
   latestSpendMinor?: number | null;
   recentDailySpendMinor?: number | null;
+  projectedVarianceMinor?: number | null;
 }
 
 /**
@@ -232,6 +235,7 @@ export function buildSimpleRows(lines: LineInput[], monthFraction: (clientId: st
       spendToDateMinor: budgeted.length && latest.length === budgeted.filter((l) => !l.notConnected).length && latest.length ? latest.reduce((s, l) => s + l.latestSpendMinor!, 0) : null,
       remainingDays: remainingDays(first.clientId),
       recentDailySpendMinor: budgeted.length && withData.length === budgeted.length && budgeted.every((l) => l.recentDailySpendMinor != null) ? budgeted.reduce((s, l) => s + l.recentDailySpendMinor!, 0) : null,
+      projectedVarianceMinor: budgeted.length && withData.length === budgeted.length && budgeted.every((l) => l.projectedVarianceMinor != null) ? budgeted.reduce((s, l) => s + l.projectedVarianceMinor!, 0) : null,
       clientId: first.clientId,
       clientName: first.clientName,
       platforms: [...new Set(group.flatMap((l) => l.platforms))],

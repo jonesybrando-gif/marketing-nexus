@@ -151,9 +151,12 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
                     {i.supportsTokenConnect && <TokenConnectForm platform={i.platform} />}
                   </>
                 ) : (
-                  <span className={`${buttonVariants({ variant: "outline" })} self-start pointer-events-none opacity-50`} aria-disabled>
-                    {i.state === "not_implemented" ? "Connect (not available yet)" : admin ? "Connect (credentials needed)" : "Ask an administrator to connect"}
-                  </span>
+                  // One state per card: "Coming soon" never sits beside a Connect button.
+                  <p className="text-xs text-text-2">
+                    {i.state === "not_implemented" || i.state === "awaiting_credentials"
+                      ? admin ? "Not available to connect yet. Server setup is still pending (see the technical setup notes)." : "Not available to connect yet."
+                      : "Ask an administrator to connect it."}
+                  </p>
                 )}
               </CardContent>
             </Card>
