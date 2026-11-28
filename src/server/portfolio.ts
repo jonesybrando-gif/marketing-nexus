@@ -164,7 +164,7 @@ export function applyEfficiencyAdvice(pacing: ClientPacing[], highCpr: Set<strin
  * Open, unacknowledged, un-snoozed alerts per client, split into the types that
  * make a client Critical and other critical-severity alerts (Watch).
  */
-async function openAlertsByClient(clientIds: string[], now: Date): Promise<Map<string, { critical: number; other: number }>> {
+async function openAlertsByClient(clientIds: string[], now: Date): Promise<Map<string, { critical: number; other: number; criticalTypes: string[] }>> {
   if (!clientIds.length) return new Map();
   const rows = await prisma.alert.groupBy({
     by: ["clientId", "type", "severity"],
@@ -172,11 +172,14 @@ async function openAlertsByClient(clientIds: string[], now: Date): Promise<Map<s
     _count: { _all: true },
   });
   const critical = new Set<string>(CRITICAL_ALERT_TYPES);
-  const out = new Map<string, { critical: number; other: number }>();
+  const out = new Map<string, { critical: number; other: number; criticalTypes: string[] }>();
   for (const r of rows) {
     const id = r.clientId ?? "";
-    const c = out.get(id) ?? { critical: 0, other: 0 };
-    if (critical.has(r.type)) c.critical += r._count._all;
+    const c = out.get(id) ?? { critical: 0, other: 0, criticalTypes: [] };
+    if (critical.has(r.type)) {
+      c.critical += r._count._all;
+      if (!c.criticalTypes.includes(r.type)) c.criticalTypes.push(r.type);
+    }
     else if (r.severity === "critical") c.other += r._count._all;
     out.set(id, c);
   }
@@ -199,6 +202,7 @@ export async function clientAttention(pacing: ClientPacing[], results: Portfolio
       attentionReasons({
         currency: p.client.currency,
         openCriticalAlerts: alerts.get(p.client.id)?.critical ?? 0,
+        criticalAlertTypes: alerts.get(p.client.id)?.criticalTypes ?? [],
         openOtherAlerts: alerts.get(p.client.id)?.other ?? 0,
         lines: p.rows
           .filter((r) => !r.notConnected && r.result)

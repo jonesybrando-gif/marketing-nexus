@@ -185,6 +185,46 @@ Accuracy: use only figures in the data. State confirmed findings plainly and mar
   return { takeaway: out.takeaway.trim(), happened: out.happened.trim(), ...(channelUpdates.length ? { channels: channelUpdates } : {}), meaning: out.meaning.trim(), recommendations: clean(out.recommendations), nextSteps: clean(out.nextSteps ?? []) };
 }
 
+// --- Agency briefing (Home "Brief me") ---------------------------------------
+
+export const AgencyBriefingSchema = z.object({
+  headline: z.string().describe("One sentence: the single most important thing for the agency today"),
+  changes: z.array(z.string()).describe("What changed since the last briefing, at most three items; empty when there is no earlier briefing or nothing changed"),
+  priorities: z
+    .array(z.object({ client: z.string().describe("Client name exactly as in the data"), action: z.string().describe("What to do, one short sentence"), why: z.string().describe("The evidence from the data, one short sentence") }))
+    .describe("Today's priorities, most urgent first, at most five"),
+  budgetRisk: z.string().describe("One or two sentences on the biggest budget risks this month, or an empty string when there are none"),
+});
+export type AgencyBriefingDraft = z.infer<typeof AgencyBriefingSchema>;
+
+/**
+ * Home's agency briefing for an owner or account manager starting the day: what
+ * changed, who needs attention, budget risks and priorities. Only the figures and
+ * reasons in the data; never claims anything was done.
+ */
+export async function draftAgencyBriefing(data: string): Promise<AgencyBriefingDraft> {
+  const out = await generate(
+    AgencyBriefingSchema,
+    `Write a short morning briefing for the person running this agency's client accounts. They have five minutes. It is internal (never shown to clients), so client names and marketing terms like "cost per result" are fine, but keep it plain and specific.
+
+headline: one sentence with the most important thing today (for example "Three clients have stopped spending and Bucy Law is forecast $1,200 over budget.").
+changes: up to three items from "CHANGES SINCE THE LAST BRIEFING" (newly needing attention, got worse, now clear). Empty list if it is the first briefing or nothing changed. Don't invent changes.
+priorities: up to five, most urgent first, taken from "CLIENTS NEEDING ATTENTION". Critical before watch. Each has the client name exactly as written, one action a person can take today (reconnect the account, check why spend stopped, review the budget, check conversion tracking…), and the evidence from the data. Don't list a client twice.
+budgetRisk: the biggest month-end over- or under-spend risks with their forecast amounts, as forecasts (not certain), or an empty string if none.
+
+Use only what is in the data. Results are each platform's own conversion counts, not verified sales or leads. If the data says demo data, say so in the headline. No greetings, no sign-off, plain text without bullets or numbering inside items.`,
+    data,
+    "low",
+  );
+  const clean = (x: string) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, "").trim();
+  return {
+    headline: out.headline.trim(),
+    changes: out.changes.map(clean).filter(Boolean).slice(0, 3),
+    priorities: out.priorities.map((p) => ({ client: p.client.trim(), action: clean(p.action), why: p.why.trim() })).filter((p) => p.client && p.action).slice(0, 5),
+    budgetRisk: out.budgetRisk.trim(),
+  };
+}
+
 // --- Client email -----------------------------------------------------------
 
 export const EMAIL_PURPOSES = {
