@@ -83,13 +83,20 @@ export function AuditSettingsForm({ clientId, value, rates, onSaved }: { clientI
           <Label htmlFor="audit-pages">Pages per crawl (most)</Label>
           <Input id="audit-pages" name="maxPages" type="number" min={10} max={MAX_PAGES_LIMIT} step={10} value={Number.isFinite(maxPages) ? maxPages : ""} onChange={(e) => setMaxPages(e.target.valueAsNumber)} required />
         </div>
-        <div className="flex flex-col gap-1">
+      </div>
+      {/* Essentials above; the rest is optional and folded away (the fields still save). */}
+      <details className="group rounded-lg border border-border px-3 py-2">
+        <summary className="cursor-pointer list-none text-sm font-medium text-text-2 hover:text-text">
+          <span className="group-open:hidden">▸ Advanced settings</span><span className="hidden group-open:inline">▾ Advanced settings</span>
+          <span className="ml-2 text-xs font-normal text-text-3">page speed, JavaScript rendering, ignored URLs</span>
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+        <div className="flex flex-col gap-1 sm:max-w-xs">
           <Label htmlFor="audit-lh">Page speed (Lighthouse)</Label>
           <Select id="audit-lh" name="lighthouse" value={lighthouse} onChange={(e) => setLighthouse(e.target.value)}>
             {LIGHTHOUSE_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </Select>
         </div>
-      </div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="enableJs" className="mt-0.5" checked={enableJs} onChange={(e) => setEnableJs(e.target.checked)} />
         <span>Render JavaScript <span className="block text-xs text-text-3">Only for sites built with JavaScript frameworks. Costs about {rates.javascriptFactor}× as much per page.</span></span>
@@ -107,6 +114,8 @@ export function AuditSettingsForm({ clientId, value, rates, onSaved }: { clientI
         />
         <span id="audit-ignore-help" className="text-xs text-text-3">Left out of the issues and score, e.g. pages noindexed on purpose. <code>*</code> matches anything: <code>/book?*</code> is every booking link. CDN and system paths such as Cloudflare&apos;s /cdn-cgi/ are always left out.</span>
       </div>
+        </div>
+      </details>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="active" value="on" defaultChecked={value.active} /> Scheduled crawls on
       </label>

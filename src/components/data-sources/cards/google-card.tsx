@@ -92,9 +92,7 @@ export async function GoogleDataSourceCard() {
         {admin && configured ? (
           <a href="/api/data-sources/google/connect" className={`${buttonVariants()} self-start`}>Connect Google ({productNames})</a>
         ) : (
-          <span className={`${buttonVariants({ variant: "outline" })} self-start pointer-events-none opacity-50`} aria-disabled>
-            {admin ? "Connect (credentials needed)" : "Ask an administrator to connect"}
-          </span>
+          <p className="text-xs text-text-2">{!configured ? (admin ? "Not available to connect yet. Server setup is still pending (see the technical setup notes)." : "Not available to connect yet.") : "Ask an administrator to connect it."}</p>
         )}
       </CardContent>
     </Card>

@@ -8,7 +8,7 @@ import type { PlatformKey } from "@/lib/platforms";
 import { PRESET_LABEL } from "@/lib/date-ranges";
 import { derive, type MetricTotals } from "@/lib/metrics";
 import { ALL_KPI_KEYS, dailyKpiValue, KPI_BY_KEY, kpiValues, untrackedKpis, type KpiKey, type KpiValue } from "@/lib/kpis";
-import { stillCounting } from "@/lib/results";
+import { stillCounting, tracksValue } from "@/lib/results";
 import { pacingHeadline } from "@/lib/at-a-glance";
 import { displayPacingStatus } from "@/lib/pacing/display-status";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -351,7 +351,7 @@ export function PlatformSection({ rep, staff, marker, status = false, title = "P
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2"><CardTitle>{title}</CardTitle>{marker}</div>
-        <CardDescription>{PRESET_LABEL[preset]} · each ad platform counts conversions in its own way.</CardDescription>
+        <CardDescription>{status ? "Connection health and sync status for each linked ad account. Results and costs are on the Report and Paid Media tabs." : <>{PRESET_LABEL[preset]} · each ad platform counts conversions in its own way.</>}</CardDescription>
       </CardHeader>
       {/* Phones (report view): one card per account with the headline numbers. The setup view keeps the scrolling table for its sync controls. */}
       {!status && (
@@ -378,7 +378,8 @@ export function PlatformSection({ rep, staff, marker, status = false, title = "P
         <THead>
           <tr>
             <TH className="pl-5">Account</TH>
-            {(["spend", "impressions", "clicks", "ctr", "cpc", "conversions", "costPerConversion", "leads", "roas"] as const).map((k) => (
+            {/* Setup view (client Settings): connection health first; the full metrics live on the report. */}
+            {(status ? (["spend"] as const) : (["spend", "impressions", "clicks", "ctr", "cpc", "conversions", "costPerConversion", "leads", "roas"] as const)).map((k) => (
               <TH key={k} className={k === "roas" && !status ? "pr-5 text-right" : "text-right"}><KpiHead k={k} /></TH>
             ))}
             {status && <TH className="pr-5">Data status</TH>}
@@ -397,6 +398,7 @@ export function PlatformSection({ rep, staff, marker, status = false, title = "P
                   <div className="text-xs text-text-3">{a.name} · {a.platform === "GOOGLE_ADS" && /^\d{10}$/.test(a.externalId) ? formatCustomerId(a.externalId) : a.externalId}</div>
                 </TD>
                 <TD className="text-right font-medium">{m ? formatMoney(m.costMinor, c, { whole: true }) : "—"}{!a.spendIsVerified && <div className="text-xs font-normal text-warning-ink">estimated</div>}</TD>
+                {!status && (<>
                 <TD className="text-right">{lsa ? "n/a" : m ? formatNumber(m.impressions) : "—"}</TD>
                 <TD className="text-right">{lsa ? "n/a" : m ? formatNumber(m.clicks) : "—"}</TD>
                 <TD className="text-right">{lsa ? "n/a" : formatPct(x?.ctr ?? null, 2)}</TD>
@@ -404,7 +406,8 @@ export function PlatformSection({ rep, staff, marker, status = false, title = "P
                 <TD className="text-right">{m ? formatNumber(m.conversions, 0) : "—"}</TD>
                 <TD className="text-right">{x?.costPerConversionMinor == null ? "—" : formatMoney(x.costPerConversionMinor, c)}</TD>
                 <TD className="text-right">{m && (m.leads || m.leadsReported) ? formatNumber(m.leads) : "—"}</TD>
-                <TD className={status ? "text-right" : "pr-5 text-right"}>{x?.roas == null || lsa ? "—" : `${x.roas.toFixed(2)}×`}</TD>
+                <TD className={status ? "text-right" : "pr-5 text-right"}>{x?.roas == null || lsa || !m || !tracksValue(m) ? <span title={m && !lsa && x?.roas != null ? "Conversion values are the platform default ($1 per conversion), so ROAS isn't meaningful. Same rule as the report." : undefined}>—</span> : `${x.roas.toFixed(2)}×`}</TD>
+                </>)}
                 {status && (
                   <TD className="pr-5 text-xs">
                     <div className="flex flex-col items-start gap-1">
@@ -496,7 +499,7 @@ export function CampaignsSection({ rep, staff, basePath, marker, detail, descrip
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2"><CardTitle>Campaigns</CardTitle>{marker}</div>
-          {staff && <Link href={`${basePath}/campaigns?range=${preset}&from=${range.from}&to=${range.to}`} className="text-sm font-medium text-brand-text hover:underline">Add or remove campaigns</Link>}
+          {staff && <Link href={`${basePath}/campaigns?range=${preset}&from=${range.from}&to=${range.to}`} className="text-sm font-medium text-brand-text hover:underline">Manage included campaigns</Link>}
         </div>
         <CardDescription>{description ?? `${PRESET_LABEL[preset]} · sorted by spend. Click a column to re-sort.`}</CardDescription>
       </CardHeader>
@@ -597,7 +600,8 @@ export function DataFreshness({ rep, staff, setupHref }: { rep: Pick<ClientRepor
   });
   const warn = staff && problems.length > 0;
   const parts = [
-    syncs.length ? `Synced ${relativeTime(syncs[0]).toLowerCase()}` : "Not synced yet",
+    // "Data", so it isn't read as the period the report covers.
+    syncs.length ? `Data synced ${relativeTime(syncs[0]).toLowerCase()}` : "Data not synced yet",
     through.length ? `complete through ${formatDate(through[0])}` : null,
     warn ? `${problems.length} account${problems.length === 1 ? "" : "s"} need${problems.length === 1 ? "s" : ""} attention` : null,
   ].filter(Boolean);

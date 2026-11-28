@@ -43,6 +43,8 @@ const ADJ_TEXT: Record<Adjustment["tone"], string> = { red: "text-critical-ink",
 const ADJ_DOT: Record<Adjustment["tone"], string> = { red: "bg-critical", amber: "bg-dot-watch", green: "bg-good", gray: "bg-transparent ring-1 ring-inset ring-text-3/60" };
 
 const TONE_RANK = { red: 3, amber: 2, green: 1, gray: 0 } as const;
+/** Past this change to daily spend, landing on budget may not be realistic: shown as "Review", not as advice to spend. */
+const FEASIBLE_PCT = 300;
 /** One status per row: the row dot shows the worse of pacing so far and the daily spend change needed, so they never disagree. */
 function worseTone(a: SimpleTone, b: SimpleTone): SimpleTone {
   return TONE_RANK[b] > TONE_RANK[a] ? b : a;
@@ -237,6 +239,7 @@ export function BudgetPacingTable({
             <col className="w-[21%] sm:w-[14%]" />
             <col className="w-[19%] sm:w-[13%]" />
             <col className="w-[19%] sm:w-[13%]" />
+            {!single && <col className="hidden w-[12%] lg:table-column" />}
             <col className="hidden w-[17%] sm:table-column" />
           </colgroup>
           <thead className="border-b border-border">
@@ -246,7 +249,10 @@ export function BudgetPacingTable({
               {header("budget", "Monthly Budget", true, "Budget")}
               {header("used", single ? "Spent" : "Budget Used", true, single ? "Spent" : "Used")}
               {header("left", single ? "Remaining" : "Budget Left", true, "Left")}
-              {single ? header("status", "Pacing Status") : header("adjust", "Daily spend to land")}
+              {!single && (
+                <th scope="col" className="hidden px-3 py-2.5 text-right text-xs font-medium whitespace-nowrap text-text-3 lg:table-cell" title="Month-end forecast minus budget, from the pacing engine (same figure as Home and alerts)">Projected</th>
+              )}
+              {single ? header("status", "Pacing Status") : header("adjust", "Required daily spend")}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -254,6 +260,8 @@ export function BudgetPacingTable({
               const s = info(r);
               const left = budgetLeft(r);
               const adj = adjustment(r);
+              // A month-end forecast clearly off budget (same threshold as Home and alerts) is never shown as green.
+              const forecastTone: SimpleTone = r.budgetMinor && r.projectedVarianceMinor != null && Math.abs(r.projectedVarianceMinor) > Math.max(10000, r.budgetMinor * 0.05) ? "amber" : "gray";
               const parts = single ? platformSpend[r.key] ?? [] : [];
               return (
                 <Fragment key={r.key}>
@@ -262,7 +270,7 @@ export function BudgetPacingTable({
                     <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
                       <Tip text={s.message}>
                         <span role="img" aria-label={s.message} tabIndex={0} className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
-                          <span aria-hidden className={cn("h-2 w-2 rounded-full", DOT[worseTone(s.tone, single ? s.tone : adj.tone)])} />
+                          <span aria-hidden className={cn("h-2 w-2 rounded-full", DOT[worseTone(worseTone(s.tone, single ? s.tone : adj.tone), forecastTone)])} />
                         </span>
                       </Tip>
                       <div className="min-w-0">
@@ -297,11 +305,16 @@ export function BudgetPacingTable({
                       )}
                       {r.spendMinor === null ? <span className="text-text-3" title="No spend data">—</span> : <span title={r.asOf ? `Through ${formatDate(r.asOf)}` : undefined}>{money(r)(r.spendMinor)}</span>}
                     </span>
-                    <MiniPace budgetMinor={r.budgetMinor} spendMinor={r.spendMinor} elapsedFraction={r.elapsedFraction} tone={worseTone(s.tone, single ? s.tone : adj.tone)} />
+                    <MiniPace budgetMinor={r.budgetMinor} spendMinor={r.spendMinor} elapsedFraction={r.elapsedFraction} tone={worseTone(worseTone(s.tone, single ? s.tone : adj.tone), forecastTone)} />
                   </td>
                   <td className={cn("py-2.5 pl-1.5 pr-3 text-right font-semibold whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text")}>
                     {left === null ? <span className="font-normal text-text-3">—</span> : formatSignedMoney(left, money(r))}
                   </td>
+                  {!single && (
+                    <td className={cn("hidden px-3 py-2.5 text-right whitespace-nowrap lg:table-cell", r.projectedVarianceMinor == null ? "text-text-3" : r.projectedVarianceMinor > 0 ? "text-critical-ink" : r.projectedVarianceMinor < 0 ? "text-warning-ink" : "text-text-2")}>
+                      {r.projectedVarianceMinor == null ? "—" : r.projectedVarianceMinor === 0 ? "On budget" : <>{formatSignedMoney(r.projectedVarianceMinor, money(r))}<span className="block text-[11px] font-normal text-text-3">{r.projectedVarianceMinor > 0 ? "over" : "under"}</span></>}
+                    </td>
+                  )}
                   <td className="hidden py-2.5 pr-5 pl-3 whitespace-nowrap sm:table-cell">
                     {single ? (
                       <span className="flex flex-col items-start gap-1">
@@ -332,7 +345,7 @@ export function BudgetPacingTable({
             })}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={single ? 5 : 6} className="px-5 py-10 text-center text-sm text-text-3">
+                <td colSpan={single ? 5 : 7} className="px-5 py-10 text-center text-sm text-text-3">
                   {rows.length === 0 ? `No budgets or ad spend for ${month.label}.` : "No clients match these filters."}
                 </td>
               </tr>
@@ -534,7 +547,8 @@ function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
       {!ended && <span>Current daily budget: {row.daily?.minor != null ? m(row.daily.minor) : "unavailable"}</span>}
       {!ended && adj.recommendedDailyMinor !== null && <span>Recommended daily budget: {m(adj.recommendedDailyMinor)}</span>}
       {!ended && row.recentDailySpendMinor !== null && <span>Actual daily spend (last 7 days): {m(row.recentDailySpendMinor)}</span>}
-      {!ended && adj.neededDailyMinor !== null && <span>Needed per day to finish on budget: {m(adj.neededDailyMinor)}</span>}
+      {!ended && adj.neededDailyMinor !== null && <span>Required daily spend to finish on budget: {m(adj.neededDailyMinor)}</span>}
+      {!ended && adj.pct !== null && Math.abs(adj.pct) > FEASIBLE_PCT && <span className="font-medium">That&apos;s a very large change from recent spend. Check the budget is still right before changing spend.</span>}
       {adj.remainingMinor !== null && <span>Remaining monthly budget: {formatSignedMoney(adj.remainingMinor, m)}</span>}
       {!ended && row.remainingDays !== null && <span>Days remaining: {row.remainingDays} (incl. today)</span>}
       {adj.pct !== null && <span>Change to daily spend: {adj.pct > 0 ? "+" : ""}{adj.pct}%</span>}
@@ -553,7 +567,9 @@ function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
             <span className="text-[13px] font-semibold text-text">{m(adj.neededDailyMinor)}<span className="font-normal text-text-3">/day</span></span>
             <span className={cn("inline-flex items-center gap-1 text-xs font-medium", ADJ_TEXT[adj.tone])}>
               <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", ADJ_DOT[adj.tone])} />
-              {adj.pct !== null ? `${adj.pct > 0 ? "▲" : adj.pct < 0 ? "▼" : ""} ${Math.abs(adj.pct) > 999 ? "999+" : Math.abs(adj.pct)}% vs recent` : adj.label}
+              {adj.pct !== null && Math.abs(adj.pct) > FEASIBLE_PCT
+                ? `Review: ${adj.pct > 0 ? "▲" : "▼"} ${Math.abs(adj.pct) > 999 ? "999+" : Math.abs(adj.pct)}% vs recent`
+                : adj.pct !== null ? `${adj.pct > 0 ? "▲" : adj.pct < 0 ? "▼" : ""} ${Math.abs(adj.pct)}% vs recent` : adj.label}
             </span>
           </>
         ) : (

@@ -29,14 +29,17 @@ export interface DirectoryClient {
   state: BudgetState;
   alerts: number;
   criticalAlerts: number;
+  /** Why the client needs attention (same rule as Home), most important first. Empty = all clear. */
+  attention: string[];
+  attentionTier: "critical" | "watch" | null;
 }
 
 type Filter = "all" | "attention" | "over" | "under" | "nobudget";
-type SortKey = "name" | "spend" | "used" | "alerts";
+type SortKey = "name" | "spend" | "used" | "alerts" | "priority";
 
 const OVER: BudgetState[] = ["OVERSPENDING", "SLIGHTLY_OVER"];
 const UNDER: BudgetState[] = ["UNDERSPENDING", "SLIGHTLY_UNDER"];
-const needsAttention = (c: DirectoryClient) => c.criticalAlerts > 0 || c.state === "OVERSPENDING" || c.state === "UNDERSPENDING";
+const needsAttention = (c: DirectoryClient) => c.attention.length > 0;
 
 const FILTERS: { key: Filter; label: string; test: (c: DirectoryClient) => boolean }[] = [
   { key: "all", label: "All", test: () => true },
@@ -103,7 +106,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
     const needle = q.trim().toLocaleLowerCase();
     const test = FILTERS.find((f) => f.key === filter)!.test;
     const list = clients.filter((c) => test(c) && (!needle || c.name.toLocaleLowerCase().includes(needle)));
-    const val = (c: DirectoryClient): number | string => (sort.key === "name" ? c.name.toLocaleLowerCase() : sort.key === "spend" ? c.spendMinor ?? -1 : sort.key === "used" ? usedPct(c) ?? -1 : c.criticalAlerts * 1000 + c.alerts);
+    const val = (c: DirectoryClient): number | string => (sort.key === "name" ? c.name.toLocaleLowerCase() : sort.key === "spend" ? c.spendMinor ?? -1 : sort.key === "used" ? usedPct(c) ?? -1 : sort.key === "priority" ? (c.attentionTier === "critical" ? 2000 : c.attentionTier === "watch" ? 1000 : 0) + c.attention.length : c.criticalAlerts * 1000 + c.alerts);
     return [...list].sort((a, b) => {
       const x = val(a), y = val(b);
       const r = typeof x === "string" ? x.localeCompare(y as string) : (x as number) - (y as number);
@@ -207,6 +210,9 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
                     </div>
                     <AlertBadge c={c} />
                   </div>
+                  {c.attention[0] && (
+                    <p className={cn("-mt-2 truncate text-xs font-medium", c.attentionTier === "critical" ? "text-critical-ink" : "text-warning-ink")} title={c.attention.join(" · ")}>{c.attention[0]}{c.attention.length > 1 ? ` · +${c.attention.length - 1}` : ""}</p>
+                  )}
                   <div className="mt-auto flex flex-col gap-2">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-lg font-semibold tabular">{money(c.spendMinor, c.currency)}</span>
@@ -238,7 +244,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">Budget</th>
                 <SortHead k="used" className="w-48">Budget used</SortHead>
                 <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                <SortHead k="alerts" className="pr-5">Alerts</SortHead>
+                <SortHead k="priority" className="pr-5">Needs attention</SortHead>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -266,7 +272,11 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
                       </div>
                     </td>
                     <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1.5 whitespace-nowrap text-text-2" title={w.detail}><Dot tone={w.tone} />{w.label}</span></td>
-                    <td className="py-2.5 pr-5 pl-3"><AlertBadge c={c} /></td>
+                    <td className="max-w-64 py-2.5 pr-5 pl-3">
+                      {c.attention[0] ? (
+                        <span className={cn("block truncate text-xs font-medium", c.attentionTier === "critical" ? "text-critical-ink" : "text-warning-ink")} title={c.attention.join(" · ")}>{c.attention[0]}{c.attention.length > 1 ? ` · +${c.attention.length - 1}` : ""}</span>
+                      ) : <span className="text-xs text-text-3">—</span>}
+                    </td>
                   </tr>
                 );
               })}

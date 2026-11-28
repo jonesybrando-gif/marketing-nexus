@@ -105,9 +105,7 @@ export async function MetaOrganicCard() {
         </details>
         {admin ? (
           missing.length ? (
-            <span className={`${buttonVariants({ variant: "outline" })} pointer-events-none self-start opacity-50`} aria-disabled>
-              Connect (credentials needed)
-            </span>
+            <p className="text-xs text-text-2">Not available to connect yet. Server setup is still pending (see the technical setup notes).</p>
           ) : (
             <a href={CONNECT_HREF} className={`${buttonVariants()} self-start`}>
               Connect Facebook &amp; Instagram (pages)

@@ -201,7 +201,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         {tab === "open" ? (
           <>
             <span className="font-medium text-text">{plural(issues.length, "issue")}</span>
-            {openIds.length !== issues.length && <> ({plural(openIds.length, "alert")})</>}
+            {openIds.length !== issues.length && <> · {plural(openIds.length, "alert")} (an issue groups alerts with the same cause)</>}
             {acknowledged.length > 0 && <> · {acknowledged.length} acknowledged</>}
             {filtered && " (filtered)"}
             {" · "}
@@ -269,7 +269,7 @@ function InsightsHeader({ view, admin, issueCount }: { view: "issues" | "opportu
         {(["issues", "opportunities"] as const).map((v) => (
           <Link key={v} role="tab" aria-selected={view === v} href={v === "issues" ? "/insights" : "/insights?view=opportunities"} className={`min-h-9 rounded-md px-3 py-1.5 text-sm ${view === v ? "bg-surface font-semibold text-text shadow-sm" : "text-text-2 hover:text-text"}`}>
             {v === "issues" ? "Alerts" : "Opportunities"}
-            {v === "issues" && issueCount ? <span className="ml-1.5 tabular text-text-3">{issueCount}</span> : null}
+            {v === "issues" && issueCount ? <span className="ml-1.5 tabular text-text-3" title={`${issueCount} open issue${issueCount === 1 ? "" : "s"} (groups of alerts with the same cause)`}>{issueCount}</span> : null}
           </Link>
         ))}
       </div>
