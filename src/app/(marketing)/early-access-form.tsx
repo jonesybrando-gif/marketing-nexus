@@ -3,15 +3,15 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { requestEarlyAccess } from "./actions";
-import { CTA_COOKIE, CTA_LABELS, NEXT_STEP, REASSURANCE, type CtaVariant } from "./signup-copy";
+import { CTA_LABEL, NEXT_STEP, REASSURANCE } from "./signup-copy";
 import { track } from "./track";
 
 /**
  * The page's one signup form: an email field and a button. Every placement
  * (hero, middle, final) uses this component, so the process and wording match.
- * `position` names the placement for tracking; `variant` is the CTA label under test.
+ * `position` names the placement for tracking.
  */
-export function EarlyAccessForm({ position, variant, tone = "light" }: { position: string; variant: CtaVariant; tone?: "light" | "dark" }) {
+export function EarlyAccessForm({ position, tone = "light" }: { position: string; tone?: "light" | "dark" }) {
   const [state, action, pending] = useActionState(requestEarlyAccess, undefined);
   const form = useFormSubmit(action, state?.ok);
   const started = useRef(false);
@@ -22,18 +22,12 @@ export function EarlyAccessForm({ position, variant, tone = "light" }: { positio
   const [utm, setUtm] = useState("");
   useEffect(() => setUtm(new URLSearchParams(window.location.search).toString().slice(0, 500)), []);
 
-  // Keep the visitor on the variant they first saw (the server picks one when the cookie is missing).
-  useEffect(() => {
-    if (!document.cookie.split("; ").some((c) => c.startsWith(`${CTA_COOKIE}=`))) {
-      document.cookie = `${CTA_COOKIE}=${variant}; path=/; max-age=${60 * 60 * 24 * 90}; samesite=lax`;
-    }
-  }, [variant]);
 
   useEffect(() => {
     if (!state?.ok) return;
-    track("signup_complete", { position, cta_variant: variant });
+    track("signup_complete", { position });
     doneRef.current?.focus();
-  }, [state?.ok, position, variant]);
+  }, [state?.ok, position]);
 
   if (state?.ok) {
     return (
@@ -53,7 +47,7 @@ export function EarlyAccessForm({ position, variant, tone = "light" }: { positio
         ref={form.ref}
         onSubmit={(e) => {
           setEmail(String(new FormData(e.currentTarget).get("email") ?? "").trim());
-          track("cta_primary_click", { position, cta_variant: variant });
+          track("cta_primary_click", { position });
           form.onSubmit(e);
         }}
         className="mn-inline-form"
@@ -72,19 +66,18 @@ export function EarlyAccessForm({ position, variant, tone = "light" }: { positio
           aria-invalid={state?.error ? true : undefined}
           aria-describedby={state?.error ? `${id}-error` : undefined}
           onFocus={() => {
-            if (!started.current) track("signup_start", { position, cta_variant: variant });
+            if (!started.current) track("signup_start", { position });
             started.current = true;
           }}
         />
         <input type="hidden" name="position" value={position} />
-        <input type="hidden" name="variant" value={variant} />
         <input type="hidden" name="utm" value={utm} />
         <div aria-hidden className="mn-hp">
           <label htmlFor={`${id}-website`}>Website</label>
           <input id={`${id}-website`} name="website" tabIndex={-1} autoComplete="off" />
         </div>
         <button type="submit" className="mn-btn mn-btn-primary" disabled={pending}>
-          {pending ? "Sending…" : CTA_LABELS[variant]}
+          {pending ? "Sending…" : CTA_LABEL}
         </button>
       </form>
       {state?.error && (

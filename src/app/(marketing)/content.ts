@@ -57,13 +57,6 @@ export const FAQ: { q: string; a: string }[] = [
   },
 ];
 
-/**
- * Founder credibility. Pending approval: edit or set to null to remove the
- * paragraph without touching the rest of the section.
- */
-export const FOUNDER_NOTE: string | null =
-  "Our founder has spent nearly 20 years in paid media and built a white-label PPC agency that managed campaigns for roughly 150 client accounts before it was acquired in 2023.";
-
 export type Integration = { name: string; glyph: string; color: string; ink?: string; status?: string };
 
 /** Production availability verified against the code and the integrations status doc. Monograms, not trademarked logos. */

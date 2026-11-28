@@ -21,12 +21,12 @@ describe("early access form", () => {
   });
 
   it("records a valid email with where it came from, filed under the owner agency", async () => {
-    const res = await requestEarlyAccess(undefined, fd({ email: " dana@northlight.co ", position: "hero", variant: "benefit", utm: "utm_source=google" }));
+    const res = await requestEarlyAccess(undefined, fd({ email: " dana@northlight.co ", position: "hero", utm: "utm_source=google" }));
     expect(res).toEqual({ ok: true });
     expect(sendEmail).toHaveBeenCalledOnce();
     const msg = sendEmail.mock.calls[0][0];
     expect(msg).toMatchObject({ agencyId: "agency_1", replyTo: "dana@northlight.co", kind: "lead", subject: "Early access request: dana@northlight.co" });
-    expect(msg.text).toContain("Form: hero (button: benefit)");
+    expect(msg.text).toContain("Form: hero");
     expect(msg.text).toContain("Campaign: utm_source=google");
   });
 

@@ -1,17 +1,15 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Clock3, Eye, FileCheck2, ListChecks, ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/server/auth";
 import { appLink, site } from "@/lib/site";
 import { AiDemo } from "./ai-demo";
-import { DESCRIPTION, FAQ, FOUNDER_NOTE, INTEGRATIONS, TITLE } from "./content";
+import { DESCRIPTION, FAQ, INTEGRATIONS, TITLE } from "./content";
 import { EarlyAccessForm } from "./early-access-form";
 import { PacingBoard } from "./pacing-board";
 import { ActionQueueView, HeroPreview, NextStepsView, ReportView, SeoView } from "./product-views";
 import { TrackedLink } from "./site-header";
-import { CTA_COOKIE, isCtaVariant, type CtaVariant } from "./signup-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -75,9 +73,6 @@ const STEPS = [
 export default async function HomePage() {
   const user = await getCurrentUser();
   if (user) redirect(user.role === "CLIENT_USER" && user.clientId ? `/clients/${user.clientId}` : "/dashboard");
-  // CTA label test: a returning visitor keeps their variant; new visitors are split 50/50.
-  const saved = (await cookies()).get(CTA_COOKIE)?.value;
-  const variant: CtaVariant = isCtaVariant(saved) ? saved : Math.random() < 0.5 ? "benefit" : "plain";
 
   return (
     <>
@@ -95,7 +90,7 @@ export default async function HomePage() {
               {site.appName} monitors your clients&rsquo; advertising, SEO and analytics in one place, helping your team catch performance issues, stay on budget and
               prioritize the work that matters most.
             </p>
-            <EarlyAccessForm position="hero" variant={variant} />
+            <EarlyAccessForm position="hero" />
             <TrackedLink href="#product" event="cta_secondary_click" params={{ position: "hero" }} className="mn-text-link">
               See how it works <span aria-hidden>→</span>
             </TrackedLink>
@@ -404,7 +399,6 @@ export default async function HomePage() {
               {site.appName} was built from firsthand experience managing paid media and digital marketing across large client portfolios. It is designed around the
               everyday work agency teams do, from budget pacing and performance monitoring to reporting and client communication.
             </p>
-            {FOUNDER_NOTE && <p className="mn-body mn-founder">{FOUNDER_NOTE}</p>}
           </div>
           <ul className="mn-trust-list">
             <li>
@@ -466,7 +460,7 @@ export default async function HomePage() {
               </ol>
             </div>
             <div className="mn-start-form">
-              <EarlyAccessForm position="start" variant={variant} tone="dark" />
+              <EarlyAccessForm position="start" tone="dark" />
               <p className="mn-start-signin">
                 Already have an account? <a href={appLink("/login")}>Sign in</a>
               </p>
@@ -500,7 +494,7 @@ export default async function HomePage() {
         <div className="mn-wrap mn-final-inner">
           <h2 id="final-title">Run your agency with fewer surprises.</h2>
           <p>Know what changed, understand what matters and give your team a clear direction for what to do next.</p>
-          <EarlyAccessForm position="final" variant={variant} />
+          <EarlyAccessForm position="final" />
         </div>
       </section>
     </>

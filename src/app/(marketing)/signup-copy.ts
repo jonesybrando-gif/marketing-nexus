@@ -11,16 +11,5 @@ export const NEXT_STEP = "We'll email you an invitation to book a setup call and
  */
 export const REASSURANCE = "Marketing Nexus only reads your data. Your campaigns, budgets and accounts stay under your control.";
 
-/** Primary call-to-action labels under test. "benefit" is the default. */
-export const CTA_LABELS = {
-  benefit: "Get early access — see your own data",
-  plain: "Get early access",
-} as const;
-
-export type CtaVariant = keyof typeof CTA_LABELS;
-
-export const CTA_COOKIE = "mn_cta";
-
-export function isCtaVariant(v: unknown): v is CtaVariant {
-  return v === "benefit" || v === "plain";
-}
+/** The one primary call-to-action label, used by every form and button on the page. */
+export const CTA_LABEL = "Get early access";

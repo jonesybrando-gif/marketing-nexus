@@ -13,7 +13,6 @@ export type EarlyAccessState = { ok?: boolean; error?: string } | undefined;
 const schema = z.object({
   email: z.string().trim().email("Enter a work email we can reply to.").max(200),
   position: z.string().trim().max(40).optional(),
-  variant: z.string().trim().max(40).optional(),
   utm: z.string().trim().max(500).optional(),
 });
 
@@ -37,7 +36,6 @@ export async function requestEarlyAccess(_prev: EarlyAccessState, form: FormData
   const parsed = schema.safeParse({
     email: form.get("email"),
     position: form.get("position") || undefined,
-    variant: form.get("variant") || undefined,
     utm: form.get("utm") || undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the email address and try again." };
@@ -49,7 +47,7 @@ export async function requestEarlyAccess(_prev: EarlyAccessState, form: FormData
     `New early-access request for ${site.appName}`,
     "",
     `Email: ${d.email}`,
-    d.position ? `Form: ${d.position}${d.variant ? ` (button: ${d.variant})` : ""}` : "",
+    d.position ? `Form: ${d.position}` : "",
     d.utm ? `Campaign: ${d.utm}` : "",
     "",
     "Next step: reply with an invitation to book their setup call.",

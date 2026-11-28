@@ -544,7 +544,6 @@
 .mn-trust { display: grid; gap: 40px; }
 @media (min-width: 1000px) { .mn-trust { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 80px; align-items: start; } }
 .mn-trust .mn-body { margin-top: 18px !important; }
-.mn-founder { padding-top: 18px; border-top: 1px solid var(--line); }
 .mn-trust-list { display: flex; flex-direction: column; }
 .mn-trust-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
 .mn-trust-list li:first-child { border-top: 0; padding-top: 0; }
