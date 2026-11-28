@@ -70,7 +70,8 @@ function Logo({ c, size }: { c: DirectoryClient; size: "sm" | "md" }) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={c.logo} alt="" loading="lazy" decoding="async" className={cn("shrink-0 rounded-lg border border-border bg-surface object-contain p-1", box)} />;
   }
-  const initials = c.name.replace(/^(dr\.?\s+)/i, "").split(/[\s:&,|]+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  // Letters and digits only, so "HPOG (Hyperbaric…)" gives "HH", not "H(".
+  const initials = c.name.replace(/^(dr\.?\s+)/i, "").replace(/\([^)]*\)/g, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
   return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-lg bg-surface-2 font-semibold text-text-2 ring-1 ring-inset ring-border", box)}>{initials}</span>;
 }
 
