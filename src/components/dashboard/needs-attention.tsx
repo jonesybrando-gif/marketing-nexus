@@ -12,7 +12,7 @@ export interface AttentionClient {
 }
 
 /** The one thing to do about a client's most important reason. */
-function actionFor(kind: AttentionKind, id: string): { href: string; label: string } {
+export function actionFor(kind: AttentionKind, id: string): { href: string; label: string } {
   switch (kind) {
     case "disconnected":
       return { href: `/clients/${id}/accounts`, label: "Reconnect" };

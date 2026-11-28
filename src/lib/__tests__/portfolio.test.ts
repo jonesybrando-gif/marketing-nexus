@@ -68,6 +68,10 @@ describe("attentionReasons", () => {
     expect(r.map((x) => x.label)).toEqual(["Ad account disconnected", "2 critical alerts"]);
     expect(attentionReasons({ ...base, oldestSyncHours: 50 })[0].label).toBe("Data 50 hours old");
   });
+  it("names the critical alert instead of only counting it", () => {
+    expect(attentionReasons({ ...base, openCriticalAlerts: 1, criticalAlertTypes: ["SPEND_STOPPED"] })[0].label).toBe("Spend stopped");
+    expect(attentionReasons({ ...base, openCriticalAlerts: 3, criticalAlertTypes: ["TRACKING_ZERO", "SPEND_STOPPED"] })[0].label).toBe("No conversions recorded + 2 more critical alerts");
+  });
   it("other alerts count only when nothing else explains them, as Watch", () => {
     expect(attentionReasons({ ...base, openOtherAlerts: 1 })).toEqual([{ kind: "alerts", label: "1 open alert", tone: "warning" }]);
     const under = { phase: "ACTIVE" as const, budgetMinor: 500000, projectedVarianceMinor: -60000, currency: "USD" };

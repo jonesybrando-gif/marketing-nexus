@@ -20,11 +20,15 @@ import { Banner } from "@/components/ui/banner";
 import { InsightCard } from "@/components/insight-card";
 import { HomeSummary } from "@/components/dashboard/home-summary";
 import { stillCounting } from "@/lib/results";
-import { NeedsAttention, type AttentionClient } from "@/components/dashboard/needs-attention";
+import type { AttentionClient } from "@/components/dashboard/needs-attention";
+import { ActionQueue, ExceptionChips } from "@/components/dashboard/action-queue";
+import { BriefingCard } from "@/components/dashboard/briefing-card";
+import { latestBriefing, rankAttention } from "@/server/briefing";
+import { aiConfigured } from "@/server/ai/assistant";
 import { BudgetHealth } from "@/components/dashboard/budget-health";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Agency overview" };
+export const metadata = { title: "Home" };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const user = await requireAgencyStaff();
@@ -81,6 +85,12 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
     .filter((c) => c.reasons.length > 0)
     .sort((a, b) => (a.tier === b.tier ? 0 : a.tier === "critical" ? -1 : 1) || b.weight - a.weight || b.spend - a.spend);
   const critical = attention.filter((c) => c.tier === "critical").length;
+  // The action queue: same clients and order rule, with manager and budget impact.
+  const queue = rankAttention(clients, reasons);
+  const [briefing, agencyName] = await Promise.all([
+    latestBriefing(user).catch(() => null),
+    prisma.agency.findUnique({ where: { id: user.agencyId }, select: { name: true } }).then((a) => a?.name ?? ""),
+  ]);
 
   // Budget health in the most common currency; amounts are never added across currencies.
   const main = mtd.currency;
@@ -112,12 +122,13 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
   const showChecklist = checklist && !checklist.dismissed;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
+      {/* Command center order: briefing, exceptions, action queue, budget health, then the month's figures and admin notices. */}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Agency overview</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{agencyName ? `Good ${greeting(agency.defaultTimezone)}` : "Agency overview"}</h1>
           <p className="mt-1 text-sm text-text-2">
-            {formatDate(month.from, { month: "long" })} so far · {clients.length} client{clients.length === 1 ? "" : "s"}
+            {agencyName && <>{agencyName} · </>}{formatDate(today, { weekday: "long", month: "long", day: "numeric" })} · {clients.length} client{clients.length === 1 ? "" : "s"}
             {s.typicalAsOf && <> · data through {formatDate(s.typicalAsOf, { month: "short", day: "numeric" })}</>}
           </p>
         </div>
@@ -127,18 +138,17 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
         </div>
       </header>
 
-      <div className="-mt-4 flex flex-col gap-3 empty:hidden">
-        <BudgetRolloverBanner user={user} />
-        {mtd.otherCurrencyClients > 0 && (
-          <Banner tone="warning">Clients report in more than one currency ({mtd.currencies.join(", ")}). These figures cover {main} clients only; {mtd.otherCurrencyClients} {mtd.otherCurrencyClients === 1 ? "is" : "are"} left out rather than added without conversion.</Banner>
-        )}
-        {showChecklist && <SetupChecklist steps={checklist.steps} compact />}
-      </div>
+      {mtd.otherCurrencyClients > 0 && (
+        <Banner tone="warning">Clients report in more than one currency ({mtd.currencies.join(", ")}). These figures cover {main} clients only; {mtd.otherCurrencyClients} {mtd.otherCurrencyClients === 1 ? "is" : "are"} left out rather than added without conversion.</Banner>
+      )}
 
-      <HomeSummary r={mtd} vs={vs} attention={attention.length} critical={critical} total={clients.length} counting={stillCounting(month.to, today)} />
+      <BriefingCard initial={briefing} today={today} aiReady={aiConfigured()} clientLinks={Object.fromEntries(clients.map((c) => [c.client.name, `/clients/${c.client.id}`]))} />
+
+      <ExceptionChips rows={queue} counts={{ over: counts.over, under: counts.under }} />
+
+      <ActionQueue rows={queue} total={clients.length} />
 
       <div className="grid items-start gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-        <NeedsAttention clients={attention} total={clients.length} />
         <BudgetHealth
           d={{
             currency: s.currency,
@@ -150,17 +160,33 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
             counts,
           }}
         />
+        {insights.length > 0 && (
+          <section aria-labelledby="home-insights" className="flex flex-col gap-3">
+            <h2 id="home-insights" className="text-[15px] font-semibold">Insights</h2>
+            <div className="grid gap-3">
+              {insights.map((x) => <InsightCard key={x.eyebrow} kind="observation" eyebrow={x.eyebrow} headline={x.headline} detail={x.detail} action={x.action} />)}
+            </div>
+          </section>
+        )}
       </div>
 
-      {insights.length > 0 && (
-        <section aria-labelledby="home-insights" className="flex flex-col gap-3">
-          <h2 id="home-insights" className="text-[15px] font-semibold">Insights</h2>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {insights.map((x) => <InsightCard key={x.eyebrow} kind="observation" eyebrow={x.eyebrow} headline={x.headline} detail={x.detail} action={x.action} />)}
-          </div>
-        </section>
-      )}
+      <section aria-labelledby="month-figures" className="flex flex-col gap-3">
+        <h2 id="month-figures" className="text-[15px] font-semibold">{formatDate(month.from, { month: "long" })} so far</h2>
+        <HomeSummary r={mtd} vs={vs} attention={attention.length} critical={critical} total={clients.length} counting={stillCounting(month.to, today)} />
+      </section>
+
+      {/* Admin notices: still here, below the day's work. */}
+      <div className="flex flex-col gap-3 empty:hidden">
+        <BudgetRolloverBanner user={user} />
+        {showChecklist && <SetupChecklist steps={checklist.steps} compact />}
+      </div>
     </div>
   );
 }
 
+
+/** "morning" / "afternoon" / "evening" in the agency's time zone. */
+function greeting(timeZone: string): string {
+  const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone }).format(new Date()));
+  return h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
+}

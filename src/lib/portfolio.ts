@@ -2,6 +2,7 @@
 // by Home (/dashboard), Clients › Performance (/clients) and the daily alert run.
 // Pure: no database access.
 
+import { ALERT_KIND_LABEL } from "./alert-groups";
 import type { PlatformKey } from "./platforms";
 import type { ResultsGoal } from "./results";
 import { formatMoney, formatNumber } from "./money";
@@ -162,6 +163,8 @@ export interface AttentionInput {
    * overspending. See CRITICAL_ALERT_TYPES.
    */
   openCriticalAlerts: number;
+  /** Types of those alerts (SPEND_STOPPED…), so the reason can say what is wrong. */
+  criticalAlertTypes?: string[];
   /** Other open critical-severity alerts (an underspend, a cost spike…): Watch, not Critical. */
   openOtherAlerts?: number;
   /** Connected, budgeted lines in their current period. */
@@ -182,6 +185,15 @@ export interface AttentionInput {
   disconnected: boolean;
 }
 
+/** Fuller words for the alert types that make a client Critical, for "needs attention" reasons. */
+const CRITICAL_ALERT_WORDS: Record<string, string> = {
+  ACCOUNT_DISCONNECTED: "Ad account disconnected",
+  SYNC_FAILED: "Data sync failing",
+  TRACKING_ZERO: "No conversions recorded",
+  SPEND_STOPPED: "Spend stopped",
+  OVERSPENDING: "Overspending",
+};
+
 export const STALE_ATTENTION_HOURS = 36;
 export const CPR_UP_PCT = 20;
 export const RESULTS_DOWN_PCT = 30;
@@ -196,7 +208,16 @@ export function attentionReasons(i: AttentionInput): AttentionReason[] {
   const out: AttentionReason[] = [];
   const money = (m: number, c = i.currency) => formatMoney(Math.abs(m), c, { whole: true });
   if (i.disconnected) out.push({ kind: "disconnected", label: "Ad account disconnected", tone: "critical" });
-  if (i.openCriticalAlerts > 0) out.push({ kind: "alerts", label: `${i.openCriticalAlerts} critical alert${i.openCriticalAlerts === 1 ? "" : "s"}`, tone: "critical" });
+  if (i.openCriticalAlerts > 0) {
+    // Name the alert ("Spend stopped") when its type is known; the count alone says nothing.
+    const t = i.criticalAlertTypes?.[0];
+    const first = t ? (CRITICAL_ALERT_WORDS[t] ?? ALERT_KIND_LABEL[t]) : undefined;
+    const more = i.openCriticalAlerts - 1;
+    const label = first
+      ? `${first}${more > 0 ? ` + ${more} more critical alert${more === 1 ? "" : "s"}` : ""}`
+      : `${i.openCriticalAlerts} critical alert${i.openCriticalAlerts === 1 ? "" : "s"}`;
+    out.push({ kind: "alerts", label, tone: "critical" });
+  }
   const active = i.lines.filter((l) => l.phase === "ACTIVE" && forecastOffBudget(l.budgetMinor, l.projectedVarianceMinor));
   const over = active.filter((l) => l.projectedVarianceMinor > 0);
   const under = active.filter((l) => l.projectedVarianceMinor < 0);

@@ -25,39 +25,40 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model Agency {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
+  id                        String    @id @default(cuid())
+  name                      String
+  slug                      String    @unique
   // White-label branding
-  logoUrl       String?
-  brandColor    String  @default("#4f46e5")
-  reportHeader  String?
-  reportFooter  String?
+  logoUrl                   String?
+  brandColor                String    @default("#4f46e5")
+  reportHeader              String?
+  reportFooter              String?
   // Default pacing thresholds (percent of expected spend). Overridable per client.
-  thresholdUnder         Decimal @default(85) @db.Decimal(6, 2)
-  thresholdSlightlyUnder Decimal @default(95) @db.Decimal(6, 2)
-  thresholdSlightlyOver  Decimal @default(105) @db.Decimal(6, 2)
-  thresholdOver          Decimal @default(115) @db.Decimal(6, 2)
-  defaultTimezone String @default("America/New_York")
+  thresholdUnder            Decimal   @default(85) @db.Decimal(6, 2)
+  thresholdSlightlyUnder    Decimal   @default(95) @db.Decimal(6, 2)
+  thresholdSlightlyOver     Decimal   @default(105) @db.Decimal(6, 2)
+  thresholdOver             Decimal   @default(115) @db.Decimal(6, 2)
+  defaultTimezone           String    @default("America/New_York")
   // Alert thresholds; see src/lib/alerts.ts for defaults.
-  alertSettings Json?
+  alertSettings             Json?
   /// Slack incoming-webhook URL for new alerts, encrypted like OAuth tokens. Null = Slack off.
-  slackWebhookEnc String?
+  slackWebhookEnc           String?
   /// When an admin dismissed the "Get set up" checklist (null = showing).
   setupChecklistDismissedAt DateTime?
   /// Site Auditor: most the agency spends on DataForSEO crawls per calendar month (USD, estimates).
-  siteAuditMonthlyCapUsd Float @default(25)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  siteAuditMonthlyCapUsd    Float     @default(25)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
-  users             User[]
-  clients           Client[]
-  clientLabels      ClientLabel[]
-  platformConnections PlatformConnection[]
-  alerts            Alert[]
-  reports           Report[]
+  users                 User[]
+  clients               Client[]
+  clientLabels          ClientLabel[]
+  platformConnections   PlatformConnection[]
+  alerts                Alert[]
+  reports               Report[]
   dataSourceConnections DataSourceConnection[]
   dashboards            Dashboard[]
+  briefings             AgencyBriefing[]
 }
 
 enum Role {
@@ -67,34 +68,34 @@ enum Role {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  agencyId     String
-  agency       Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  email        String   @unique
-  name         String
+  id                 String    @id @default(cuid())
+  agencyId           String
+  agency             Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  email              String    @unique
+  name               String
   // Null until an invited user sets a password.
-  passwordHash String?
-  role         Role
-  deactivatedAt DateTime?
-  lastLoginAt   DateTime?
+  passwordHash       String?
+  role               Role
+  deactivatedAt      DateTime?
+  lastLoginAt        DateTime?
   // Sessions issued before this instant are rejected (set on password change, deactivation).
   sessionsValidAfter DateTime?
   // Notification preferences (agency staff only)
-  emailAlerts   Boolean  @default(true)
-  dailySummary  Boolean  @default(true)
+  emailAlerts        Boolean   @default(true)
+  dailySummary       Boolean   @default(true)
   lastDailySummaryAt DateTime?
   // CLIENT_USER only: the single client this user may read.
-  clientId     String?
-  client       Client?  @relation("ClientUsers", fields: [clientId], references: [id], onDelete: Cascade)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  clientId           String?
+  client             Client?   @relation("ClientUsers", fields: [clientId], references: [id], onDelete: Cascade)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   // ACCOUNT_MANAGER: clients explicitly assigned to them.
-  assignments ClientAssignment[]
-  managedClients Client[] @relation("PrimaryManager")
+  assignments     ClientAssignment[]
+  managedClients  Client[]           @relation("PrimaryManager")
   budgetRevisions BudgetRevision[]
-  notifications Notification[]
-  authTokens AuthToken[]
+  notifications   Notification[]
+  authTokens      AuthToken[]
 
   @@index([agencyId])
 }
@@ -107,14 +108,14 @@ enum AuthTokenType {
 // Single-use links for invitations and password resets. Only a SHA-256 hash
 // of the token is stored; the token itself exists only in the emailed link.
 model AuthToken {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   type      AuthTokenType
-  tokenHash String   @unique
+  tokenHash String        @unique
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime      @default(now())
 
   @@index([userId, type])
 }
@@ -127,25 +128,25 @@ enum EmailStatus {
 
 // Every email the app sends (or would send) is recorded here.
 model EmailMessage {
-  id        String   @id @default(cuid())
+  id        String      @id @default(cuid())
   agencyId  String?
   to        String
   subject   String
   text      String
   html      String?
-  kind      String   // "invite" | "password_reset" | "alert" | "daily_summary" | "client_email"
+  kind      String // "invite" | "password_reset" | "alert" | "daily_summary" | "client_email"
   status    EmailStatus
   error     String?
-  createdAt DateTime @default(now())
+  createdAt DateTime    @default(now())
 
   @@index([agencyId, createdAt])
 }
 
 model ClientAssignment {
-  userId   String
-  clientId String
-  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId    String
+  clientId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
   @@id([userId, clientId])
@@ -156,43 +157,43 @@ model ClientAssignment {
 // ---------------------------------------------------------------------------
 
 model Client {
-  id        String  @id @default(cuid())
-  agencyId  String
-  agency    Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  name      String
-  timezone  String  @default("America/New_York")
+  id                     String      @id @default(cuid())
+  agencyId               String
+  agency                 Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name                   String
+  timezone               String      @default("America/New_York")
   /// What the client wants from advertising; null = guessed from the data.
-  goal      ClientGoal?
+  goal                   ClientGoal?
   /// Alert types muted for this client (not raised, shown or emailed; open ones close).
-  mutedAlertTypes AlertType[] @default([])
-  currency  String  @default("USD") @db.Char(3)
+  mutedAlertTypes        AlertType[] @default([])
+  currency               String      @default("USD") @db.Char(3)
   /// The client's own logo for their report, shared links and PDF: an https URL or an inline PNG/JPEG data URL (resized to 256 px). Null = initials.
-  logoUrl   String?
-  primaryManagerId String?
-  primaryManager   User?  @relation("PrimaryManager", fields: [primaryManagerId], references: [id], onDelete: SetNull)
+  logoUrl                String?
+  primaryManagerId       String?
+  primaryManager         User?       @relation("PrimaryManager", fields: [primaryManagerId], references: [id], onDelete: SetNull)
   // Per-client threshold overrides (null = use agency defaults)
-  thresholdUnder         Decimal? @db.Decimal(6, 2)
-  thresholdSlightlyUnder Decimal? @db.Decimal(6, 2)
-  thresholdSlightlyOver  Decimal? @db.Decimal(6, 2)
-  thresholdOver          Decimal? @db.Decimal(6, 2)
-  archivedAt DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  thresholdUnder         Decimal?    @db.Decimal(6, 2)
+  thresholdSlightlyUnder Decimal?    @db.Decimal(6, 2)
+  thresholdSlightlyOver  Decimal?    @db.Decimal(6, 2)
+  thresholdOver          Decimal?    @db.Decimal(6, 2)
+  archivedAt             DateTime?
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
 
-  accounts    AdAccount[]
-  budgets     Budget[]
-  users       User[]  @relation("ClientUsers")
-  aiInsights  AiInsight[]
-  shareLinks  ReportShareLink[]
-  assignments ClientAssignment[]
-  alerts      Alert[]
-  reports     Report[]
-  labels      ClientLabel[]
-  chartNotes  ChartNote[]
-  dataAssets  DataAsset[]
-  dashboards  Dashboard[]
+  accounts        AdAccount[]
+  budgets         Budget[]
+  users           User[]             @relation("ClientUsers")
+  aiInsights      AiInsight[]
+  shareLinks      ReportShareLink[]
+  assignments     ClientAssignment[]
+  alerts          Alert[]
+  reports         Report[]
+  labels          ClientLabel[]
+  chartNotes      ChartNote[]
+  dataAssets      DataAsset[]
+  dashboards      Dashboard[]
   insightStatuses InsightStatus[]
-  nextSteps   NextStep[]
+  nextSteps       NextStep[]
   siteAuditConfig SiteAuditConfig?
   siteAudits      SiteAudit[]
 
@@ -245,19 +246,19 @@ enum ConnectionStatus {
 
 // One OAuth grant (e.g. a Google Ads MCC login). Several AdAccounts can hang off it.
 model PlatformConnection {
-  id        String   @id @default(cuid())
-  agencyId  String
-  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  platform  Platform
-  label     String
+  id          String           @id @default(cuid())
+  agencyId    String
+  agency      Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  platform    Platform
+  label       String
   // Platform login identifier (e.g. MCC customer id, Meta business id)
-  externalId String?
-  status    ConnectionStatus @default(ACTIVE)
+  externalId  String?
+  status      ConnectionStatus @default(ACTIVE)
   // Last connection-level error (e.g. revoked token, developer token not approved)
-  lastError String?
+  lastError   String?
   createdById String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
   credential OAuthCredential?
   accounts   AdAccount[]
@@ -268,44 +269,44 @@ model PlatformConnection {
 // Tokens are encrypted with AES-256-GCM (see src/server/crypto.ts) before storage
 // and are only ever decrypted on the server.
 model OAuthCredential {
-  id                    String   @id @default(cuid())
-  connectionId          String   @unique
+  id                    String             @id @default(cuid())
+  connectionId          String             @unique
   connection            PlatformConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   encryptedAccessToken  String?
   encryptedRefreshToken String?
   accessTokenExpiresAt  DateTime?
   scopes                String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 }
 
 model AdAccount {
-  id           String   @id @default(cuid())
-  clientId     String
-  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  connectionId String?
-  connection   PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
-  platform     Platform
-  externalId   String   // platform account id, digits only for Google Ads (e.g. "1234567890")
+  id                   String              @id @default(cuid())
+  clientId             String
+  client               Client              @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  connectionId         String?
+  connection           PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  platform             Platform
+  externalId           String // platform account id, digits only for Google Ads (e.g. "1234567890")
   // Google Ads: manager (MCC) id sent as login-customer-id when access is through a manager.
-  loginCustomerId String?
-  name         String
-  currency     String   @db.Char(3)
-  timezone     String?
+  loginCustomerId      String?
+  name                 String
+  currency             String              @db.Char(3)
+  timezone             String?
   // True for sample data. Demo rows are always labelled in the UI and are never
   // mixed into an account backed by a live integration.
-  isDemo       Boolean  @default(false)
+  isDemo               Boolean             @default(false)
   // Whether the platform reports verified spend for this account. Google LSA may not.
-  spendIsVerified Boolean @default(true)
+  spendIsVerified      Boolean             @default(true)
   // When false, campaigns first seen in a sync start out left out of reports.
-  includeNewCampaigns Boolean @default(true)
-  status       ConnectionStatus @default(ACTIVE)
-  lastSyncAttemptAt   DateTime?
+  includeNewCampaigns  Boolean             @default(true)
+  status               ConnectionStatus    @default(ACTIVE)
+  lastSyncAttemptAt    DateTime?
   lastSuccessfulSyncAt DateTime?
   // Last local date for which the platform's reporting is considered complete.
-  dataCompleteThrough DateTime? @db.Date
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  dataCompleteThrough  DateTime?           @db.Date
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
   campaigns   Campaign[]
   budgets     Budget[]
@@ -325,24 +326,24 @@ enum CampaignStatus {
 }
 
 model Campaign {
-  id          String   @id @default(cuid())
-  accountId   String
-  account     AdAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  externalId  String
-  name        String
-  status      CampaignStatus @default(UNKNOWN)
+  id                       String         @id @default(cuid())
+  accountId                String
+  account                  AdAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  externalId               String
+  name                     String
+  status                   CampaignStatus @default(UNKNOWN)
   // Platform-side daily budget, informational only (minor units). Set only
   // when platformBudgetKind is DAILY.
   platformDailyBudgetMinor BigInt?
   /// The platform budget behind this campaign (Google shared budgets feed several campaigns; count each once).
-  platformBudgetId   String?
+  platformBudgetId         String?
   /// "DAILY" | "LIFETIME" (total/lifetime budget, no fixed daily amount) | null = not reported by the platform.
-  platformBudgetKind String?
+  platformBudgetKind       String?
   // Set when the campaign is left out of the client's reports, pacing and
   // alerts. Its data is still synced and kept, so it can be added back.
-  excludedAt  DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  excludedAt               DateTime?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
 
   budgets     Budget[]
   performance DailyPerformance[]
@@ -355,17 +356,17 @@ model Campaign {
 // ---------------------------------------------------------------------------
 
 enum BudgetScope {
-  CLIENT   // combined budget across all of a client's accounts
-  ACCOUNT  // one advertising account
+  CLIENT // combined budget across all of a client's accounts
+  ACCOUNT // one advertising account
   CAMPAIGN // one campaign
 }
 
 enum DistributionMode {
-  EVEN             // every calendar day weighted equally
-  BUSINESS_DAYS    // Mon–Fri only
+  EVEN // every calendar day weighted equally
+  BUSINESS_DAYS // Mon–Fri only
   WEEKEND_WEIGHTED // weekend days get weekendWeight
-  CUSTOM_WEEKDAY   // explicit weight per weekday (weekdayWeights)
-  CUSTOM_DAILY     // explicit weight per date (dailyWeights) — seasonal patterns
+  CUSTOM_WEEKDAY // explicit weight per weekday (weekdayWeights)
+  CUSTOM_DAILY // explicit weight per date (dailyWeights) — seasonal patterns
 }
 
 enum ForecastModel {
@@ -375,31 +376,31 @@ enum ForecastModel {
 
 // A budget for one scope over one period. Mid-period changes are BudgetRevisions.
 model Budget {
-  id         String      @id @default(cuid())
-  clientId   String
-  client     Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  scope      BudgetScope
-  accountId  String?
-  account    AdAccount?  @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  campaignId String?
-  campaign   Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  id             String           @id @default(cuid())
+  clientId       String
+  client         Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  scope          BudgetScope
+  accountId      String?
+  account        AdAccount?       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  campaignId     String?
+  campaign       Campaign?        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   // Budget period, inclusive local dates in the client's timezone.
-  periodStart DateTime @db.Date
-  periodEnd   DateTime @db.Date
-  currency    String   @db.Char(3)
-  distribution  DistributionMode @default(EVEN)
-  weekendWeight Decimal? @db.Decimal(6, 3)
+  periodStart    DateTime         @db.Date
+  periodEnd      DateTime         @db.Date
+  currency       String           @db.Char(3)
+  distribution   DistributionMode @default(EVEN)
+  weekendWeight  Decimal?         @db.Decimal(6, 3)
   // JSON array of 7 numbers, Sunday first.
   weekdayWeights Json?
   // JSON object {"YYYY-MM-DD": weight}
   dailyWeights   Json?
   // JSON array of {"start":"YYYY-MM-DD","end":"YYYY-MM-DD"} pauses (no planned spend)
   pauses         Json?
-  forecastModel  ForecastModel @default(STRAIGHT_LINE)
+  forecastModel  ForecastModel    @default(STRAIGHT_LINE)
   /// Carried forward to the next calendar month automatically (whole-month budgets only).
-  repeatsMonthly Boolean @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  repeatsMonthly Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   revisions BudgetRevision[]
 
@@ -431,26 +432,26 @@ model BudgetRevision {
 // One row per leaf entity per local date. campaignId is null only for platforms
 // that report at the account level (e.g. Google LSA).
 model DailyPerformance {
-  id          String   @id @default(cuid())
-  accountId   String
-  account     AdAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  campaignId  String?
-  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  date        DateTime @db.Date
-  currency    String   @db.Char(3)
-  costMinor   BigInt   @default(0)
+  id                   String    @id @default(cuid())
+  accountId            String
+  account              AdAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  campaignId           String?
+  campaign             Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  date                 DateTime  @db.Date
+  currency             String    @db.Char(3)
+  costMinor            BigInt    @default(0)
   // Set when cost is an estimate (e.g. LSA charged leads × lead price).
-  costIsEstimated Boolean @default(false)
-  impressions BigInt   @default(0)
-  clicks      BigInt   @default(0)
-  reach       BigInt?
+  costIsEstimated      Boolean   @default(false)
+  impressions          BigInt    @default(0)
+  clicks               BigInt    @default(0)
+  reach                BigInt?
   // Platform-reported conversions. Platform definitions differ; never sum
   // these across platforms without labelling them as platform-reported.
-  conversions      Decimal @default(0) @db.Decimal(14, 4)
-  conversionValueMinor BigInt @default(0)
-  leads            Decimal? @db.Decimal(14, 4)
-  isDemo      Boolean  @default(false)
-  syncedAt    DateTime @default(now())
+  conversions          Decimal   @default(0) @db.Decimal(14, 4)
+  conversionValueMinor BigInt    @default(0)
+  leads                Decimal?  @db.Decimal(14, 4)
+  isDemo               Boolean   @default(false)
+  syncedAt             DateTime  @default(now())
 
   conversionMetrics ConversionMetric[]
 
@@ -461,24 +462,24 @@ model DailyPerformance {
 
 // Named conversion actions (e.g. Meta "lead", "purchase"; LSA "charged lead").
 model ConversionMetric {
-  id            String @id @default(cuid())
+  id            String           @id @default(cuid())
   performanceId String
   performance   DailyPerformance @relation(fields: [performanceId], references: [id], onDelete: Cascade)
   name          String
   source        String // "platform" | "crm" | ...
-  value         Decimal @db.Decimal(14, 4)
+  value         Decimal          @db.Decimal(14, 4)
   valueMinor    BigInt?
 
   @@index([performanceId])
 }
 
 model ExchangeRate {
-  id        String   @id @default(cuid())
-  date      DateTime @db.Date
-  base      String   @db.Char(3)
-  quote     String   @db.Char(3)
-  rate      Decimal  @db.Decimal(18, 8)
-  source    String
+  id     String   @id @default(cuid())
+  date   DateTime @db.Date
+  base   String   @db.Char(3)
+  quote  String   @db.Char(3)
+  rate   Decimal  @db.Decimal(18, 8)
+  source String
 
   @@unique([date, base, quote])
 }
@@ -495,17 +496,17 @@ enum SyncStatus {
 }
 
 model SyncRun {
-  id         String   @id @default(cuid())
-  accountId  String
-  account    AdAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  kind       String   // "scheduled" | "manual" | "backfill"
-  status     SyncStatus
-  rangeStart DateTime? @db.Date
-  rangeEnd   DateTime? @db.Date
-  rowsUpserted Int    @default(0)
-  error      String?
-  startedAt  DateTime @default(now())
-  finishedAt DateTime?
+  id           String     @id @default(cuid())
+  accountId    String
+  account      AdAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  kind         String // "scheduled" | "manual" | "backfill"
+  status       SyncStatus
+  rangeStart   DateTime?  @db.Date
+  rangeEnd     DateTime?  @db.Date
+  rowsUpserted Int        @default(0)
+  error        String?
+  startedAt    DateTime   @default(now())
+  finishedAt   DateTime?
 
   @@index([accountId, startedAt])
 }
@@ -539,27 +540,27 @@ enum AlertStatus {
 }
 
 model Alert {
-  id        String   @id @default(cuid())
-  agencyId  String
-  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  clientId  String?
-  client    Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  accountId String?
-  account   AdAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  type      AlertType
-  status    AlertStatus @default(OPEN)
-  severity  String   @default("warning") // "critical" | "warning" | "info"
-  acknowledgedAt DateTime?
+  id               String      @id @default(cuid())
+  agencyId         String
+  agency           Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  clientId         String?
+  client           Client?     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  accountId        String?
+  account          AdAccount?  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type             AlertType
+  status           AlertStatus @default(OPEN)
+  severity         String      @default("warning") // "critical" | "warning" | "info"
+  acknowledgedAt   DateTime?
   acknowledgedById String?
   // Deduplication key: one OPEN/ACKNOWLEDGED alert per key.
-  dedupeKey String
-  message   String
-  details   Json?
-  firstSeenAt DateTime @default(now())
-  lastSeenAt  DateTime @default(now())
-  resolvedAt  DateTime?
+  dedupeKey        String
+  message          String
+  details          Json?
+  firstSeenAt      DateTime    @default(now())
+  lastSeenAt       DateTime    @default(now())
+  resolvedAt       DateTime?
   /// Hidden from the open list until this time (the alert stays open and keeps updating).
-  snoozedUntil DateTime?
+  snoozedUntil     DateTime?
 
   notifications Notification[]
 
@@ -568,16 +569,16 @@ model Alert {
 }
 
 model Notification {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  alertId   String?
-  alert     Alert?   @relation(fields: [alertId], references: [id], onDelete: Cascade)
-  channel   String   // "in_app" | "email"
-  title     String
-  body      String
-  readAt    DateTime?
-  sentAt    DateTime @default(now())
+  id      String    @id @default(cuid())
+  userId  String
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alertId String?
+  alert   Alert?    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  channel String // "in_app" | "email"
+  title   String
+  body    String
+  readAt  DateTime?
+  sentAt  DateTime  @default(now())
 
   @@index([userId, readAt])
 }
@@ -586,7 +587,7 @@ model Report {
   id        String   @id @default(cuid())
   agencyId  String
   agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  clientId  String?  // null = agency-wide report
+  clientId  String? // null = agency-wide report
   client    Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
   name      String
   // "TEMPLATE": the agency default (clientId null) or a client's override,
@@ -603,25 +604,25 @@ model Report {
 }
 
 model ReportSchedule {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   reportId   String
-  report     Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  frequency  String   // "weekly" | "monthly"
+  report     Report    @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  frequency  String // "weekly" | "monthly"
   dayOfWeek  Int?
   dayOfMonth Int?
   recipients String[]
   lastSentAt DateTime?
   nextRunAt  DateTime?
-  enabled    Boolean  @default(true)
+  enabled    Boolean   @default(true)
 }
 
 // Failed sign-in counters for throttling (see src/lib/login-throttle.ts).
 model LoginThrottle {
-  key         String   @id // "pair:<email>|<ip>", "ip:<ip>", "email:<email>"
-  failures    Int      @default(0)
-  windowStart DateTime @default(now())
+  key         String    @id // "pair:<email>|<ip>", "ip:<ip>", "email:<email>"
+  failures    Int       @default(0)
+  windowStart DateTime  @default(now())
   lockedUntil DateTime?
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime  @updatedAt
 }
 
 // Saved output of the AI assistant (see src/server/ai). Kept so suggestions
@@ -630,15 +631,31 @@ model AiInsight {
   id          String   @id @default(cuid())
   clientId    String
   client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  kind        String   // "suggestions"
+  kind        String // "suggestions"
   content     Json
   model       String
-  rangeFrom   String   // ISO date the data covered
+  rangeFrom   String // ISO date the data covered
   rangeTo     String
   createdById String?
   createdAt   DateTime @default(now())
 
   @@index([clientId, kind, createdAt])
+}
+
+// Home's "Brief me": an AI-written agency briefing, made only when a person clicks.
+// One row per click; the latest of the day is shown. Scoped to the user because
+// account managers see only their assigned clients.
+model AgencyBriefing {
+  id        String   @id @default(cuid())
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  userId    String
+  forDate   String // agency-local ISO date the briefing is for
+  content   Json // { briefing, snapshot } (see src/server/briefing.ts)
+  model     String
+  createdAt DateTime @default(now())
+
+  @@index([agencyId, userId, createdAt])
 }
 
 // Read-only report links that work without signing in (src/server/share-links.ts).
@@ -676,10 +693,10 @@ model ReportShareLink {
 /// (a Google login exposes GA4 properties, Search Console sites and Business
 /// Profile locations).
 enum DataSourceProvider {
-  GOOGLE       // GA4, Search Console, Business Profile (one OAuth login)
+  GOOGLE // GA4, Search Console, Business Profile (one OAuth login)
   META_ORGANIC // Facebook Pages and Instagram business accounts
-  CALLRAIL     // API key
-  DATAFORSEO   // API login + password (rank tracking)
+  CALLRAIL // API key
+  DATAFORSEO // API login + password (rank tracking)
 }
 
 enum DataAssetKind {
@@ -695,13 +712,13 @@ enum DataAssetKind {
 /// Agency-level credential for a non-ad data source. Secrets are encrypted
 /// with src/server/crypto.ts and only decrypted on the server.
 model DataSourceConnection {
-  id                    String   @id @default(cuid())
+  id                    String             @id @default(cuid())
   agencyId              String
-  agency                Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency                Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   provider              DataSourceProvider
   label                 String
   externalId            String?
-  status                ConnectionStatus @default(ACTIVE)
+  status                ConnectionStatus   @default(ACTIVE)
   lastError             String?
   encryptedAccessToken  String?
   encryptedRefreshToken String?
@@ -710,8 +727,8 @@ model DataSourceConnection {
   encryptedSecret       String?
   scopes                String?
   createdById           String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
   assets DataAsset[]
 
@@ -720,24 +737,24 @@ model DataSourceConnection {
 
 /// One property / site / location / page / company / rank project, linked to a client.
 model DataAsset {
-  id           String   @id @default(cuid())
-  clientId     String
-  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  connectionId String?
-  connection   DataSourceConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
-  kind         DataAssetKind
-  externalId   String
-  name         String
-  timezone     String?
+  id                   String                @id @default(cuid())
+  clientId             String
+  client               Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  connectionId         String?
+  connection           DataSourceConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  kind                 DataAssetKind
+  externalId           String
+  name                 String
+  timezone             String?
   /// Provider-specific settings (e.g. GSC site URL form, CallRail account id).
-  settings     Json?
-  status       ConnectionStatus @default(ACTIVE)
-  lastError    String?
+  settings             Json?
+  status               ConnectionStatus      @default(ACTIVE)
+  lastError            String?
   lastSyncAttemptAt    DateTime?
   lastSuccessfulSyncAt DateTime?
-  dataCompleteThrough  DateTime? @db.Date
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  dataCompleteThrough  DateTime?             @db.Date
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   metrics  MetricDaily[]
   keywords TrackedKeyword[]
@@ -753,14 +770,14 @@ model DataAsset {
 /// ("query","dentist near me"), ("page","/contact"), ("source","google").
 /// Metric keys come from src/lib/metrics-registry (e.g. "ga4.sessions").
 model MetricDaily {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   assetId        String
   asset          DataAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
   clientId       String
-  date           DateTime @db.Date
+  date           DateTime  @db.Date
   metric         String
-  dimension      String   @default("")
-  dimensionValue String   @default("")
+  dimension      String    @default("")
+  dimensionValue String    @default("")
   value          Float
 
   @@unique([assetId, date, metric, dimension, dimensionValue])
@@ -770,23 +787,23 @@ model MetricDaily {
 
 /// Keyword tracked for exact daily rank (DataForSEO).
 model TrackedKeyword {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   assetId      String
   asset        DataAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
   clientId     String
   keyword      String
   /// DataForSEO location code (e.g. 2840 = United States) and language.
-  locationCode Int      @default(2840)
+  locationCode Int       @default(2840)
   /// Display name of the location, e.g. "Dublin, California, United States".
   locationName String?
-  languageCode String   @default("en")
-  device       String   @default("desktop") // "desktop" | "mobile"
+  languageCode String    @default("en")
+  device       String    @default("desktop") // "desktop" | "mobile"
   targetDomain String
   /// Checked daily. False = paused (archivedAt null) or archived.
-  active       Boolean  @default(true)
+  active       Boolean   @default(true)
   /// Replaced (location or device changed) or put away: hidden from tables, history kept.
   archivedAt   DateTime?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 
   ranks KeywordRank[]
 
@@ -797,27 +814,27 @@ model TrackedKeyword {
 /// DataForSEO's Google locations list (cities, counties, DMAs, states, ZIPs),
 /// cached per country for the rank tracking location search. Free to fetch.
 model RankLocation {
-  code        Int      @id
+  code       Int      @id
   /// DataForSEO form, e.g. "Dublin,California,United States".
-  name        String
-  type        String
-  countryIso  String
-  parentCode  Int?
-  updatedAt   DateTime @updatedAt
+  name       String
+  type       String
+  countryIso String
+  parentCode Int?
+  updatedAt  DateTime @updatedAt
 
   @@index([countryIso, type])
 }
 
 model KeywordRank {
-  id        String   @id @default(cuid())
-  keywordId String
-  keyword   TrackedKeyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
-  date      DateTime @db.Date
+  id           String         @id @default(cuid())
+  keywordId    String
+  keyword      TrackedKeyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  date         DateTime       @db.Date
   /// Organic position, null when not in the checked results.
-  position  Int?
-  url       String?
+  position     Int?
+  url          String?
   serpFeatures Json?
-  checkedAt DateTime @default(now())
+  checkedAt    DateTime       @default(now())
 
   @@unique([keywordId, date])
 }
@@ -826,27 +843,27 @@ model KeywordRank {
 /// agency template that can be applied to clients. widgets: see
 /// src/lib/dashboards/types.ts (DashboardWidget[]).
 model Dashboard {
-  id          String   @id @default(cuid())
-  agencyId    String
-  agency      Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  clientId    String?
-  client      Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  name        String
-  isTemplate  Boolean  @default(false)
+  id            String   @id @default(cuid())
+  agencyId      String
+  agency        Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  clientId      String?
+  client        Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name          String
+  isTemplate    Boolean  @default(false)
   /// Shown on the client-facing report / to client logins.
-  clientVisible Boolean @default(true)
-  position    Int      @default(0)
-  defaultRange String  @default("last_30")
-  widgets     Json     @default("[]")
+  clientVisible Boolean  @default(true)
+  position      Int      @default(0)
+  defaultRange  String   @default("last_30")
+  widgets       Json     @default("[]")
   /// "REPORT" = the client's Report tab (one per client); null = an extra custom dashboard or a template.
-  role        String?
+  role          String?
   /// Report template the layout started from (src/lib/dashboards/report-templates.ts).
-  templateKey String?
+  templateKey   String?
   /// Format version of `widgets`, so stored layouts can be migrated when the widget format changes.
-  layoutVersion Int    @default(1)
-  createdById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  layoutVersion Int      @default(1)
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@unique([clientId, role])
   @@index([agencyId, isTemplate])
@@ -956,78 +973,78 @@ model NextStep {
 
 /// A client's crawl settings. One per client.
 model SiteAuditConfig {
-  id         String   @id @default(cuid())
-  clientId   String   @unique
-  client     Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id             String    @id @default(cuid())
+  clientId       String    @unique
+  client         Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   /// Site to crawl, e.g. "https://example.com".
-  targetUrl  String
+  targetUrl      String
   /// "weekly" | "monthly" | "manual"
-  schedule   String   @default("weekly")
+  schedule       String    @default("weekly")
   /// Weekly: 0 = Sunday … 6 = Saturday.
-  dayOfWeek  Int?     @default(1)
+  dayOfWeek      Int?      @default(1)
   /// Monthly: 1–28.
-  dayOfMonth Int?
-  maxPages   Int      @default(500)
+  dayOfMonth     Int?
+  maxPages       Int       @default(500)
   /// JavaScript rendering (about 10× the cost per page).
-  enableJs   Boolean  @default(false)
+  enableJs       Boolean   @default(false)
   /// "off" | "homepage" | "top_pages" (homepage + up to 5 top landing pages)
-  lighthouse String   @default("homepage")
+  lighthouse     String    @default("homepage")
   /// URL patterns left out of the issue list and score, e.g. "/book?*" (src/lib/site-audit/urls.ts).
-  ignorePatterns String[] @default([])
-  active     Boolean  @default(true)
+  ignorePatterns String[]  @default([])
+  active         Boolean   @default(true)
   /// Next scheduled crawl (null for manual).
-  nextRunAt  DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  nextRunAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 }
 
 /// One crawl. Score, counts and issue rows are kept forever for the trend;
 /// sample URLs and page rows only for the client's last 6 completed audits.
 model SiteAudit {
-  id             String   @id @default(cuid())
-  clientId       String
-  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id              String    @id @default(cuid())
+  clientId        String
+  client          Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   /// "queued" | "crawling" | "processing" | "completed" | "failed" | "skipped"
-  status         String   @default("queued")
+  status          String    @default("queued")
   /// "schedule" | "manual"
-  trigger        String   @default("schedule")
-  targetUrl      String
-  maxPages       Int
-  enableJs       Boolean  @default(false)
-  lighthouseMode String   @default("off")
-  providerTaskId String?
+  trigger         String    @default("schedule")
+  targetUrl       String
+  maxPages        Int
+  enableJs        Boolean   @default(false)
+  lighthouseMode  String    @default("off")
+  providerTaskId  String?
   /// The site's web server as DataForSEO saw it (e.g. "cloudflare"), for explaining blocked tests.
-  serverSoftware String?
+  serverSoftware  String?
   /// Version of the analysis rules the stored issues and score come from (ANALYSIS_VERSION in jobs.ts).
-  analysisVersion Int     @default(1)
+  analysisVersion Int       @default(1)
   /// An admin asked to stop the crawl; results so far are still collected.
   stopRequestedAt DateTime?
   /// The client's ignore patterns the stored issues were analysed with.
-  ignorePatterns String[] @default([])
-  createdAt      DateTime @default(now())
-  startedAt      DateTime?
-  finishedAt     DateTime?
-  pagesCrawled   Int?
+  ignorePatterns  String[]  @default([])
+  createdAt       DateTime  @default(now())
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  pagesCrawled    Int?
   /// Our score, 0–100 (src/lib/site-audit/score.ts).
-  healthScore    Int?
+  healthScore     Int?
   /// DataForSEO's own onpage_score, for reference.
-  onpageScore    Float?
+  onpageScore     Float?
   /// Pages with at least one error / warning / notice.
-  errorPages     Int?
-  warningPages   Int?
-  noticePages    Int?
-  estimatedCost  Float    @default(0)
-  actualCost     Float?
+  errorPages      Int?
+  warningPages    Int?
+  noticePages     Int?
+  estimatedCost   Float     @default(0)
+  actualCost      Float?
   /// "bad_credentials" | "insufficient_balance" | "invalid_target" | "rate_limit" | "provider_error" | "timeout" | "cost_cap" | "not_connected" | "already_running"
-  errorCode      String?
-  errorMessage   String?
+  errorCode       String?
+  errorMessage    String?
   /// Lighthouse results: [{ url, performance, lcpMs, cls, tbtMs }].
-  lighthouse     Json?
+  lighthouse      Json?
   /// AI summary: { overview, fixes: [{ title, why }], regressions: [] }.
-  aiSummary      Json?
-  aiSummaryError String?
+  aiSummary       Json?
+  aiSummaryError  String?
   /// Set when sample URLs and pages were dropped (older than the last 6 audits).
-  detailPrunedAt DateTime?
+  detailPrunedAt  DateTime?
 
   issues SiteAuditIssue[]
   pages  SiteAuditPage[]
