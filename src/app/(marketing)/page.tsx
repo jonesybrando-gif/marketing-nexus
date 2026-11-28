@@ -33,15 +33,15 @@ const SOURCES = ["Google Ads", "Local Services Ads", "Meta Ads", "Google Analyti
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: "What does the AI actually do?",
-    a: "It reads one client's figures across every connected source for the period you're looking at: ad results, website visits and goals, organic search and keyword rankings. It writes what the data shows, what may explain it, and what to do next, citing the numbers it used. It works only from that client's data, and nothing reaches a client until you've reviewed it.",
+    a: "It reads one client's figures across every connected source for the period you're looking at: ad results, calls, website visits and goals, organic search and keyword rankings. It writes what the data shows, what may explain it, and what to do next, citing the numbers it used, and answers your questions about that client's data. On your home screen it can also write a short briefing across all your clients when you ask. It never changes anything in your accounts, and nothing it writes reaches a client until you've approved it.",
   },
   {
     q: "Which data sources can I connect?",
-    a: "Google Ads, Google Local Services Ads, Meta Ads, Google Analytics 4, Google Search Console, keyword rank tracking (with your DataForSEO account) and CallRail. Some Google and Meta connections are still completing those platforms' app reviews, so we set them up with you during early access. Microsoft Advertising is next.",
+    a: "Google Ads, Google Local Services Ads, Meta Ads, Google Analytics 4, Google Search Console, CallRail, and keyword rank tracking and technical site audits (both with your DataForSEO account). Some Google and Meta connections are still completing those platforms' app reviews, so we set them up with you during early access. Microsoft Advertising is next.",
   },
   {
     q: "How fresh is the data?",
-    a: "Marketing Nexus checks every connected source every hour, and keyword positions update daily. Google and Meta can take a day or two to finish counting recent conversions, so the most recent days are marked as still counting.",
+    a: "Marketing Nexus checks every connected source every hour, and keyword positions update daily. Google and Meta can take a day or two to finish counting recent conversions, and Search Console's own data runs about two days behind, so the most recent days are marked as still counting.",
   },
   {
     q: "Does it change anything in my accounts?",
@@ -67,7 +67,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  if (user) redirect(user.role === "CLIENT_USER" && user.clientId ? `/clients/${user.clientId}` : "/clients");
+  if (user) redirect(user.role === "CLIENT_USER" && user.clientId ? `/clients/${user.clientId}` : "/dashboard");
   // CTA label test: a returning visitor keeps their variant; new visitors are split 50/50.
   const saved = (await cookies()).get(CTA_COOKIE)?.value;
   const variant: CtaVariant = isCtaVariant(saved) ? saved : Math.random() < 0.5 ? "benefit" : "plain";
@@ -134,7 +134,7 @@ export default async function HomePage() {
           </p>
           <ul className="mn-checks">
             <li>See every channel&apos;s change side by side, so you know where to look first</li>
-            <li>Find where paid search can cover an organic gap, and where it&apos;s wasted</li>
+            <li>AI points out where paid and organic results moved together, citing each source&apos;s figures</li>
             <li>Never double-count: ad conversions and website goals are kept apart</li>
           </ul>
         </div>
@@ -167,7 +167,7 @@ export default async function HomePage() {
           <ul className="mn-checks">
             <li>Daily rank tracking for the keywords that matter to each client</li>
             <li>Search Console queries and pages, with clicks, impressions and position</li>
-            <li>Organic visits and goals from Google Analytics 4, by channel and page</li>
+            <li>Website visits and goals from Google Analytics 4, by channel and landing page</li>
           </ul>
         </div>
         <figure className="mn-shot" aria-label="Keyword rankings for one client. Sample data.">
@@ -239,6 +239,14 @@ export default async function HomePage() {
           <div>
             <h3>Hands off your accounts</h3>
             <p>{site.appName} only reads data. It never changes a campaign, budget or website setting, and data from Google Analytics and Search Console is used only to build your reports. <Link href="/privacy#google">How we handle Google data</Link>.</p>
+          </div>
+          <div>
+            <h3>Your morning in one screen</h3>
+            <p>Every client that needs attention, most urgent first, with the evidence, the budget impact and the next step. Ask for an AI briefing when you want one.</p>
+          </div>
+          <div>
+            <h3>Technical SEO audits</h3>
+            <p>Scheduled site crawls give each client a health score and a list of issues with how to fix them, on your own DataForSEO account.</p>
           </div>
           <div>
             <h3>Built by agency operators</h3>

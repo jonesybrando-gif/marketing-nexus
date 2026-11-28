@@ -64,7 +64,9 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         {integrationStatus().map((i) => {
           const demo = demoAccounts.find((d) => d.platform === i.platform)?._count ?? 0;
           const conns = i.slug ? connections.filter((c) => c.platform === i.platform) : [];
-          const badge = STATE_BADGE[i.state];
+          // LSA rides on the Google Ads logins: count its accounts there.
+          const lsaLinked = i.slug ? 0 : connections.reduce((n, c) => n + c.accounts.filter((a) => a.platform === i.platform).length, 0);
+          const badge = lsaLinked > 0 ? { label: "Connected", variant: "good" as const } : STATE_BADGE[i.state];
           return (
             <Card key={i.platform}>
               <CardHeader>
@@ -73,7 +75,9 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
                   <Badge variant={badge.variant}>{badge.label}</Badge>
                 </div>
                 <CardDescription>
-                  {conns.length > 0
+                  {!i.slug
+                    ? lsaLinked > 0 ? `${lsaLinked} linked account${lsaLinked === 1 ? "" : "s"} through your Google Ads logins` : "Not connected yet"
+                    : conns.length > 0
                     ? `${conns.length} login${conns.length === 1 ? "" : "s"} · ${conns.reduce((n, c) => n + c.accounts.length, 0)} linked account${conns.reduce((n, c) => n + c.accounts.length, 0) === 1 ? "" : "s"}`
                     : "Not connected yet"}
                 </CardDescription>

@@ -26,7 +26,7 @@ const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 const CLIENTS: { name: string; platforms: string; pace: number }[] = [
   { name: "Harbor Dental", platforms: "Google Ads, Meta", pace: 111 },
   { name: "Summit Heating & Air", platforms: "Google Ads, LSA", pace: 101 },
-  { name: "Elm Street Law", platforms: "Google Ads, Microsoft", pace: 78 },
+  { name: "Elm Street Law", platforms: "Google Ads", pace: 78 },
   { name: "Bayview Pet Clinic", platforms: "Meta", pace: 96 },
 ];
 

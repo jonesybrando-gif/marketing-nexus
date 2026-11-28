@@ -9,7 +9,7 @@ import { track } from "./track";
 
 const STEPS = [
   { id: "connect", title: "Connect your sources", body: "Sign in with Google and Meta, add CallRail and rank tracking, then assign each account to a client. Marketing Nexus only reads data." },
-  { id: "see", title: "See every channel in one place", body: "Paid results, website visits and goals, organic search and rankings for each client, refreshed every hour." },
+  { id: "see", title: "See every channel in one place", body: "Paid results, calls, website visits and goals, organic search and rankings for each client. Ads refresh every hour; rankings daily." },
   { id: "understand", title: "Understand what changed", body: "AI connects the channels and separates what the data shows from what may explain it." },
   { id: "act", title: "Act and report", body: "Work through the next steps, keep budgets on pace, and send the client a branded report." },
 ] as const;
