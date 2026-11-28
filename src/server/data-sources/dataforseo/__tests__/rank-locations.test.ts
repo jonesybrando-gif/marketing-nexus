@@ -74,6 +74,25 @@ describe("city detection", () => {
   });
 });
 
+describe("service words that are also city names", () => {
+  // Mobile, Alabama isn't in the fixture extract, so it is added here (test-only code).
+  const withMobile = buildCityIndex([
+    ...US.map((l) => ({ code: l.location_code, name: l.location_name, type: l.location_type })),
+    { code: 999001, name: "Mobile,Alabama,United States", type: "City" },
+  ]);
+  // Hints that would otherwise pick Mobile: an Alabama market as well as the California ones.
+  const markets = [...marketCitiesFromPages(GALAXY_PAGES, withMobile, null), { code: 999001, city: "Mobile", state: "Alabama", name: "Mobile, Alabama, United States" }];
+
+  it("doesn't read a leading \"mobile\" as Mobile, Alabama", () => {
+    expect(cityInQuery("mobile laser tag", withMobile, { marketCities: markets })).toBeNull();
+    expect(cityInQuery("mobile petting zoo dublin", withMobile, { marketCities: markets })?.name).toBe("Dublin, California, United States");
+  });
+
+  it("still finds Mobile when a state follows it", () => {
+    expect(cityInQuery("mobile al petting zoo", withMobile)?.code).toBe(999001);
+  });
+});
+
 describe("location search ranking", () => {
   const rows = US.map((l) => ({ code: l.location_code, name: l.location_name, type: l.location_type, countryIso: "US" }));
   it("puts the named city first, then other places", () => {

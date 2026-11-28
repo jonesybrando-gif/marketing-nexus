@@ -67,6 +67,13 @@ interface Hit {
   state: string | null;
 }
 
+/**
+ * One-word city names that are everyday service words at the start of a search:
+ * "mobile laser tag", "mobile petting zoo dublin" mean a service that comes to you,
+ * not Mobile, Alabama. Still a city when a state follows ("mobile al petting zoo").
+ */
+export const LEADING_SERVICE_WORDS = new Set(["mobile"]);
+
 /** City-name mentions in `ws`, longest names first, non-overlapping. */
 function findMentions(ws: string[], index: CityIndex): Hit[] {
   const taken = new Set<number>();
@@ -78,6 +85,7 @@ function findMentions(ws: string[], index: CityIndex): Hit[] {
       if (!index.byName.has(key)) continue;
       // A state name on its own ("washington", "nevada") is not a city mention.
       if (n === 1 && STATE_BY_NAME.has(key) && !stateAfter(ws, i + 1)) continue;
+      if (n === 1 && i === 0 && LEADING_SERVICE_WORDS.has(key) && !stateAfter(ws, i + 1)) continue;
       for (let k = 0; k < n; k++) taken.add(i + k);
       hits.push({ key, start: i, end: i + n, state: stateAfter(ws, i + n) });
     }

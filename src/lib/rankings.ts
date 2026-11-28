@@ -184,3 +184,26 @@ export interface PendingRankTask {
 }
 
 export interface RankTaskError { keyword: string; message: string; at: string }
+
+/** US dollars for rank-tracking cost lines ("$0.45", "$0.0006"). Unknown amounts read "unknown", never blank. */
+export function rankUsd(n: number | null | undefined, digits = 2): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "unknown";
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/**
+ * The "Client defaults" sentence as one piece of text, so the domain is part of
+ * the sentence for screen readers and copy/paste (it used to sit in its own
+ * element and read as "Tracking .").
+ */
+export function rankDefaultsSummary(domain: string | null | undefined, location: string, device: RankDeviceSetting): string {
+  const d = (domain ?? "").trim();
+  const head = d ? `Tracking ${d}.` : "No website domain saved yet.";
+  return `${head} New keywords default to ${location} on ${device === "both" ? "desktop and mobile" : device}; each keyword keeps its own location and device.`;
+}
+
+/** "Now: 25 tracked items for this client ≈ $0.45/month (about $0.0006 per check, billed by DataForSEO)." as one piece of text. */
+export function rankCostLine(tracked: number, pricePerCheck: number): string {
+  const { perMonth } = rankCostEstimate(tracked, pricePerCheck);
+  return `Now: ${tracked} tracked item${tracked === 1 ? "" : "s"} for this client ≈ ${rankUsd(perMonth)}/month (about ${rankUsd(pricePerCheck, 4)} per check, billed by DataForSEO).`;
+}

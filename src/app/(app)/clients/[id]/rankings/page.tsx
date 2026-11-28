@@ -8,7 +8,7 @@ import { activeItemCount, clientRankProject } from "@/server/data-sources/datafo
 import { serpCheckPriceUsd } from "@/server/data-sources/dataforseo/pricing";
 import { keywordRankTable, type KeywordRankRow } from "@/server/metrics/rankings";
 import { guessDefaultLocation, searchConsoleDomain } from "@/server/metrics/rank-suggestions";
-import { DEFAULT_DEVICE, DEFAULT_LOCATION_CODE, DEFAULT_LOCATION_NAME, rankCostEstimate, readRankSettings, shortLocationName } from "@/lib/rankings";
+import { DEFAULT_DEVICE, DEFAULT_LOCATION_CODE, DEFAULT_LOCATION_NAME, rankCostEstimate, rankCostLine, rankDefaultsSummary, readRankSettings, shortLocationName } from "@/lib/rankings";
 import { relativeTime } from "@/lib/time";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,7 +76,7 @@ export default async function RankingsPage({ params, searchParams }: { params: P
                 <CardTitle>{asset ? "Client defaults" : "Set up rank tracking"}</CardTitle>
                 <CardDescription>
                   {asset
-                    ? <>Tracking <span className="font-medium text-text">{asset.externalId}</span>. New keywords default to {shortLocationName(defaultLocation.name, defaultLocation.code)} on {defaultDevice === "both" ? "desktop and mobile" : defaultDevice}; each keyword keeps its own location and device.{" "}
+                    ? <>{rankDefaultsSummary(asset.externalId, shortLocationName(defaultLocation.name, defaultLocation.code), defaultDevice)}{" "}
                       {paused ? "Paused." : <>Last check {relativeTime(asset.lastSuccessfulSyncAt?.toISOString() ?? lastRunAt)}{settings.pendingTasks.length > 0 && <> · {settings.pendingTasks.length} check{settings.pendingTasks.length === 1 ? "" : "s"} in progress</>}.</>}</>
                     : "Enter the website. The location and device here are only defaults: you choose them for each batch of keywords when you add it."}
                 </CardDescription>
@@ -102,7 +102,7 @@ export default async function RankingsPage({ params, searchParams }: { params: P
             <CardContent>
               <AddKeywordsPanel clientId={id} tracked={tracked} defaultLocation={defaultLocation} defaultDevice={defaultDevice} pricePerCheck={price} agencyItems={agencyItems} />
               <p className="mt-4 text-xs text-text-2">
-                Now: {tracked} tracked item{tracked === 1 ? "" : "s"} for this client ≈ <span className="tabular">{formatUsd(cost.perMonth)}</span>/month (about {formatUsd(price, 4)} per check, billed by DataForSEO).
+                {rankCostLine(tracked, price)}
                 Agency balance: <span className={`font-semibold tabular ${balance !== null && balance < 1 ? "text-critical-ink" : "text-text"}`}>{formatUsd(balance)}</span>
                 {balance !== null && balance > 0 && cost.perDay > 0 && <> · covers this client for about {Math.floor(balance / cost.perDay).toLocaleString("en-US")} days</>}
                 {balanceError && <span className="text-warning-ink"> · couldn&apos;t read the balance: {balanceError}</span>}
