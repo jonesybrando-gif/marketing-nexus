@@ -80,7 +80,7 @@ function platformWidgets(p: string, metrics: string[], withCampaignShare = true)
   return [
     ...tiles(p, metrics),
     { id: `${p}-trend`, kind: "line", title: "Performance over time", metrics: ["ads.spend", metrics.includes("ads.leads") && !metrics.includes("ads.clicks") ? "ads.leads" : "ads.conversions", "ads.clicks"], x: 0, y, w: withCampaignShare ? 8 : 12, h: 4 },
-    ...(withCampaignShare ? [{ id: `${p}-spend-campaign`, kind: "pie" as const, title: "Spend by campaign", metrics: ["ads.spend"], dimension: "campaign", x: 8, y, w: 4, h: 4 }] : []),
+    ...(withCampaignShare ? [{ id: `${p}-spend-campaign`, kind: "bar" as const, title: "Spend by campaign", metrics: ["ads.spend"], dimension: "campaign", x: 8, y, w: 4, h: 4 }] : []),
     { id: `${p}-campaigns`, kind: "campaigns", title: "Campaign performance", x: 0, y: y + 4, w: 12, h: 7 },
   ];
 }

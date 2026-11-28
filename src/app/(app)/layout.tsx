@@ -11,6 +11,8 @@ import { CommandPalette, type PaletteItem } from "@/components/command-palette";
 import { DesktopSidebar, MobileShell, SIDEBAR_COOKIE, type NavItem } from "@/components/app-nav";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { Suspense } from "react";
+import { BrandMark } from "@/components/brand-mark";
+import { site } from "@/lib/site";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -22,11 +24,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     cookies(),
   ]);
   const staff = user.role !== "CLIENT_USER";
-  // Order: Clients (the landing page), Budget Pacing, AI Insights (issues and opportunities; formerly Alerts), Reports, Site Audits, Settings (incl. connections).
+  // Order: Home (Agency overview, the landing page), Clients, Budget Pacing, AI Insights (issues and opportunities; formerly Alerts), Reports, Site Audits, Settings (incl. connections).
   // The former Home page stays reachable as "Agency overview" from search and the Clients page.
   const admin = user.role === "AGENCY_ADMIN";
   const nav: NavItem[] = staff
     ? [
+        { href: "/dashboard", label: "Home", icon: "home", match: ["/home"] },
         { href: "/clients", label: "Clients", icon: "clients" },
         { href: "/budget-pacing", label: "Budget Pacing", icon: "pacing" },
         { href: "/insights", label: "AI Insights", icon: "insights", count: unread, match: ["/alerts"] },
@@ -42,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? [
         { href: "/clients?new=1", label: "New client", kind: "Action" as const },
         ...nav.map((n) => ({ href: n.href, label: n.label, kind: "Page" as const })),
-        { href: "/dashboard", label: "Agency overview", kind: "Page" as const, hint: "Month so far, who needs attention, budget health" },
+        { href: "/dashboard", label: "Agency overview", kind: "Page" as const, hint: "Home: month so far, who needs attention, budget health", searchOnly: true },
         { href: "/clients?view=performance", label: "Client performance", kind: "Page" as const, hint: "Clients" },
         { href: "/clients?view=manage", label: "Manage clients", kind: "Page" as const, hint: "Clients" },
         ...(user.role === "AGENCY_ADMIN"
@@ -66,9 +69,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // The agency's own branding (white-label settings): its logo, or its name when there is none.
   const agencyMark = agency.logoUrl ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={agency.logoUrl} alt={staff ? "" : agency.name} className="h-7 w-7 shrink-0 rounded object-contain" />
+    <img src={agency.logoUrl} alt={staff ? "" : agency.name} className="h-8 w-8 shrink-0 rounded-md object-contain" />
   ) : (
-    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-brand text-xs font-bold text-brand-ink" aria-hidden>
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand text-xs font-bold text-brand-ink" aria-hidden>
       {agency.name.slice(0, 1)}
     </div>
   );
@@ -95,6 +98,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <span className="truncate text-xs text-text-3">{user.role.replace("_", " ").toLowerCase()}</span>
       </Link>
       {signOut(false)}
+      <p className="mt-2 flex items-center gap-1.5 px-3 text-[11px] text-text-3"><BrandMark className="h-3.5 w-3.5" /> Powered by {site.appName}</p>
     </div>
   );
   const initials = user.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
@@ -151,7 +155,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         accountCompact={accountCompact}
         initialCollapsed={jar.get(SIDEBAR_COOKIE)?.value === "collapsed"}
       />
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">{children}</main>
+      <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
+        {/* One content width for every agency page, so pages don't jump when you switch. */}
+        <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+      </main>
     </div>
   );
 }

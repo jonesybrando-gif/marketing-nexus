@@ -68,7 +68,9 @@ function WidgetBody({ widget, data, currency, staff }: { widget: DashboardWidget
     case "series":
       return <SeriesChart dates={data.dates} metrics={data.metrics} current={data.current} previous={data.previous} previousDates={data.previousDates} currency={currency} type={widget.kind === "bar" ? "bar" : widget.kind === "area" ? "area" : "line"} />;
     case "breakdown":
-      if (widget.kind === "pie") return <MetricPieChart rows={data.rows} metric={data.metrics[0]} currency={currency} />;
+      // A ring stops being readable past a few slices (campaign lists end in a big "Other"): ranked bars instead.
+      if (widget.kind === "pie" && data.rows.length <= 4) return <MetricPieChart rows={data.rows} metric={data.metrics[0]} currency={currency} />;
+      if (widget.kind === "pie") return <BreakdownBarChart rows={data.rows} metric={data.metrics[0]} currency={currency} />;
       if (widget.kind === "bar") return <BreakdownBarChart rows={data.rows} metric={data.metrics[0]} currency={currency} />;
       return (
         <Table>

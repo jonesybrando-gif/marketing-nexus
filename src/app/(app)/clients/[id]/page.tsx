@@ -46,18 +46,22 @@ import { SiteAuditTab } from "@/components/site-audit/site-audit-tab";
 export const dynamic = "force-dynamic";
 
 // Report · Paid Media · SEO · Site Audit · Google Analytics · CallRail · Budgets | Settings (agency staff only)
+// Grouped as in the v3 plan: Report | channels (Paid, SEO, Site Audit, Analytics, Calls) | Budgets, AI Insights | Settings.
 const TABS = [
   { key: "report", label: "Report", group: 0 },
-  { key: "paid", label: "Paid Media", group: 0 },
-  { key: "seo", label: "SEO", group: 0 },
-  { key: "audit", label: "Site Audit", group: 0 },
-  { key: "analytics", label: "Google Analytics", group: 0 },
-  { key: "callrail", label: "CallRail", group: 0 },
-  { key: "budgets", label: "Budgets", group: 0 },
+  { key: "paid", label: "Paid Media", group: 1 },
+  { key: "seo", label: "SEO", group: 1 },
+  { key: "audit", label: "Site Audit", group: 1 },
+  { key: "analytics", label: "Analytics", group: 1 },
+  { key: "callrail", label: "Calls", group: 1 },
+  { key: "budgets", label: "Budgets", group: 2 },
+  { key: "insights", label: "AI Insights", group: 2 },
   { key: "settings", label: "Settings", group: 3 },
 ] as const;
-/** Pages reached from Settings rather than the tab bar (the former AI Insights and Reports tabs). */
-const SUB_PAGES = ["insights", "dashboards"] as const;
+/** Agency-only tabs: client logins see the reporting tabs only. */
+const STAFF_TABS: readonly string[] = ["insights", "settings"];
+/** Pages reached from Settings rather than the tab bar (the former Reports tab). */
+const SUB_PAGES = ["dashboards"] as const;
 type Tab = (typeof TABS)[number]["key"] | (typeof SUB_PAGES)[number];
 /** Old tab names, so old links and bookmarks still land in the right place. */
 const LEGACY_TAB: Record<string, Tab> = { overview: "report", campaigns: "paid", trends: "paid", reports: "dashboards", setup: "settings" };
@@ -101,8 +105,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const isDemo = client.accounts.some((a) => a.isDemo);
   const asked = sp.tab ? LEGACY_TAB[sp.tab] ?? sp.tab : "report";
   // Client logins get the reporting tabs only (read-only); Settings and its sub-pages are for agency staff.
-  const visibleTabs = TABS.filter((t) => staff || t.key !== "settings");
+  const visibleTabs = TABS.filter((t) => staff || !STAFF_TABS.includes(t.key));
   const tab: Tab = visibleTabs.some((t) => t.key === asked) || (staff && (SUB_PAGES as readonly string[]).includes(asked)) ? (asked as Tab) : "report";
+  const usesRange = !["budgets", "settings", "audit"].includes(tab);
   const base = `/clients/${id}`;
   const tabHref = (t: Tab) => {
     const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "tab" && k !== "line" && k !== "edit") as [string, string][]);
@@ -134,16 +139,22 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           {staff && <ClientSwitcher clientId={id} clients={switchable.map((c) => ({ value: c.id, label: c.name }))} />}
           {isDemo && <DemoBadge />}
         </div>
-        <p className="hidden text-sm text-text-2 md:block">
-          {rangeLabel(preset, range)}: {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
-          {cmpRange && <> · compared with {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</>}
-          {pacing.client.managerName && staff && <> · Manager: {pacing.client.managerName}</>}
-        </p>
-        <div className="mt-1.5"><DataFreshness rep={rep} staff={staff} setupHref={staff ? tabHref("settings") : undefined} /></div>
+        {/* One compact line: period (only where the tab uses it), manager and freshness. */}
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-2">
+          {usesRange && (
+            <span className="hidden md:inline">
+              {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
+              {cmpRange && <span className="text-text-3"> vs {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</span>}
+            </span>
+          )}
+          {pacing.client.managerName && staff && <span className="hidden text-text-3 md:inline">Manager: {pacing.client.managerName}</span>}
+          <DataFreshness rep={rep} staff={staff} setupHref={staff ? tabHref("settings") : undefined} />
+        </div>
       </div>
       <div className="flex min-w-0 items-center gap-2 max-md:w-full max-md:justify-between md:flex-wrap">
-        <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
-        <div className="md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
+        {/* Date controls only on tabs that use them (Budgets follows the calendar month, Settings has no dates). */}
+        {usesRange && <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
+        {usesRange && <div className="md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
         {staff ? (
           // The one output button: send it, or download it.
           <Menu
@@ -177,7 +188,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   );
 
   const tabNav = (
-    <nav className="sticky top-12 z-20 -mx-4 -mb-px flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 backdrop-blur max-md:-mt-3 md:static md:mx-0 md:border-b-0 md:bg-transparent md:px-0 md:backdrop-blur-none" aria-label="Client sections">
+    <nav className="sticky top-12 z-20 -mx-4 flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 backdrop-blur max-md:-mt-3 md:top-0 md:-mx-10 md:px-10" aria-label="Client sections">
       {visibleTabs.map((t, i) => (
         <span key={t.key} className={`flex items-center ${t.group === 3 ? "md:ml-auto" : ""}`}>
           {i > 0 && t.group !== visibleTabs[i - 1].group && t.group !== 3 && <span aria-hidden className="mx-1.5 h-4 w-px bg-border max-md:hidden" />}
@@ -404,11 +415,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
-      {/* Header, date range and tabs stay in view while scrolling (desktop); on phones only the tabs stick, under the top bar. */}
-      <div className="max-md:contents md:sticky md:top-0 md:z-20 md:-mx-10 md:-mt-8 md:flex md:flex-col md:gap-3 md:border-b md:border-border md:bg-background/95 md:px-10 md:pt-8 md:backdrop-blur">
-        {header}
-        {tabNav}
-      </div>
+      {/* The header scrolls away; only the tabs stay pinned, so the report gets the screen. */}
+      {header}
+      {tabNav}
 
       {content}
     </div>

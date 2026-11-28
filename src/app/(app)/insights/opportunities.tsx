@@ -10,6 +10,9 @@ import { Card } from "@/components/ui/card";
 import { Dot } from "@/components/status-dot";
 import { RecommendationActions } from "@/components/ai/recommendation-actions";
 
+/** Priority as a coloured pill, so High stands out in a long list. */
+const PILL: Record<string, string> = { high: "bg-critical-bg text-critical-ink", medium: "bg-warning-bg text-warning-ink", low: "bg-surface-2 text-text-2" };
+
 const RANK = { high: 0, medium: 1, low: 2 } as const;
 const TONE = { high: "critical", medium: "watch", low: "none" } as const;
 const CATEGORY = { budget: "Budgets", performance: "Performance", tracking: "Tracking", data: "Data" } as const;
@@ -96,15 +99,19 @@ export async function OpportunitiesList({ user, clients, status = "open", client
               <li key={s.key}>
                 <details className="group">
                   <summary className="grid cursor-pointer list-none grid-cols-[88px_1fr_auto] items-start gap-3 px-5 py-4 hover:bg-surface-2 max-sm:grid-cols-[1fr_auto]">
-                    <span className="flex items-center gap-2 text-xs font-semibold capitalize max-sm:hidden"><Dot tone={TONE[s.priority]} /> {s.priority}</span>
+                    <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold capitalize max-sm:hidden ${PILL[s.priority]}`}><Dot tone={TONE[s.priority]} /> {s.priority}</span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-text">{s.title}</span>
                       <span className="block text-[13px] text-text-2">
                         <span className="capitalize sm:hidden">{s.priority} · </span>
-                        {clientId ? "" : `${name.get(s.clientId) ?? "Client"} · `}{CATEGORY[s.category]}{s.impact ? ` · ${s.impact}` : ""}
+                        {clientId ? "" : `${name.get(s.clientId) ?? "Client"} · `}{CATEGORY[s.category]}
                       </span>
+                      {s.impact && <span className="mt-1.5 inline-flex rounded-md bg-good-bg px-2 py-0.5 text-xs font-medium text-good-ink">Impact: {s.impact}</span>}
                     </span>
-                    <span className="text-xs text-text-3">{STATE_LABEL[s.state]}</span>
+                    <span className="flex flex-col items-end gap-1 text-xs text-text-3">
+                      {STATE_LABEL[s.state]}
+                      <span className="font-medium text-brand-text group-open:hidden">Review →</span>
+                    </span>
                   </summary>
                   <div className="flex flex-col gap-3 px-5 pb-5 sm:pl-[124px]">
                     <p className="text-sm leading-relaxed">{s.detail}</p>

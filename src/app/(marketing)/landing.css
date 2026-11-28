@@ -328,7 +328,9 @@
 .mn-why p { color: var(--ink-2); }
 
 /* Start / early access */
-.mn-start { background: var(--dark); color: var(--dark-ink); border-radius: 24px; padding: 36px 24px; display: grid; gap: 36px; }
+.mn-start { background: var(--dark); color: var(--dark-ink); border-radius: 24px; padding: 36px 24px; display: grid; gap: 36px; grid-template-columns: minmax(0, 1fr); }
+/* Phones: the long button label wraps instead of pushing the card ~40px past the screen. */
+.mn-start-form .mn-btn { white-space: normal; }
 @media (min-width: 960px) { .mn-start { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 64px; padding: 56px; align-items: center; } }
 .mn-start h2 { font-family: var(--display); font-weight: 650; font-size: clamp(1.9rem, 3.6vw, 2.75rem); line-height: 1.08; letter-spacing: -0.018em; text-wrap: balance; }
 .mn-start-steps { margin: 24px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; color: var(--dark-ink-2); }

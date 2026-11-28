@@ -17,7 +17,7 @@ export default async function SiteAuditsPage() {
     agencyAuditList(where),
     prisma.agency.findUniqueOrThrow({ where: { id: user.agencyId }, select: { siteAuditMonthlyCapUsd: true } }),
     monthSpend(user.agencyId),
-    prisma.client.count({ where: { ...where, archivedAt: null, siteAuditConfig: null } }),
+    prisma.client.findMany({ where: { ...where, archivedAt: null, siteAuditConfig: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-6">
@@ -33,7 +33,27 @@ export default async function SiteAuditsPage() {
       ) : (
         <Card><CardContent className="py-6 text-sm text-text-2">No client has a site audit yet. Open a client and choose the Site Audit tab to set one up.</CardContent></Card>
       )}
-      {unset > 0 && rows.length > 0 && <p className="text-xs text-text-3">{unset} other client{unset === 1 ? " has" : "s have"} no site audit set up. Open the client&apos;s Site Audit tab to add one.</p>}
+      {unset.length > 0 && (
+        // Not a footnote: most clients have no audit yet, so make setting one up one click away.
+        <Card>
+          <CardContent className="flex flex-col gap-4 py-5">
+            <div>
+              <h2 className="text-base font-semibold">{unset.length} client{unset.length === 1 ? " has" : "s have"} no site audit yet</h2>
+              <p className="mt-1 text-sm text-text-2">Each audit crawls the website on a schedule you choose and flags broken pages, slow pages and missing tags. Crawls count toward the monthly cap above.</p>
+            </div>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {unset.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/clients/${c.id}?tab=audit`} className="flex min-h-10 items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:border-text-3/50 hover:bg-surface-2">
+                    <span className="truncate font-medium">{c.name}</span>
+                    <span className="shrink-0 text-xs font-medium text-brand-text">Set up →</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

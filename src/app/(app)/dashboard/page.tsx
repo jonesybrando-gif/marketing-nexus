@@ -34,7 +34,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // The shell streams at once; the figures load inside an in-page boundary (not a
   // route loading.tsx, which made value-returning server actions hang).
   return (
-    <Suspense fallback={<div className="mx-auto max-w-[1280px]"><PageSkeleton tiles={4} cards={2} /></div>}>
+    <Suspense fallback={<div className="mx-auto max-w-[1400px]"><PageSkeleton tiles={4} cards={2} /></div>}>
       <Home user={user} />
     </Suspense>
   );
@@ -112,7 +112,7 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
   const showChecklist = checklist && !checklist.dismissed;
 
   return (
-    <div className="mx-auto flex max-w-[1280px] flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Agency overview</h1>

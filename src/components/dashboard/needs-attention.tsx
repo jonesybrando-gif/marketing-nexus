@@ -55,8 +55,9 @@ export function NeedsAttention({ clients, total, limit = 5 }: { clients: Attenti
                 <Link {...loadOnHover} href={`/clients/${c.id}`} className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-text">{c.name}</span>
                   <span className="block text-[13px] text-text-2">
-                    {top.label}
-                    {c.reasons.length > 1 && <span className="text-text-3"> · +{c.reasons.length - 1} more</span>}
+                    {/* Say what's wrong, so you can decide without clicking. */}
+                    {c.reasons.slice(0, 2).map((r) => r.label).join(" · ")}
+                    {c.reasons.length > 2 && <span className="text-text-3"> · +{c.reasons.length - 2} more</span>}
                   </span>
                 </Link>
                 <Link href={act.href} className="shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold text-brand-text hover:bg-surface hover:underline">
