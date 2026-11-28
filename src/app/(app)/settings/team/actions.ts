@@ -143,3 +143,19 @@ export async function sendAccessLink(userId: string): Promise<TeamState> {
   const path = kind === "INVITE" ? `/accept-invite?token=${token}` : `/reset-password?token=${token}`;
   return deliverLink(kind === "INVITE" ? "invite" : "password_reset", admin.agencyId, target.email, appUrl(path), admin.name);
 }
+
+/**
+ * Cancels a pending invitation: removes a user who never set a password or
+ * signed in. Their invite links stop working (tokens are deleted with them).
+ */
+export async function cancelInvitation(userId: string): Promise<TeamState> {
+  const admin = await requireAdmin();
+  const target = await prisma.user.findFirst({ where: { id: userId, agencyId: admin.agencyId } });
+  if (!target) return { errors: ["User not found."] };
+  if (target.id === admin.id) return { errors: ["You can't cancel your own account."] };
+  if (target.passwordHash || target.lastLoginAt) return { errors: [`${target.name} has already accepted. Deactivate them instead.`] };
+  const { count } = await prisma.user.deleteMany({ where: { id: target.id, agencyId: admin.agencyId, passwordHash: null, lastLoginAt: null } });
+  if (!count) return { errors: [`${target.name} has already accepted. Deactivate them instead.`] };
+  revalidatePath("/settings/team");
+  return { ok: `Invitation for ${target.email} canceled.` };
+}

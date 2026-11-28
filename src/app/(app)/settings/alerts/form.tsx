@@ -1,33 +1,94 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveAlertSettings, saveSlackWebhook } from "./actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { PERFORMANCE_ALERT_RULES, type AlertSettings } from "@/lib/alerts";
+import { ALERT_PRESETS, matchingPreset, type AlertThresholds, type ThresholdKey } from "./presets";
+
+type FieldName = "overrunPct" | "staleHours" | "spikeMultiplier" | "spikeMinDaily" | "stoppedDays" | "stoppedMinDaily" | "campaignNoSpendDays";
+
+/** Form field ↔ stored setting. Money fields are shown in dollars and stored in cents. */
+const FIELD_KEY: Record<FieldName, ThresholdKey> = {
+  overrunPct: "overrunPct",
+  staleHours: "staleHours",
+  spikeMultiplier: "spikeMultiplier",
+  spikeMinDaily: "spikeMinDailyMinor",
+  stoppedDays: "stoppedDays",
+  stoppedMinDaily: "stoppedMinDailyMinor",
+  campaignNoSpendDays: "campaignNoSpendDays",
+};
+const isMoney = (f: FieldName) => f === "spikeMinDaily" || f === "stoppedMinDaily";
+
+function toFields(t: AlertThresholds): Record<FieldName, string> {
+  return Object.fromEntries((Object.keys(FIELD_KEY) as FieldName[]).map((f) => [f, isMoney(f) ? (t[FIELD_KEY[f]] / 100).toFixed(2) : String(t[FIELD_KEY[f]])])) as Record<FieldName, string>;
+}
+
+function fromFields(v: Record<FieldName, string>): AlertThresholds | null {
+  const out: Partial<AlertThresholds> = {};
+  for (const f of Object.keys(FIELD_KEY) as FieldName[]) {
+    const n = Number(v[f].replace(/[$,\s]/g, ""));
+    if (!v[f].trim() || !Number.isFinite(n)) return null;
+    out[FIELD_KEY[f]] = isMoney(f) ? Math.round(n * 100) : n;
+  }
+  return out as AlertThresholds;
+}
 
 export function AlertSettingsForm({ s }: { s: AlertSettings }) {
   const [state, action, pending] = useActionState(saveAlertSettings, undefined);
   const form = useFormSubmit(action);
-  const field = (name: string, label: string, value: string | number, hint: string) => (
+  const [v, setV] = useState<Record<FieldName, string>>(() => toFields(s));
+  const parsed = fromFields(v);
+  const current = parsed ? matchingPreset(parsed) : null;
+  const field = (name: FieldName, label: string, hint: string) => (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={name}>{label}</Label>
-      <Input id={name} name={name} defaultValue={String(value)} inputMode="decimal" />
-      <p className="text-xs text-text-3">{hint}</p>
+      <Input id={name} name={name} value={v[name]} onChange={(e) => setV((p) => ({ ...p, [name]: e.target.value }))} inputMode="decimal" aria-describedby={`${name}-hint`} />
+      <p id={`${name}-hint`} className="text-xs text-text-3">{hint}</p>
     </div>
   );
   return (
     <form {...form} className="flex flex-col gap-5">
-      <div className="grid gap-4 sm:grid-cols-2">
-        {field("overrunPct", "Projected overrun (%)", s.overrunPct, "Alert when projected month-end spend exceeds budget by more than this.")}
-        {field("staleHours", "Stale data after (hours)", s.staleHours, "Alert when an account hasn't synced successfully for this long.")}
-        {field("spikeMultiplier", "Spend spike multiplier (×)", s.spikeMultiplier, "Alert when a day's spend is this many times the previous 7-day average.")}
-        {field("spikeMinDaily", "…only for accounts averaging at least ($/day)", (s.spikeMinDailyMinor / 100).toFixed(2), "Avoids noise on very small accounts.")}
-        {field("stoppedDays", "Spend stopped after (days at $0)", s.stoppedDays, "Consecutive complete days with no spend.")}
-        {field("stoppedMinDaily", "…for accounts that averaged at least ($/day)", (s.stoppedMinDailyMinor / 100).toFixed(2), "Accounts that normally spend less are ignored.")}
-        {field("campaignNoSpendDays", "Enabled campaign not spending (days)", s.campaignNoSpendDays, "For enabled campaigns that spent in the two weeks before.")}
-      </div>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">Sensitivity</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {ALERT_PRESETS.map((p) => {
+            const on = current === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setV(toFields(p.values))}
+                className={`flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${on ? "border-brand bg-surface-2 ring-1 ring-brand" : "border-border bg-surface hover:bg-surface-2"}`}
+              >
+                <span className="text-sm font-medium">{p.label}{on && <span className="sr-only"> (selected)</span>}</span>
+                <span className="text-xs text-text-3">{p.description}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-text-3" aria-live="polite">
+          {current ? "Choosing a preset fills in the thresholds below. Save to apply." : "Custom thresholds. Choose a preset to replace them."}
+        </p>
+      </fieldset>
+      <details className="group rounded-lg border border-border" open={state?.errors?.length ? true : undefined}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium">
+          Advanced thresholds
+          <span className="text-xs font-normal text-text-3"><span className="group-open:hidden">Show ▸</span><span className="hidden group-open:inline">Hide ▾</span></span>
+        </summary>
+        <div className="grid gap-4 border-t border-border px-4 py-4 sm:grid-cols-2">
+          {field("overrunPct", "Projected overrun (%)", "Alert when projected month-end spend exceeds budget by more than this.")}
+          {field("staleHours", "Stale data after (hours)", "Alert when an account hasn't synced successfully for this long.")}
+          {field("spikeMultiplier", "Spend spike multiplier (×)", "Alert when a day's spend is this many times the previous 7-day average.")}
+          {field("spikeMinDaily", "…only for accounts averaging at least ($/day)", "Avoids noise on very small accounts.")}
+          {field("stoppedDays", "Spend stopped after (days at $0)", "Consecutive complete days with no spend.")}
+          {field("stoppedMinDaily", "…for accounts that averaged at least ($/day)", "Accounts that normally spend less are ignored.")}
+          {field("campaignNoSpendDays", "Enabled campaign not spending (days)", "For enabled campaigns that spent in the two weeks before.")}
+        </div>
+      </details>
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-medium">Performance alerts</legend>
         {PERFORMANCE_ALERT_RULES.map((r) => (
@@ -41,7 +102,7 @@ export function AlertSettingsForm({ s }: { s: AlertSettings }) {
         ))}
         <p className="text-xs text-text-3">Results are conversions as each ad platform reports them, counted once. A single client can mute any alert type from its Overview page.</p>
       </fieldset>
-      <p className="text-xs text-text-3">Overspending and underspending alerts follow the pacing thresholds under “Pacing &amp; branding”: only the outer bands (not “slightly”) raise alerts, and only after 3 complete days in the month and when the forecast is off by more than $100 or 5% of the budget, whichever is larger.</p>
+      <p className="text-xs text-text-3">Overspending and underspending alerts follow the thresholds under “Pacing rules”: only the outer bands (not “slightly”) raise alerts, and only after 3 complete days in the month and when the forecast is off by more than $100 or 5% of the budget, whichever is larger.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save alert settings"}</Button>
         {state?.ok && <p className="text-sm text-good-ink" role="status">{state.ok}</p>}
