@@ -18,7 +18,7 @@ function Sections({ summary, clientFacing }: { summary: ExecSummary; clientFacin
   if (!sections.length) return null;
   // Side by side on wide screens so the summary scans as three answers, not one wall of text.
   return (
-    <article className={`grid gap-3 text-sm leading-relaxed text-text ${sections.length >= 3 ? "xl:grid-cols-3" : sections.length === 2 ? "lg:grid-cols-2" : ""}`}>
+    <article className={`grid gap-3 text-sm leading-relaxed text-text ${sections.length === 3 ? "xl:grid-cols-3" : sections.length >= 2 ? "lg:grid-cols-2" : ""}`}>
       {sections.map((sec, n) => (
         <section key={sec.title} className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2/60 p-4">
           <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-text-2 uppercase">
