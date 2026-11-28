@@ -17,15 +17,15 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "How is it different from traditional reporting tools?",
-    a: "Reporting tools show what happened, usually once a month. Marketing Nexus is built for the days in between: it ranks the clients that need attention, forecasts where each budget will land, explains changes across channels with the figures behind them, and turns what you approve into the client report.",
+    a: "Traditional reporting workflows show what happened, usually once a month. Marketing Nexus is built for the days in between: it ranks the clients that need attention, forecasts where each budget will land, helps explain changes across channels with the figures behind them, and turns the insights you approve into the client report.",
   },
   {
     q: "Which marketing platforms can I connect?",
-    a: "Available now: Google Ads, Google Local Services Ads, Google Analytics 4, Google Search Console, CallRail, and keyword rank tracking and technical site audits, both run on your own DataForSEO account. Meta Ads is built and waiting on Meta's app review, so agencies can't connect it on their own yet. Microsoft Advertising is coming soon.",
+    a: "Available now: Google Ads, Google Local Services Ads, Google Analytics 4, Google Search Console, CallRail, and keyword rank tracking and technical site audits, both run on your own DataForSEO account. Site audits run on a schedule and give each site a health score, with how to fix each issue. Meta Ads is built and waiting on Meta's app review, so agencies can't connect it on their own yet. Microsoft Advertising is coming soon.",
   },
   {
-    q: "How frequently is my data updated?",
-    a: "Every connected source is checked every hour, and keyword positions update daily. Google and Meta can take a day or two to finish counting recent conversions, and Search Console's own data runs about two days behind, so the most recent days are marked as still counting.",
+    q: "Does Marketing Nexus change my campaigns or budgets?",
+    a: "No. Marketing Nexus only reads reporting data. It never creates, edits or pauses campaigns, ads, budgets or website settings. Recommendations are for your team to act on in each platform, and you can disconnect any source at any time.",
   },
   {
     q: "How does budget pacing work?",
@@ -36,12 +36,16 @@ export const FAQ: { q: string; a: string }[] = [
     a: "When you ask about a client, it reads that client's figures across every connected source and answers in three parts: what the data shows, with the numbers it used; what may explain it, offered as a possibility rather than a proven cause; and what to do next. On your home screen it writes a briefing across all your clients when you click Brief me. The action queue, budget forecasts and alerts don't depend on AI: they are calculated from your data every hour.",
   },
   {
-    q: "Does Marketing Nexus change my campaigns or budgets?",
-    a: "No. Marketing Nexus only reads reporting data. It never creates, edits or pauses campaigns, ads, budgets or website settings. Recommendations are for your team to act on in each platform, and you can disconnect any source at any time.",
+    q: "How much does Marketing Nexus cost?",
+    a: "Pricing isn't published yet. Marketing Nexus is in early access while we onboard agencies one at a time, and we'll walk you through pricing on your setup call before you commit to anything.",
+  },
+  {
+    q: "How frequently is my data updated?",
+    a: "Every connected source is checked every hour, and keyword positions update daily. Google and Meta can take a day or two to finish counting recent conversions, and Search Console's own data runs about two days behind, so the most recent days are marked as still counting.",
   },
   {
     q: "Can my clients access their reports?",
-    a: "Yes. Share a report by link, with an optional password and expiry date, give each client a login to their own portal, or email a branded PDF weekly or monthly. Reports carry your logo and colors. AI summaries and next steps appear only after your team approves them.",
+    a: "Yes. Share a report by link, with an optional password and expiry date, give each client a login to their own portal, or email a branded PDF weekly or monthly. Reports carry your logo and colors. AI summaries and next steps start as drafts only your team sees, and appear in the client's report only after your team approves them.",
   },
   {
     q: "Can I use Marketing Nexus alongside my existing reporting software?",
@@ -51,10 +55,17 @@ export const FAQ: { q: string; a: string }[] = [
     q: "What happens after I request early access?",
     a: "We email you an invitation to book a setup call. On the call we connect your first client's ad accounts, Google Analytics, Search Console and rankings together, so you start with your own data. There's nothing to install and no card to enter.",
   },
-  {
-    q: "How much does Marketing Nexus cost?",
-    a: "Pricing isn't published yet. Marketing Nexus is in early access while we onboard agencies one at a time, and we'll walk you through pricing on your setup call before you commit to anything.",
-  },
+];
+
+/** How many FAQ questions show before "More questions". The most decision-relevant come first. */
+export const FAQ_SHOWN = 8;
+
+/** The comparison near the top of the page. Against traditional workflows, never named products. */
+export const COMPARISON: { before: string; after: string }[] = [
+  { before: "Show what happened", after: "Show what needs attention" },
+  { before: "Require manual investigation", after: "Help explain why" },
+  { before: "Report historical spend", after: "Forecast future spend" },
+  { before: "Summarize performance", after: "Recommend next steps" },
 ];
 
 export type Integration = { name: string; glyph: string; color: string; ink?: string; status?: string };
