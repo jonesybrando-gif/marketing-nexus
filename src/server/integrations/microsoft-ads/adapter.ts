@@ -1,6 +1,9 @@
 // Microsoft Advertising adapter: the official JSON REST interface of API v13
 // (Microsoft is retiring the SOAP interface on 2027-01-31), authorized with the
-// Microsoft identity platform (OAuth 2.0 with rotating refresh tokens).
+// Microsoft identity platform (OAuth 2.0 with rotating refresh tokens), or with
+// Google OAuth 2.0 for users who sign in to Microsoft Advertising with Google
+// (identityProvider "google": Google tokens plus the IdentityProvider: Google
+// header; developer token, CustomerId and CustomerAccountId are unchanged).
 //
 // Reporting is asynchronous: submit a CampaignPerformanceReportRequest, poll
 // until it is ready, then download a ZIP containing a CSV.
@@ -9,7 +12,7 @@ import { assertIsoDate, type IsoDate } from "@/lib/pacing/dates";
 import { IntegrationError, type IntegrationErrorKind } from "../errors";
 import { completeThrough, decimalToMinor, readJson } from "../common";
 import type { DailyPerformanceResult, OAuthTokens, PlatformAdapter, RemoteAccount, RemoteCampaign, RemoteDailyRow } from "../types";
-import { microsoftAdsConfig, type MicrosoftAdsConfig } from "./config";
+import { microsoftAdsConfig, microsoftGoogleConfig, type MicrosoftAdsConfig, type MicrosoftGoogleConfig } from "./config";
 import { microsoftTimeZoneToIana } from "./timezones";
 import { unzipEntries } from "./zip";
 import { parseCsv } from "./csv";
@@ -17,6 +20,57 @@ import { parseCsv } from "./csv";
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export const MICROSOFT_SCOPE = "https://ads.microsoft.com/msads.manage offline_access";
+/** Google sign-in only identifies the user; Microsoft Advertising checks what they can access. */
+export const GOOGLE_SIGNIN_SCOPE = "openid email profile";
+const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+/** Who signed the user in: Microsoft identity (default) or Google. Stored on PlatformConnection.identityProvider. */
+export type MicrosoftIdentityProvider = "microsoft" | "google";
+/** Platform tag in the signed OAuth state of the Google sign-in flow (the Microsoft flow uses "MICROSOFT_ADS"). */
+export const MICROSOFT_GOOGLE_STATE = "MICROSOFT_ADS_GOOGLE";
+export const identityProviderOf = (v: string | null | undefined): MicrosoftIdentityProvider => (v === "google" ? "google" : "microsoft");
+
+/**
+ * Request headers for a Microsoft Advertising REST call. The access token goes
+ * in Authorization: Bearer whichever provider issued it; a Google token also
+ * needs IdentityProvider: Google. Exported for tests.
+ */
+export function microsoftAuthHeaders(token: string, developerToken: string, provider: MicrosoftIdentityProvider, ids: { customerId?: string | null; accountId?: string | null } = {}): Record<string, string> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    DeveloperToken: developerToken,
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  if (provider === "google") headers.IdentityProvider = "Google";
+  if (ids.customerId) headers.CustomerId = ids.customerId;
+  if (ids.accountId) headers.CustomerAccountId = ids.accountId;
+  return headers;
+}
+
+/** Microsoft Advertising error 126: the user signed in with the wrong kind of account (Google vs Microsoft). */
+export class IdentityTypeMismatchError extends IntegrationError {
+  constructor(message: string, status?: number) {
+    super("PERMISSION_DENIED", message, undefined, status);
+    this.name = "IdentityTypeMismatchError";
+  }
+}
+
+/** Text shown when a sign-in type doesn't match how the user signs in to Microsoft Advertising (error 126). */
+function identityMismatchMessage(text: string): string {
+  if (/GoogleAccountIsRequired/i.test(text)) return "This Microsoft Advertising user signs in with Google. Connect again with “Use Google sign-in instead” in Settings › Connections.";
+  if (/PersonalAccountIsRequired|WorkAccountIsRequired/i.test(text)) return "This Microsoft Advertising user signs in with a Microsoft account, not Google. Connect again with “Connect Microsoft Ads” in Settings › Connections.";
+  return "This sign-in type doesn't match how the user signs in to Microsoft Advertising. Connect again with the other option in Settings › Connections (“Connect Microsoft Ads” or “Use Google sign-in instead”).";
+}
+
+/** Shown when a login works but has no Microsoft Advertising access (or no accounts). */
+export function noMicrosoftAdsAccessMessage(provider: MicrosoftIdentityProvider, detail?: string): string {
+  const other = provider === "google"
+    ? "If you sign in to Microsoft Advertising with a Microsoft account, use “Connect Microsoft Ads” instead."
+    : "If you sign in to Microsoft Advertising with Google, use “Use Google sign-in instead”.";
+  return `${provider === "google" ? "This Google account" : "This Microsoft account"} doesn't have access to any Microsoft Advertising accounts${detail ? ` (${detail})` : ""}. ${other}`;
+}
 const CUSTOMER_API = "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13";
 const REPORTING_API = "https://reporting.api.bingads.microsoft.com/Reporting/v13";
 
@@ -36,6 +90,8 @@ export function classifyMicrosoftError(status: number, body: unknown): Integrati
   const text = typeof body === "string" ? body : JSON.stringify(body ?? "");
   const messageMatch = text.match(/"Message"\s*:\s*"([^"]+)"/i);
   const message = messageMatch?.[1] ?? (typeof body === "string" && body ? body.slice(0, 300) : `Microsoft Advertising API returned HTTP ${status}`);
+  // 126 IdentityTypeMismatch: signed in with the wrong kind of account. A person must reconnect the other way.
+  if (/IdentityTypeMismatch|"Code"\s*:\s*126\b/i.test(text)) return new IdentityTypeMismatchError(identityMismatchMessage(text), status === 401 ? 403 : status);
   for (const [re, kind, forcedStatus] of ERROR_KINDS) {
     const m = text.match(re);
     if (m) return new IntegrationError(kind, `${m[0]}: ${message}`, undefined, forcedStatus ?? status);
@@ -114,8 +170,18 @@ export function campaignReportRequest(accountId: string, from: IsoDate, to: IsoD
 }
 
 export function createMicrosoftAdsAdapter(
-  opts: { config?: MicrosoftAdsConfig | null; fetch?: FetchLike; sleep?: (ms: number) => Promise<void>; pollIntervalMs?: number; maxPollMs?: number } = {},
+  opts: {
+    config?: MicrosoftAdsConfig | null;
+    /** identityProvider "google": the developer token and Google OAuth client (GOOGLE_DATA_CLIENT_ID/SECRET). */
+    googleConfig?: MicrosoftGoogleConfig | null;
+    identityProvider?: MicrosoftIdentityProvider;
+    fetch?: FetchLike;
+    sleep?: (ms: number) => Promise<void>;
+    pollIntervalMs?: number;
+    maxPollMs?: number;
+  } = {},
 ): PlatformAdapter {
+  const provider: MicrosoftIdentityProvider = opts.identityProvider ?? "microsoft";
   const fetchImpl = opts.fetch ?? fetch;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const pollInterval = opts.pollIntervalMs ?? 3000;
@@ -125,7 +191,44 @@ export function createMicrosoftAdsAdapter(
     if (!c) throw new IntegrationError("NOT_CONFIGURED", "Microsoft Advertising credentials are not configured on the server");
     return c;
   };
+  const gcfg = () => {
+    const c = opts.googleConfig === undefined ? microsoftGoogleConfig() : opts.googleConfig;
+    if (!c) throw new IntegrationError("NOT_CONFIGURED", "Google sign-in for Microsoft Advertising needs MICROSOFT_ADS_DEVELOPER_TOKEN, GOOGLE_DATA_CLIENT_ID and GOOGLE_DATA_CLIENT_SECRET on the server");
+    return c;
+  };
+  const developerToken = () => (provider === "google" ? gcfg().developerToken : cfg().developerToken);
   const tokenUrl = () => `https://login.microsoftonline.com/${cfg().tenant}/oauth2/v2.0/token`;
+
+  /** Google's token endpoint (code exchange and refresh). Google may omit refresh_token on refresh; the caller keeps the old one. */
+  async function googleTokenRequest(params: Record<string, string>): Promise<OAuthTokens> {
+    const exchanging = params.grant_type === "authorization_code";
+    let res: Response;
+    try {
+      res = await fetchImpl(GOOGLE_TOKEN_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params).toString() });
+    } catch (e) {
+      throw new IntegrationError("TRANSIENT", `Network error contacting Google sign-in: ${(e as Error).message}`);
+    }
+    const body = ((await readJson(res)) ?? {}) as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string; error_description?: string };
+    if (!res.ok || !body.access_token) {
+      if (exchanging && body.error === "invalid_grant") {
+        throw new IntegrationError("INVALID_REQUEST", "Google did not accept the sign-in code (it may have expired or been used already). Please connect again.", undefined, res.status);
+      }
+      if (body.error === "invalid_grant") {
+        throw new IntegrationError("AUTH_REVOKED", "Google sign-in for Microsoft Advertising was revoked or expired. Reconnect with “Use Google sign-in instead”.", undefined, res.status);
+      }
+      if (body.error === "invalid_client" || body.error === "unauthorized_client") {
+        throw new IntegrationError("NOT_CONFIGURED", `Google rejected the OAuth client (${body.error}). Check GOOGLE_DATA_CLIENT_ID and GOOGLE_DATA_CLIENT_SECRET.`, undefined, res.status);
+      }
+      if (res.status >= 500) throw new IntegrationError("TRANSIENT", `Google sign-in error ${res.status}`, undefined, res.status);
+      throw new IntegrationError("INVALID_REQUEST", `Google OAuth error: ${body.error ?? res.status} ${body.error_description ?? ""}`.trim(), undefined, res.status);
+    }
+    return {
+      accessToken: body.access_token,
+      refreshToken: body.refresh_token, // usually absent on refresh: storeTokens keeps the stored one
+      expiresAt: body.expires_in ? new Date(Date.now() + body.expires_in * 1000) : undefined,
+      scopes: body.scope,
+    };
+  }
 
   async function tokenRequest(params: Record<string, string>): Promise<OAuthTokens> {
     const exchanging = params.grant_type === "authorization_code";
@@ -160,14 +263,7 @@ export function createMicrosoftAdsAdapter(
   }
 
   async function call<T>(url: string, token: string, body: unknown, ids: { customerId?: string | null; accountId?: string | null } = {}): Promise<T> {
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
-      DeveloperToken: cfg().developerToken,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    };
-    if (ids.customerId) headers.CustomerId = ids.customerId;
-    if (ids.accountId) headers.CustomerAccountId = ids.accountId;
+    const headers = microsoftAuthHeaders(token, developerToken(), provider, ids);
     let res: Response;
     try {
       res = await fetchImpl(url, { method: "POST", headers, body: JSON.stringify(body) });
@@ -190,9 +286,15 @@ export function createMicrosoftAdsAdapter(
     initialBackfillDays: 400,
     maxRangeDays: 92,
 
-    isConfigured: () => opts.config !== undefined ? !!opts.config : microsoftAdsConfig() !== null,
+    isConfigured: () => provider === "google"
+      ? (opts.googleConfig !== undefined ? !!opts.googleConfig : microsoftGoogleConfig() !== null)
+      : (opts.config !== undefined ? !!opts.config : microsoftAdsConfig() !== null),
 
     authorizationUrl(state, redirectUri) {
+      if (provider === "google") {
+        const g = new URLSearchParams({ client_id: gcfg().clientId, redirect_uri: redirectUri, response_type: "code", scope: GOOGLE_SIGNIN_SCOPE, access_type: "offline", prompt: "consent", state });
+        return `${GOOGLE_AUTH_URL}?${g.toString()}`;
+      }
       const q = new URLSearchParams({
         client_id: cfg().clientId,
         response_type: "code",
@@ -205,10 +307,13 @@ export function createMicrosoftAdsAdapter(
       return `https://login.microsoftonline.com/${cfg().tenant}/oauth2/v2.0/authorize?${q.toString()}`;
     },
 
-    exchangeCode: (code, redirectUri) =>
+    exchangeCode: (code, redirectUri) => provider === "google" ?
+      googleTokenRequest({ client_id: gcfg().clientId, client_secret: gcfg().clientSecret, code, redirect_uri: redirectUri, grant_type: "authorization_code" }) :
       tokenRequest({ client_id: cfg().clientId, client_secret: cfg().clientSecret, code, redirect_uri: redirectUri, grant_type: "authorization_code", scope: MICROSOFT_SCOPE }),
 
-    refresh: (refreshToken) => tokenRequest({ client_id: cfg().clientId, client_secret: cfg().clientSecret, refresh_token: refreshToken, grant_type: "refresh_token", scope: MICROSOFT_SCOPE }),
+    refresh: (refreshToken) => provider === "google" ?
+      googleTokenRequest({ client_id: gcfg().clientId, client_secret: gcfg().clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" }) :
+      tokenRequest({ client_id: cfg().clientId, client_secret: cfg().clientSecret, refresh_token: refreshToken, grant_type: "refresh_token", scope: MICROSOFT_SCOPE }),
 
     /** Every ad account the signed-in user can access (GetUser → SearchAccounts by UserId, paged). */
     async listAccounts(token) {

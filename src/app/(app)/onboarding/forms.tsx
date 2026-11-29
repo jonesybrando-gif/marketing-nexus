@@ -67,7 +67,7 @@ export function AccountPicker({ logins, unlinkedClients }: { logins: PickableLog
           {l.error ? (
             <p className="rounded-lg border border-border bg-critical-bg px-4 py-3 text-sm text-critical-ink" role="alert">
               {l.error}{" "}
-              <a className="font-medium underline" href={`/api/integrations/${l.slug}/connect?return=onboarding`}>Reconnect</a>
+              <a className="font-medium underline" href={`${l.reconnectHref}?return=onboarding`}>Reconnect</a>
             </p>
           ) : l.accounts.length === 0 ? (
             <p className="text-sm text-text-2">This login can&apos;t see any advertising accounts. Try connecting with a different login.</p>

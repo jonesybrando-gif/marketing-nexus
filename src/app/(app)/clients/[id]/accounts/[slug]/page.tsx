@@ -28,7 +28,7 @@ export default async function PickClientAccountPage({ params, searchParams }: { 
     prisma.platformConnection.findFirst({ where: { id: connectionId, agencyId: user.agencyId, platform, status: { not: "DISCONNECTED" } } }),
   ]);
   if (!client || !connection) notFound();
-  const adapter = getAdapter(platform);
+  const adapter = getAdapter(platform, connection.identityProvider);
 
   let remote: RemoteAccount[] = [];
   let error: string | null = null;

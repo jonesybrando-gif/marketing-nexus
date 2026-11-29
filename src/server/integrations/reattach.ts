@@ -42,7 +42,7 @@ export async function reattachAccounts(agencyId: string, connectionId: string): 
   try {
     const connection = await prisma.platformConnection.findFirst({ where: { id: connectionId, agencyId, status: "ACTIVE" } });
     if (!connection) return [];
-    const adapter = getAdapter(connection.platform);
+    const adapter = getAdapter(connection.platform, connection.identityProvider);
     const platforms = adapter.linkablePlatforms as string[];
     const orphans = await orphanedAccounts(agencyId, platforms);
     if (!orphans.length) return [];
