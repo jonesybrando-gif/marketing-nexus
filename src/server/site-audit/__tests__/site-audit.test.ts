@@ -528,7 +528,8 @@ describe.skipIf(!hasDb)("site audit jobs (database, recorded sandbox responses)"
     expect(a.pages.length).toBeGreaterThan(0);
     expect((a.lighthouse as { performance: number }[])[0].performance).toBe(82);
     expect(a.estimatedCost).toBeCloseTo(50 * 0.00015 * 3 + 0.005, 6);
-    expect(a.aiSummaryError).toMatch(/isn't set up/); // no API key in tests: recorded, not fatal
+    // Shown as "AI insights are currently unavailable."; the stored text keeps the technical reason for admins.
+    expect(a.aiSummaryError).toMatch(/^AI insights are currently unavailable\. .*ANTHROPIC_API_KEY/); // no API key in tests: recorded, not fatal
   });
 
   it("writes the AI summary from the crawl data, and records a failure without failing the audit", async () => {

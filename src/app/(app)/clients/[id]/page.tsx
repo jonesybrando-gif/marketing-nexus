@@ -49,17 +49,17 @@ import { sharedReportDashboards } from "@/server/dashboards/access";
 
 export const dynamic = "force-dynamic";
 
-// Report · Paid Media · SEO · Site Audit · Google Analytics · CallRail · Budgets | Settings (agency staff only)
-// Grouped as in the v3 plan: Report | channels (Paid, SEO, Site Audit, Analytics, Calls) | Budgets, AI Insights | Settings.
+// Report · Advertising · SEO · Site Audit · Website Traffic · Calls · Budgets · Insights | Settings (agency staff only).
+// Labels only (brief section 5): the tab keys (?tab=paid, ?tab=analytics, ?tab=insights…) are unchanged, so old links work.
 const TABS = [
   { key: "report", label: "Report", group: 0 },
-  { key: "paid", label: "Paid Media", group: 1 },
+  { key: "paid", label: "Advertising", group: 1 },
   { key: "seo", label: "SEO", group: 1 },
   { key: "audit", label: "Site Audit", group: 1 },
-  { key: "analytics", label: "Analytics", group: 1 },
+  { key: "analytics", label: "Website Traffic", group: 1 },
   { key: "callrail", label: "Calls", group: 1 },
   { key: "budgets", label: "Budgets", group: 2 },
-  { key: "insights", label: "AI Insights", group: 2 },
+  { key: "insights", label: "Insights", group: 2 },
   { key: "settings", label: "Settings", group: 3 },
 ] as const;
 /** Agency-only tabs: client logins see the reporting tabs only. */
@@ -235,7 +235,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     <>
       {staff && (
         <Suspense fallback={null}>
-          {/* Critical alerts only, so they're never missed; the full list is in AI Insights. */}
+          {/* Critical alerts only, so they're never missed; the full list is in the Action Center. */}
           <ClientAlertsStrip clientId={id} user={user} criticalOnly />
         </Suspense>
       )}
@@ -350,7 +350,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         // One place for every AI-written insight. The full executive summary lives on the Report tab.
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-1.5"><Sparkles className="h-4 w-4 text-brand-text" aria-hidden /> AI Insights</CardTitle>
+            <CardTitle className="flex items-center gap-1.5"><Sparkles className="h-4 w-4 text-brand-text" aria-hidden /> Insights</CardTitle>
             <CardDescription>Ask about this client, and review AI suggestions with the figures behind them. Suggestions and answers stay with your team.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
@@ -383,13 +383,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[
               { href: keep(`${base}/accounts`), Icon: Plug, title: "Ad accounts", body: "Link or unlink this client's Google, Meta, Microsoft and other ad accounts." },
-              { href: "/integrations", Icon: Database, title: "Connected data sources", body: "Link CallRail, Google Analytics, Search Console, Business Profile and social pages to this client (in Settings › Connections)." },
-              { href: keep(`${base}/campaigns`), Icon: ListChecks, title: "Campaigns included", body: "Choose which campaigns count in reports, pacing and alerts." },
+              { href: "/integrations", Icon: Database, title: "Connected accounts", body: "Link CallRail, Google Analytics, Search Console, Business Profile and social pages to this client (in Settings › Connections)." },
+              { href: keep(`${base}/campaigns`), Icon: ListChecks, title: "Campaigns to track", body: "Choose which campaigns count in reports, pacing and alerts." },
               { href: keep(`${base}/budgets`), Icon: Wallet, title: "Budgets", body: "Monthly budgets, how they're split and when pacing warns you." },
               { href: keep(`${base}/report`), Icon: FileSliders, title: "Report layout, logo & goal", body: "The client's logo and goal, the figures and sections they see, and the default date range." },
               { href: keep(`${base}/rankings`), Icon: Search, title: "Keyword rankings", body: "Daily Google positions for the client's keywords." },
-              { href: tabHref("audit"), Icon: Gauge, title: "Site audit", body: "Scheduled website crawls: health score, technical SEO issues and how to fix them." },
-              { href: tabHref("insights"), Icon: Sparkles, title: "AI insights", body: "Ask about this client, and review AI suggestions with the figures behind them." },
+              { href: tabHref("audit"), Icon: Gauge, title: "Site Audit", body: "Scheduled website crawls: health score, technical SEO issues and how to fix them." },
+              { href: tabHref("insights"), Icon: Sparkles, title: "Insights", body: "Ask about this client, and review AI suggestions with the figures behind them." },
               { href: tabHref("dashboards"), Icon: LayoutDashboard, title: "Next steps & extra dashboards", body: "Agreed next steps, and any custom dashboards beyond the Report." },
             ].map(({ href, Icon, title, body }) => (
               <Link key={title} href={href} className="flex min-h-10 flex-col gap-1 rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">

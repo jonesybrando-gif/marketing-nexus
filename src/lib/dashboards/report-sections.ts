@@ -37,12 +37,12 @@ export const SECTION_TYPES: SectionTypeDef[] = [
   { type: "meta_ads", title: "Meta Ads", description: "Spend, reach, clicks, leads and campaigns from Facebook and Instagram ads.", sources: ["ads"], requires: ["ads"], platform: "META_ADS" },
   { type: "microsoft_ads", title: "Microsoft Ads", description: "Spend, clicks, conversions and campaigns from Microsoft Advertising.", sources: ["ads"], requires: ["ads"], platform: "MICROSOFT_ADS" },
   { type: "lsa", title: "Local Services Ads", description: "Spend, leads and cost per lead from Google Local Services.", sources: ["ads"], requires: ["ads"], platform: "GOOGLE_LSA" },
-  { type: "ads", title: "Paid Media (all platforms)", description: "Every ad platform added together: spend, results, platforms and campaigns.", sources: ["ads"], requires: ["ads"], optional: true },
+  { type: "ads", title: "Advertising (all platforms)", description: "Every ad platform added together: spend, results, platforms and campaigns.", sources: ["ads"], requires: ["ads"], optional: true },
   { type: "callrail", title: "CallRail", description: "Calls, answered and missed, first-time callers, sources and campaigns.", sources: ["callrail"], requires: ["callrail"] },
   { type: "seo", title: "SEO", description: "Google Search clicks and positions, top queries and pages, keyword rankings.", sources: ["gsc", "rank"], requires: ["gsc", "rank"] },
   { type: "ga4", title: "Google Analytics", description: "Website visitors, visits, engagement, channels, pages and goals.", sources: ["ga4"], requires: ["ga4"] },
   { type: "site_audit", title: "Site Audit", description: "Website health score and trend, the top technical SEO issues with how to fix them, and what was fixed.", sources: ["audit"], requires: ["audit"] },
-  { type: "pacing", title: "Budget Pacing", description: "This month's budget, spend so far, what's left and the spending pace.", sources: [], requires: ["ads"] },
+  { type: "pacing", title: "Budgets", description: "This month's budget, spend so far, what's left and the spending pace.", sources: [], requires: ["ads"] },
 ];
 export const SECTION_TYPE: Record<SectionType, SectionTypeDef> = Object.fromEntries(SECTION_TYPES.map((d) => [d.type, d])) as Record<SectionType, SectionTypeDef>;
 export const isSectionType = (t: unknown): t is SectionType => typeof t === "string" && t in SECTION_TYPE;

@@ -8,7 +8,8 @@ import { prisma } from "@/server/db";
 import { visibleClientsWhere } from "@/server/access";
 import { logout } from "@/app/login/actions";
 import { CommandPalette, type PaletteItem } from "@/components/command-palette";
-import { DesktopSidebar, MobileShell, SIDEBAR_COOKIE, type NavItem } from "@/components/app-nav";
+import { DesktopSidebar, MobileShell, SIDEBAR_COOKIE } from "@/components/app-nav";
+import { CLIENT_TAB_ALIASES, mobileNav, RENAMED_PAGE_ALIASES, staffNavSections, type NavItem, type NavSection, type StaffRole } from "@/lib/app-nav";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { Suspense } from "react";
 import { BrandMark } from "@/components/brand-mark";
@@ -16,29 +17,19 @@ import { site } from "@/lib/site";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [agency, clients, unread, jar] = await Promise.all([
+  const [agency, clients, actionCount, jar] = await Promise.all([
     prisma.agency.findUniqueOrThrow({ where: { id: user.agencyId }, select: { name: true, brandColor: true, logoUrl: true } }),
     prisma.client.findMany({ where: visibleClientsWhere(user), select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    // Integrator: swap for openAlertIssueCount() from src/server/alerts.ts once merged.
     user.role === "CLIENT_USER" ? Promise.resolve(0) : openAlertIssueCount(user.agencyId, user.id).then((r) => r.issues).catch(() => 0),
     cookies(),
   ]);
   const staff = user.role !== "CLIENT_USER";
-  // Order: Home (Agency overview, the landing page), Clients, Budget Pacing, Action Center (alerts and AI opportunities; formerly AI Insights and Alerts), Reports, Site Audits, Settings (incl. connections).
-  // The former Home page stays reachable as "Agency overview" from search and the Clients page.
   const admin = user.role === "AGENCY_ADMIN";
-  const nav: NavItem[] = staff
-    ? [
-        { href: "/dashboard", label: "Home", icon: "home", match: ["/home"] },
-        { href: "/clients", label: "Clients", icon: "clients" },
-        { href: "/budget-pacing", label: "Budget Pacing", icon: "pacing" },
-        { href: "/insights", label: "Action Center", icon: "insights", count: unread, match: ["/alerts", "/action-center"] },
-        { href: "/reports", label: "Reports", icon: "report" },
-        { href: "/site-audits", label: "Site Audits", icon: "audit" },
-        // Account managers can't change agency settings, but they manage connections.
-        { href: admin ? "/settings" : "/integrations", label: "Settings", icon: "settings", match: ["/settings", "/integrations"] },
-      ]
-    : [{ href: `/clients/${user.clientId}`, label: "My reports", icon: "reports" }];
+  // Brief section 6: Home, Clients, Action Center, Budgets, Reports; Tools: Site Audits; Administration: Settings.
+  // The Action Center count is unresolved issues needing attention: open (not acknowledged), not snoozed, not muted, grouped by cause.
+  const sections: NavSection[] = staff ? staffNavSections(user.role as StaffRole, actionCount) : [];
+  const nav: NavItem[] = sections.flatMap((s) => s.items);
+  const phone = mobileNav(sections);
 
   // Search / Cmd-K: every visible client (and its main sub-pages) plus the main pages.
   const paletteItems: PaletteItem[] = staff
@@ -46,18 +37,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/clients?new=1", label: "New client", kind: "Action" as const },
         ...nav.map((n) => ({ href: n.href, label: n.label, kind: "Page" as const })),
         { href: "/dashboard", label: "Agency overview", kind: "Page" as const, hint: "Home: month so far, who needs attention, budget health", searchOnly: true },
-        { href: "/insights", label: "Alerts", kind: "Page" as const, hint: "Action Center: rule-based, checked hourly", searchOnly: true },
-        { href: "/insights", label: "Action Center (formerly AI Insights)", kind: "Page" as const, searchOnly: true },
-        { href: "/insights?view=opportunities", label: "Opportunities", kind: "Page" as const, hint: "Action Center: AI suggestions", searchOnly: true },
+        ...RENAMED_PAGE_ALIASES.filter((a) => admin || !a.href.startsWith("/settings")).map((a) => ({ ...a, kind: "Page" as const, searchOnly: true })),
+        { href: "/insights?view=opportunities", label: "Suggested Improvements", kind: "Page" as const, hint: "Action Center", searchOnly: true },
         { href: "/insights?owner=me", label: "Assigned to me", kind: "Page" as const, hint: "Action Center", searchOnly: true },
         { href: "/clients?view=performance", label: "Client performance", kind: "Page" as const, hint: "Clients" },
         { href: "/clients?view=manage", label: "Manage clients", kind: "Page" as const, hint: "Clients" },
-        ...(user.role === "AGENCY_ADMIN"
+        ...(admin
           ? [
               { href: "/settings/team", label: "Team", kind: "Page" as const, hint: "Settings" },
               { href: "/settings/reports", label: "Reports and schedules", kind: "Page" as const, hint: "Settings" },
               { href: "/settings/alerts", label: "Alert settings and Slack", kind: "Page" as const, hint: "Settings" },
               { href: "/integrations", label: "Connections", kind: "Page" as const, hint: "Settings" },
+              { href: "/settings", label: "Agency branding", kind: "Page" as const, hint: "Settings", searchOnly: true },
             ]
           : []),
         { href: "/account", label: "Your account", kind: "Page" as const },
@@ -66,6 +57,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           { href: `/clients/${c.id}?tab=settings`, label: `${c.name} — Settings`, kind: "Client" as const, searchOnly: true },
           { href: `/clients/${c.id}/budgets`, label: `${c.name} — Budgets`, kind: "Client" as const, searchOnly: true },
           { href: `/clients/${c.id}/share`, label: `${c.name} — Share`, kind: "Client" as const, searchOnly: true },
+          ...CLIENT_TAB_ALIASES.flatMap((t) => [
+            { href: `/clients/${c.id}?tab=${t.tab}`, label: `${c.name} — ${t.label}`, kind: "Client" as const, searchOnly: true },
+            ...(t.old ? [{ href: `/clients/${c.id}?tab=${t.tab}`, label: `${c.name} — ${t.old}`, kind: "Client" as const, searchOnly: true }] : []),
+          ]),
         ]),
       ]
     : [];
@@ -148,18 +143,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Suspense fallback={null}>
         <NavigationProgress />
       </Suspense>
-      <MobileShell brand={brand} search={<CommandPalette items={paletteItems} variant="icon" />} nav={nav} account={account} />
+      <MobileShell brand={brand} search={<CommandPalette items={paletteItems} variant="icon" />} bar={phone.bar} more={phone.more} account={account} />
       <DesktopSidebar
         brand={brand}
         brandMark={agencyMark}
         search={<CommandPalette items={paletteItems} />}
         searchIcon={<CommandPalette items={paletteItems} variant="icon" />}
-        nav={nav}
+        sections={sections}
         account={account}
         accountCompact={accountCompact}
         initialCollapsed={jar.get(SIDEBAR_COOKIE)?.value === "collapsed"}
       />
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
+      {/* pb-bottom-nav: room for the phone bottom bar, so it never covers the end of a page. */}
+      <main className="min-w-0 flex-1 px-4 pt-6 pb-bottom-nav md:px-10 md:pt-8">
         {/* One content width for every agency page, so pages don't jump when you switch. */}
         <div className="mx-auto w-full max-w-[1400px]">{children}</div>
       </main>

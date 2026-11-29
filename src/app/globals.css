@@ -191,6 +191,59 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Type and spacing scale (app simplification, Phase 1). One hierarchy for
+   every screen: page title, section heading, body, small; and one card
+   padding and radius. New shared components use these; existing screens move
+   onto them as each phase touches them. Body is 15px on phones, 14px from md. */
+:root {
+  --radius-card: 0.75rem;
+  --card-pad: 1rem;
+  --card-pad-lg: 1.25rem;
+  /* Room the mobile bottom navigation takes (plus the iPhone home indicator). */
+  --bottom-nav-h: 3.75rem;
+}
+@utility type-page-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+@utility type-section-title {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+@utility type-body {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+  @media (width >= 48rem) {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}
+@utility type-small {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+@utility card-frame {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+@utility card-pad {
+  padding: var(--card-pad);
+  @media (width >= 48rem) {
+    padding: var(--card-pad-lg);
+  }
+}
+/* Keeps page content clear of the mobile bottom navigation. */
+@utility pb-bottom-nav {
+  padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+  @media (width >= 48rem) {
+    padding-bottom: 2rem;
+  }
+}
+
 /* Visible keyboard focus everywhere unless a component draws its own. */
 :focus-visible {
   outline: 2px solid var(--focus-ring);

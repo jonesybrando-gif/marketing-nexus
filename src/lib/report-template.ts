@@ -9,11 +9,11 @@ export const SECTION_KEYS = ["executive", "summary", "kpis", "trends", "pacing",
 export type SectionKey = (typeof SECTION_KEYS)[number];
 
 export const SECTION_LABEL: Record<SectionKey, string> = {
-  executive: "Executive summary",
+  executive: "Performance Summary",
   summary: "Written note",
   kpis: "Advertising detail (KPI tiles)",
   trends: "Trend charts",
-  pacing: "Budget pacing",
+  pacing: "Budgets",
   platforms: "Platform breakdown",
   campaigns: "Campaign table",
   history: "Budget history",

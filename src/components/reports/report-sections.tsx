@@ -183,7 +183,7 @@ export function PacingSection({ rep, staff, basePath, query, marker, showLines =
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle>Budget pacing · {pacingPeriodLabel(rep)}</CardTitle>
+              <CardTitle>Budgets · {pacingPeriodLabel(rep)}</CardTitle>
               {marker}
             </div>
             {display && <StatusBadge status={display.status} />}
@@ -351,7 +351,7 @@ export function PlatformSection({ rep, staff, marker, status = false, title = "P
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2"><CardTitle>{title}</CardTitle>{marker}</div>
-        <CardDescription>{status ? "Connection health and sync status for each linked ad account. Results and costs are on the Report and Paid Media tabs." : <>{PRESET_LABEL[preset]} · each ad platform counts conversions in its own way.</>}</CardDescription>
+        <CardDescription>{status ? "Connection health and sync status for each linked ad account. Results and costs are on the Report and Advertising tabs." : <>{PRESET_LABEL[preset]} · each ad platform counts conversions in its own way.</>}</CardDescription>
       </CardHeader>
       {/* Phones (report view): one card per account with the headline numbers. The setup view keeps the scrolling table for its sync controls. */}
       {!status && (
@@ -543,7 +543,7 @@ export function HistorySection({ rep, marker, hideEmpty = false, bare = false }:
       <div className="hidden md:block">
       <Table>
         <THead>
-          <tr><TH className="pl-5">Month</TH><TH className="text-right">Budget</TH><TH className="text-right">Actual spend</TH><TH className="text-right">Variance</TH><TH className="text-right">Budget used</TH><TH className="pr-5">Final status</TH></tr>
+          <tr><TH className="pl-5">Month</TH><TH className="text-right">Budget</TH><TH className="text-right">Actual spend</TH><TH className="text-right">Difference</TH><TH className="text-right">Budget used</TH><TH className="pr-5">Final status</TH></tr>
         </THead>
         <TBody>
           {rows.map((h) => {

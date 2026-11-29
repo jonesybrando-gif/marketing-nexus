@@ -9,6 +9,7 @@ import { KPI_BY_KEY, KPIS, type KpiKey } from "@/lib/kpis";
 import { PRESET_LABEL } from "@/lib/date-ranges";
 import { MAX_KPIS, MAX_TRENDS, SECTION_KEYS, SECTION_LABEL, templateFromForm, type ReportTemplate } from "@/lib/report-template";
 import type { TemplateFormState } from "@/server/report-template-actions";
+import { AiUnavailable } from "@/components/ai/ai-unavailable";
 
 const RANGES = ["mtd", "last_month", "last_7", "last_30", "last_90"] as const;
 const COMPARE_LABEL = { previous_period: "Previous period", previous_month: "Same days last month", none: "No comparison" } as const;
@@ -18,7 +19,7 @@ const SECTION_HINT: Record<(typeof SECTION_KEYS)[number], string> = {
   summary: "Your own note below, shown as written.",
   kpis: "The KPI tiles you choose, under “More detail”. The four plain questions always open the client's report.",
   trends: "Daily charts for the trend KPIs, with the comparison period.",
-  pacing: "Monthly budget, spend to date and month-end projection.",
+  pacing: "Monthly budget, spent so far and month-end projection.",
   platforms: "One row per connected ad account.",
   campaigns: "Spend and results by campaign.",
   history: "Final spend against budget for the last three months.",
@@ -142,7 +143,7 @@ function LayoutPreview({ t, sample }: { t: ReportTemplate; sample?: PreviewSampl
       ))}
       {on.executive && block(t.executiveAi ? "Summary (AI-written)" : "Summary (automatic)", <div className="flex flex-col gap-1"><Bar /><Bar w="w-5/6" /><Bar w="w-2/3" /></div>)}
       {on.summary && t.summary.trim() && block("Note", <p className="line-clamp-3 text-[9px] text-text-2">{t.summary.trim()}</p>)}
-      {on.pacing && block("Budget pacing", <div className="flex flex-col gap-1"><Bar /><Bar w="w-3/4" /></div>)}
+      {on.pacing && block("Budgets", <div className="flex flex-col gap-1"><Bar /><Bar w="w-3/4" /></div>)}
       {on.platforms && block("Platform breakdown", <div className="flex flex-col gap-1"><Bar /><Bar /></div>)}
       {on.campaigns && block("Campaigns", <div className="flex flex-col gap-1"><Bar /><Bar /><Bar w="w-4/5" /></div>)}
       {on.history && block("Budget history", <Bar w="w-2/3" />)}
@@ -158,6 +159,8 @@ export function TemplateForm({
   submitLabel = "Save report layout",
   draftSummary,
   sample,
+  aiOn,
+  admin = false,
 }: {
   template: ReportTemplate;
   action: (prev: TemplateFormState, form: FormData) => Promise<TemplateFormState>;
@@ -166,6 +169,10 @@ export function TemplateForm({
   draftSummary?: () => Promise<{ summary?: string; error?: string }>;
   /** Real figures for the live preview (client layouts). */
   sample?: PreviewSample;
+  /** False when AI can't run on this server: the "Written by AI" option says so. */
+  aiOn?: boolean;
+  /** Agency admins also see the technical reason. */
+  admin?: boolean;
 }) {
   const [state, dispatch, pending] = useActionState(action, undefined);
   const form = useFormSubmit(dispatch);
@@ -239,12 +246,13 @@ export function TemplateForm({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-medium">Executive summary</legend>
+        <legend className="text-sm font-medium">Performance Summary</legend>
         <p className="text-xs text-text-3">Written fresh for whichever date range is being viewed, using only the report&apos;s figures.</p>
         <label className="flex items-start gap-2 text-sm">
           <input type="radio" name="executiveAi" value="ai" defaultChecked={template.executiveAi} className="mt-0.5 h-4 w-4 accent-[var(--brand)]" />
-          <span><span className="font-medium">Written by AI</span><span className="block text-xs text-text-3">Reads naturally. Your team sees it on the client&apos;s page; clients see it only after someone approves it there (until then, the automatic version). Needs ANTHROPIC_API_KEY.</span></span>
+          <span><span className="font-medium">Written by AI</span><span className="block text-xs text-text-3">Reads naturally. Your team sees it on the client&apos;s page; clients see it only after someone approves it there (until then, the automatic version).</span></span>
         </label>
+        {aiOn === false && <AiUnavailable admin={admin} className="ml-6 text-xs" />}
         <label className="flex items-start gap-2 text-sm">
           <input type="radio" name="executiveAi" value="auto" defaultChecked={!template.executiveAi} className="mt-0.5 h-4 w-4 accent-[var(--brand)]" />
           <span><span className="font-medium">Automatic from the figures</span><span className="block text-xs text-text-3">Plain sentences built directly from the numbers. No AI.</span></span>

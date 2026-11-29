@@ -334,7 +334,7 @@ async function InsightStep({ client }: { client: OnboardingClient }) {
       )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link href={`/clients/${client.id}`} className={buttonVariants()}>Open the report <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-        <span className="text-xs text-text-3">{ai ? "AI summaries are available: the report writes one when its layout asks for it." : "AI summaries aren't turned on, so the report uses this automatic summary."}</span>
+        <span className="text-xs text-text-3">{ai ? "AI summaries are available: the report writes one when its layout asks for it." : "AI insights are currently unavailable, so the report uses this automatic summary."}</span>
       </div>
     </StepCard>
   );

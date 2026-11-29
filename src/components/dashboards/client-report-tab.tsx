@@ -82,14 +82,14 @@ export async function ClientReportTab({
     // The anchor the Report tab's "Edit summary" step jumps to.
     <div id="report-summary" className="scroll-mt-28">
       <AiSummarySection
-        title={staff ? "AI Executive Summary" : "Executive Summary"}
+        title="Performance Summary"
         marker={staff && !rep.template.sections.executive ? <HiddenFromClient /> : undefined}
         actions={
           // Reading view looks like what the client gets; summary controls appear in edit mode.
           staff && canEdit && editing ? (
             <>
               {wantsAiSummary(rep) && <RegenerateSummaryButton clientId={clientId} params={params} />}
-              <ClientVisibilityToggle clientId={clientId} section="executive" visible={rep.template.sections.executive} label="Executive summary" />
+              <ClientVisibilityToggle clientId={clientId} section="executive" visible={rep.template.sections.executive} label="Performance Summary" />
             </>
           ) : undefined
         }
@@ -146,7 +146,7 @@ export async function ClientReportTab({
       {sections.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-sm text-text-2">
-            {canEdit ? "This report has no sections yet. Use Edit report to add Paid Media, CallRail, SEO, Google Analytics or Budget Pacing." : "This report has no figures yet."}
+            {canEdit ? "This report has no sections yet. Use Edit report to add Advertising, Calls, SEO, Website Traffic or Budgets." : "This report has no figures yet."}
           </CardContent>
         </Card>
       ) : (

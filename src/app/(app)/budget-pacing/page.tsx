@@ -6,11 +6,12 @@ import { todayInTimeZone } from "@/lib/pacing/dates";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { BudgetRolloverBanner } from "@/components/dashboard/budget-rollover-banner";
 import { BudgetsView, monthLabel } from "../clients/budgets-view";
+import { PageHeader } from "@/components/ui/page-header";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Budget Pacing" };
+export const metadata = { title: "Budgets" };
 
-/** Budget Pacing: one row per client and platform for a month (was Clients › Budgets). */
+/** Budgets (formerly Budget Pacing): one row per client and platform for a month (was Clients › Budgets). */
 export default async function BudgetPacingPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireAgencyStaff();
   const sp = await searchParams;
@@ -19,10 +20,7 @@ export default async function BudgetPacingPage({ searchParams }: { searchParams:
   const month = resolveMonth(sp.month, today);
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Budget Pacing</h1>
-      </header>
-      <p className="-mt-3 text-sm text-text-2">{monthLabel(month.key)}</p>
+      <PageHeader title="Budgets" meta={monthLabel(month.key)} className="mb-0" />
       <Suspense fallback={null}>
         <BudgetRolloverBanner user={user} />
       </Suspense>

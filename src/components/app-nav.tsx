@@ -2,172 +2,167 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BarChart3, Bell, Building2, FileText, Gauge, Home, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plug, ScanSearch, Settings, Sparkles, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BarChart3, Bell, Building2, FileText, Gauge, Home, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plug, ScanSearch, Search, Settings, Sparkles, X } from "lucide-react";
 import { cn } from "./ui/cn";
 import { LinkPending } from "./link-pending";
 import { loadOnHover } from "@/lib/link-hover";
+import { currentNavHref, type NavItem, type NavSection } from "@/lib/app-nav";
+import { useDialog } from "./ui/use-dialog";
+import { OPEN_SEARCH_EVENT } from "./command-palette";
+
+export { isActive, type NavItem, type NavSection } from "@/lib/app-nav";
 
 const ICONS = { home: Home, clients: Building2, reports: BarChart3, report: FileText, insights: Sparkles, pacing: Gauge, audit: ScanSearch, alerts: Bell, integrations: Plug, settings: Settings } as const;
 
-export interface NavItem {
-  href: string;
-  label: string;
-  icon: keyof typeof ICONS;
-  /** Unread count shown as a badge (alerts). */
-  count?: number;
-  /** Other path prefixes that belong to this section (e.g. /integrations under Settings). */
-  match?: string[];
-}
+const countText = (n: number) => `${n} unresolved issue${n === 1 ? "" : "s"}`;
 
-/** Is `href` the current section? Prefix match, so /clients/abc/budgets highlights Clients. */
-export function isActive(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-/** Sidebar / drawer links with a clear current-page state. */
-export function NavLinks({ items, onNavigate, collapsed = false }: { items: NavItem[]; onNavigate?: () => void; collapsed?: boolean }) {
+/** Sidebar / drawer links with a clear current-page state, in groups ("Tools", "Administration"). */
+export function NavLinks({ sections, onNavigate, collapsed = false }: { sections: NavSection[]; onNavigate?: () => void; collapsed?: boolean }) {
   const pathname = usePathname() ?? "";
-  // The most specific match wins (a client login's /clients/<id> over nothing else).
-  const hit = (i: NavItem) => [i.href, ...(i.match ?? [])].some((h) => isActive(pathname, h));
-  const current = items.filter(hit).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const current = currentNavHref(pathname, sections.flatMap((s) => s.items));
   return (
-    <ul className="flex flex-col gap-0.5">
-      {items.map(({ href, label, icon, count = 0 }) => {
-        const Icon = ICONS[icon];
-        const active = href === current;
-        return (
-          <li key={href}>
-            <Link
-              href={href}
-              onClick={onNavigate}
-              {...loadOnHover}
-              aria-current={active ? "page" : undefined}
-              title={collapsed ? label : undefined}
-              className={cn(
-                "relative flex min-h-10 items-center gap-2 rounded-md py-2 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
-                collapsed ? "justify-center px-0" : "px-3",
-                active ? "bg-surface-2 font-semibold text-text shadow-[inset_0_0_0_1px_var(--border)]" : "text-text-2 hover:bg-surface-2 hover:text-text",
-              )}
-            >
-              <Icon className={cn("h-4 w-4 shrink-0", active && "text-brand-text")} aria-hidden />
-              <span className={cn(collapsed && "sr-only")}>{label}</span>
-              {!collapsed && <LinkPending />}
-              {collapsed && count > 0 && (
-                <span aria-hidden className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full bg-brand" />
-              )}
-              {collapsed && count > 0 && <span className="sr-only">, {count} open issues</span>}
-              {!collapsed && count > 0 && (
-                <span className="ml-auto text-xs font-semibold text-text-2 tabular" title={`${count} open issue${count === 1 ? "" : "s"}`}>
-                  <span aria-hidden>{count > 99 ? "99+" : count}</span>
-                  <span className="sr-only">, {count} open issues</span>
-                </span>
-              )}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-3">
+      {sections.map((sec, si) => (
+        <div key={sec.label ?? si} role={sec.label ? "group" : undefined} aria-label={sec.label}>
+          {sec.label &&
+            (collapsed ? (
+              <div aria-hidden className="mx-2 mb-2 border-t border-border" />
+            ) : (
+              <p aria-hidden className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wide text-text-3">{sec.label}</p>
+            ))}
+          <ul className="flex flex-col gap-0.5">
+            {sec.items.map(({ href, label, icon, count = 0 }) => {
+              const Icon = ICONS[icon];
+              const active = href === current;
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={onNavigate}
+                    {...loadOnHover}
+                    aria-current={active ? "page" : undefined}
+                    title={collapsed ? label : undefined}
+                    className={cn(
+                      "relative flex min-h-10 items-center gap-2 rounded-md py-2 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                      collapsed ? "justify-center px-0" : "px-3",
+                      active ? "bg-surface-2 font-semibold text-text shadow-[inset_0_0_0_1px_var(--border)]" : "text-text-2 hover:bg-surface-2 hover:text-text",
+                    )}
+                  >
+                    <Icon className={cn("h-4 w-4 shrink-0", active && "text-brand-text")} aria-hidden />
+                    <span className={cn(collapsed && "sr-only")}>{label}</span>
+                    {!collapsed && <LinkPending />}
+                    {collapsed && count > 0 && <span aria-hidden className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full bg-brand" />}
+                    {count > 0 && (
+                      <span className={cn(collapsed ? "sr-only" : "ml-auto text-xs font-semibold text-text-2 tabular")} title={collapsed ? undefined : countText(count)}>
+                        <span aria-hidden className={cn(collapsed && "hidden")}>{count > 99 ? "99+" : count}</span>
+                        <span className="sr-only">, {countText(count)}</span>
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /**
- * Phones (below md): a compact sticky top bar with the agency, a search
- * button and a menu button that opens a drawer with the navigation and the
- * account. The drawer traps focus, closes on Escape, on navigation and on the
- * backdrop, and locks page scrolling while open.
+ * Phones (below md), agency staff: a compact sticky top bar (agency and
+ * search) and a fixed bottom bar with Home, Clients, Actions, Budgets and
+ * More. More opens a sheet with the remaining sections (Reports, Site Audits,
+ * Settings), search and the account. The sheet traps focus, closes on Escape,
+ * on navigation and on the backdrop. Pages get bottom padding (pb-bottom-nav
+ * on <main>) so the bar never covers content.
  */
-export function MobileShell({ brand, search, nav, account }: { brand: ReactNode; search?: ReactNode; nav: NavItem[]; account: ReactNode }) {
+export function MobileShell({ brand, search, bar, more, account }: { brand: ReactNode; search?: ReactNode; bar: NavItem[]; more: NavItem[]; account: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const panel = useRef<HTMLDivElement>(null);
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const close = () => setOpen(false);
+  useDialog(open, panel, close, { opener: moreButton, closeAbove: 768 });
 
-  // Close when the route changes (a link in the drawer was followed).
+  // Close when the route changes (a link in the sheet was followed).
   useEffect(() => setOpen(false), [pathname]);
 
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const opener = menuButton.current;
-    panel.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setOpen(false);
-        return;
-      }
-      if (e.key !== "Tab" || !panel.current) return;
-      const els = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-      if (!els.length) return;
-      const first = els[0];
-      const last = els[els.length - 1];
-      if (e.shiftKey && (document.activeElement === first || !panel.current.contains(document.activeElement))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (document.activeElement === last || !panel.current.contains(document.activeElement))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    // Widening past the phone layout hides the drawer: close it so the page can scroll again.
-    const wide = window.matchMedia("(min-width: 768px)");
-    const onWide = () => wide.matches && setOpen(false);
-    wide.addEventListener("change", onWide);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener("keydown", onKey);
-      wide.removeEventListener("change", onWide);
-      opener?.focus({ preventScroll: true });
-    };
-  }, [open]);
+  const current = currentNavHref(pathname, [...bar, ...more]);
+  const moreActive = !!current && more.some((i) => i.href === current);
 
+  const openSearch = () => {
+    setOpen(false);
+    // After the sheet has closed and returned focus, open the palette in the top bar.
+    setTimeout(() => window.dispatchEvent(new Event(OPEN_SEARCH_EVENT)), 0);
+  };
+
+  const tab = "flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring";
   return (
     <>
       {/* A direct child of the page root, so it stays stuck for the whole page. */}
-      <header className="sticky top-0 z-40 flex h-12 md:hidden items-center gap-1 border-b border-border bg-surface/95 px-2 backdrop-blur">
+      <header className="sticky top-0 z-40 flex h-12 items-center gap-1 border-b border-border bg-surface/95 px-2 backdrop-blur md:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-2 px-2">{brand}</div>
         {search}
-        <button
-          ref={menuButton}
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Open menu"
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-md text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 cursor-pointer"
-        >
-          <MenuIcon className="h-5 w-5" aria-hidden />
-        </button>
       </header>
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <ul className="mx-auto flex h-[var(--bottom-nav-h)] max-w-lg items-stretch gap-0.5 px-1 py-1">
+          {bar.map(({ href, label, shortLabel, icon, count = 0 }) => {
+            const Icon = ICONS[icon];
+            const active = href === current;
+            return (
+              <li key={href} className="flex min-w-0 flex-1">
+                <Link href={href} {...loadOnHover} aria-current={active ? "page" : undefined} className={cn(tab, active ? "font-semibold text-text" : "text-text-2 hover:text-text")}>
+                  <span className="relative">
+                    <Icon className={cn("h-5 w-5", active && "text-brand-text")} aria-hidden />
+                    {count > 0 && (
+                      <span aria-hidden className="absolute -top-1.5 left-3 min-w-4 rounded-full bg-critical px-1 text-center text-[10px] font-semibold leading-4 text-white tabular">
+                        {count > 99 ? "99+" : count}
+                      </span>
+                    )}
+                  </span>
+                  <span className="max-w-full truncate">{shortLabel ?? label}</span>
+                  {count > 0 && <span className="sr-only">, {countText(count)}</span>}
+                </Link>
+              </li>
+            );
+          })}
+          <li className="flex min-w-0 flex-1">
+            <button
+              ref={moreButton}
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-expanded={open}
+              aria-haspopup="dialog"
+              aria-current={moreActive ? "page" : undefined}
+              className={cn(tab, "cursor-pointer", moreActive ? "font-semibold text-text" : "text-text-2 hover:text-text")}
+            >
+              <MoreHorizontal className={cn("h-5 w-5", moreActive && "text-brand-text")} aria-hidden />
+              <span>More</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
       {open && (
-        <div className="fixed inset-0 z-50 flex md:hidden" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div className="absolute inset-0 bg-black/40" aria-hidden onMouseDown={() => setOpen(false)} />
-          <div
-            ref={panel}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Menu"
-            className="relative ml-auto flex h-full w-[min(18rem,85vw)] flex-col overflow-y-auto border-l border-border bg-surface shadow-2xl"
-          >
+        <div className="fixed inset-0 z-50 flex flex-col justify-end md:hidden">
+          <div className="absolute inset-0 bg-black/40" aria-hidden onMouseDown={close} />
+          <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="relative max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl">
             <div className="flex h-12 items-center justify-between border-b border-border pl-4 pr-2">
-              <span className="text-sm font-semibold">Menu</span>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close menu"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-md text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 cursor-pointer"
-              >
+              <h2 id={titleId} className="text-sm font-semibold">More</h2>
+              <button type="button" onClick={close} aria-label="Close" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
                 <X className="h-5 w-5" aria-hidden />
               </button>
             </div>
-            <nav aria-label="Main" className="flex-1 p-2">
-              <NavLinks items={nav} onNavigate={() => setOpen(false)} />
-            </nav>
+            <div className="p-2">
+              <button type="button" onClick={openSearch} className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-3 text-sm text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                <Search className="h-4 w-4" aria-hidden /> Search clients and pages
+              </button>
+              <nav aria-label="More sections" className="mt-1">
+                <NavLinks sections={[{ items: more }]} onNavigate={close} />
+              </nav>
+            </div>
             <div className="border-t border-border p-2">{account}</div>
           </div>
         </div>
@@ -180,10 +175,10 @@ export function MobileShell({ brand, search, nav, account }: { brand: ReactNode;
 export const SIDEBAR_COOKIE = "mn_sidebar";
 
 /**
- * The agency sidebar (md and up): brand, search, the five sections and the
+ * The agency sidebar (md and up): brand, search, the grouped sections and the
  * account. Collapses to icons only; the choice is remembered per browser.
  */
-export function DesktopSidebar({ brand, brandMark, search, searchIcon, nav, account, accountCompact, initialCollapsed }: { brand: ReactNode; brandMark: ReactNode; search: ReactNode; searchIcon: ReactNode; nav: NavItem[]; account: ReactNode; accountCompact: ReactNode; initialCollapsed: boolean }) {
+export function DesktopSidebar({ brand, brandMark, search, searchIcon, sections, account, accountCompact, initialCollapsed }: { brand: ReactNode; brandMark: ReactNode; search: ReactNode; searchIcon: ReactNode; sections: NavSection[]; account: ReactNode; accountCompact: ReactNode; initialCollapsed: boolean }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const toggle = () =>
     setCollapsed((c) => {
@@ -207,7 +202,7 @@ export function DesktopSidebar({ brand, brandMark, search, searchIcon, nav, acco
       </div>
       <div className={cn("pb-3", collapsed ? "flex justify-center px-2" : "px-3")}>{collapsed ? searchIcon : search}</div>
       <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-2">
-        <NavLinks items={nav} collapsed={collapsed} />
+        <NavLinks sections={sections} collapsed={collapsed} />
       </nav>
       <div className="border-t border-border p-2">{collapsed ? accountCompact : account}</div>
     </aside>

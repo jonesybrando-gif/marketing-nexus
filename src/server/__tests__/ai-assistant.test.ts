@@ -65,11 +65,34 @@ describe("AI assistant", () => {
     fakeApi(() => ({ json: message('{"summ', "max_tokens") }));
     await expect(draftReportSummary("x", { agencyName: "A" })).rejects.toThrow(/cut off or couldn't be read/);
     fakeApi(() => ({ status: 401, json: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } }));
-    await expect(generateSuggestions("x")).rejects.toThrow(/API key was rejected/);
+    // A rejected key reads as "unavailable" on screen; the technical reason stays in `detail` (server log only).
+    const auth = await generateSuggestions("x").catch((e) => e);
+    expect(auth).toBeInstanceOf(AiError);
+    expect(auth.message).toBe("AI insights are currently unavailable.");
+    expect(auth.message).not.toMatch(/ANTHROPIC|API key/);
+    expect(auth.detail).toMatch(/API key was rejected/);
     fakeApi(() => ({ status: 429, json: { type: "error", error: { type: "rate_limit_error", message: "slow down" } } }));
     const err = await generateSuggestions("x").catch((e) => e);
     expect(err).toBeInstanceOf(AiError);
     expect(err.message).toMatch(/busy/);
+  });
+});
+
+describe("AI unavailable", () => {
+  it("never tells users about API keys when the server has none", async () => {
+    const saved = { key: process.env.ANTHROPIC_API_KEY, token: process.env.ANTHROPIC_AUTH_TOKEN };
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_AUTH_TOKEN;
+    try {
+      setAiClientForTests(null);
+      const err = await generateSuggestions("x").catch((e) => e);
+      expect(err).toBeInstanceOf(AiError);
+      expect(err.message).toBe("AI insights are currently unavailable.");
+      expect(err.detail).toMatch(/ANTHROPIC_API_KEY/);
+    } finally {
+      if (saved.key !== undefined) process.env.ANTHROPIC_API_KEY = saved.key;
+      if (saved.token !== undefined) process.env.ANTHROPIC_AUTH_TOKEN = saved.token;
+    }
   });
 });
 

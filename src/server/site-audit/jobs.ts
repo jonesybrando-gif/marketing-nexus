@@ -7,7 +7,7 @@ import { onPageRates } from "../data-sources/dataforseo/pricing";
 import { pagespeedKey } from "../data-sources/google/pagespeed";
 import type { FetchLike } from "../data-sources/dataforseo/api";
 import { metricBreakdown } from "../metrics/query";
-import { draftSiteAuditSummary } from "../ai/assistant";
+import { AiError, draftSiteAuditSummary } from "../ai/assistant";
 import { addDays, todayInTimeZone } from "@/lib/pacing/dates";
 import { checkCostCap, estimateAuditCost, lighthouseUrlCount } from "@/lib/site-audit/cost";
 import { healthScore } from "@/lib/site-audit/score";
@@ -194,13 +194,15 @@ export async function pruneAuditDetail(clientId: string): Promise<number> {
 
 /** Writes the AI summary for a completed audit. Never throws; a failure is stored for the tab to show. */
 export async function summarizeAudit(auditId: string): Promise<void> {
-  // Without an API key the pipeline throws "The AI assistant isn't set up…", stored below like any failure.
+  // Without an API key the pipeline throws "AI insights are currently unavailable." with the technical
+  // reason in `detail`; both are stored, and the tab shows the reason to agency admins only.
   try {
     const data = await auditSummaryData(auditId);
     const summary = await draftSiteAuditSummary(data);
     await prisma.siteAudit.update({ where: { id: auditId }, data: { aiSummary: summary as unknown as Prisma.InputJsonValue, aiSummaryError: null } });
   } catch (e) {
-    await prisma.siteAudit.update({ where: { id: auditId }, data: { aiSummaryError: ((e as Error).message ?? "AI summary failed.").slice(0, 300) } });
+    const msg = e instanceof AiError && e.detail ? `${e.message} ${e.detail}` : (e as Error).message;
+    await prisma.siteAudit.update({ where: { id: auditId }, data: { aiSummaryError: (msg || "AI summary failed.").slice(0, 300) } });
   }
 }
 

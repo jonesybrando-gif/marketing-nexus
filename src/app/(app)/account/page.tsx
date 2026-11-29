@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth";
 import { ROLE_LABEL } from "@/lib/team-policy";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PasswordForm, ProfileForm } from "./forms";
+import { PageHeader } from "@/components/ui/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +15,7 @@ export default async function AccountPage() {
   const staff = u.role !== "CLIENT_USER";
   return (
     <div className="mx-auto flex max-w-[800px] flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
-        <p className="text-sm text-text-2">{u.email} · {ROLE_LABEL[u.role]}</p>
-      </div>
+      <PageHeader title="Your account" meta={`${u.email} · ${ROLE_LABEL[u.role]}`} className="mb-0" />
       <Card>
         <CardHeader><CardTitle>Profile{staff ? " and notifications" : ""}</CardTitle></CardHeader>
         <CardContent><ProfileForm name={u.name} staff={staff} emailAlerts={u.emailAlerts} dailySummary={u.dailySummary} /></CardContent>

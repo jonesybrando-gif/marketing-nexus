@@ -10,6 +10,7 @@ import { getAgencyTemplate } from "@/server/report-templates";
 import { saveAgencyTemplateAction } from "@/server/report-template-actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TemplateForm } from "@/components/reports/template-form";
+import { aiConfigured } from "@/server/ai/assistant";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export default async function ReportSettingsPage() {
           Branding (logo, color, header and footer) comes from the “Branding” tab.
         </CardDescription>
       </CardHeader>
-      <CardContent><TemplateForm template={template} action={saveAgencyTemplateAction} submitLabel="Save default layout" /></CardContent>
+      <CardContent><TemplateForm template={template} action={saveAgencyTemplateAction} submitLabel="Save default layout" aiOn={aiConfigured()} admin /></CardContent>
     </Card>
     </>
   );
