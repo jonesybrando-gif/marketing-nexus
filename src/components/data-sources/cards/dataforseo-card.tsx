@@ -4,14 +4,14 @@ import { agencyDataForSeoConnection, dataForSeoBalance, formatUsd } from "@/serv
 import { serpCheckPriceUsd } from "@/server/data-sources/dataforseo/pricing";
 import { rankCostEstimate } from "@/lib/rankings";
 import { relativeTime } from "@/lib/time";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Badge } from "@/components/ui/badge";
 import { DataForSeoConnectForm, DataForSeoDisconnectButton, SiteAuditCapForm } from "../dataforseo-forms";
 import { monthSpend } from "@/server/site-audit/jobs";
 
 const STATUS: Record<string, { label: string; variant: "good" | "critical" | "warning" | "neutral" }> = {
   ACTIVE: { label: "Connected", variant: "good" },
-  NEEDS_REAUTH: { label: "Needs reconnecting", variant: "critical" },
+  NEEDS_REAUTH: { label: "Reconnect required", variant: "critical" },
   PENDING_APPROVAL: { label: "Pending", variant: "warning" },
 };
 
@@ -37,23 +37,11 @@ export async function DataForSeoCard() {
   const price = serpCheckPriceUsd();
   const monthly = rankCostEstimate(keywords, price).perMonth;
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Rank tracking &amp; site audits (DataForSEO)</CardTitle>
-          {badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : <Badge variant="neutral">Not connected</Badge>}
-        </div>
-        <CardDescription>
-          Exact daily Google positions for each client&apos;s keywords, checked once a day through the official DataForSEO SERP API (Standard queue,
-          about {formatUsd(price, 4)} per check, billed by DataForSEO). Each keyword is tracked per location and device. Set up keywords per client under Setup → Keyword rankings.
-          The same login runs Site Auditor crawls (On-Page API) from each client&apos;s Site Audit tab.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">
+    <div className="flex flex-col gap-3 text-sm">
         {conn && (
           <div className="rounded-lg border border-border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">{conn.label}</span>
+              <span className="flex items-center gap-2"><span className="font-medium">{conn.label}</span>{badge && <Badge variant={badge.variant}>{badge.label}</Badge>}</span>
               {conn.status === "ACTIVE" && (
                 <span className="text-xs text-text-2">
                   Balance <span className={`font-semibold tabular ${balance !== null && balance < 1 ? "text-critical-ink" : "text-text"}`}>{formatUsd(balance)}</span>
@@ -76,9 +64,15 @@ export async function DataForSeoCard() {
         {admin ? (
           <DataForSeoConnectForm reconnect={!!conn} defaultLogin={conn?.label} />
         ) : (
-          !conn && <p className="text-xs text-text-2">Ask an administrator to connect DataForSEO.</p>
+          !conn && <p className="text-sm text-text-2">Ask an administrator to connect DataForSEO.</p>
         )}
-      </CardContent>
-    </Card>
+      <Disclosure summary="Technical details">
+        <p className="rounded-md bg-surface-2 p-3 text-xs text-text-2">
+          Exact daily Google positions for each client&apos;s keywords, checked once a day through the official DataForSEO SERP API (Standard queue,
+          about {formatUsd(price, 4)} per check, billed by DataForSEO). Each keyword is tracked per location and device. Set up keywords per client under the client&apos;s Settings › Keyword tracking.
+          The same login runs Site Auditor crawls (On-Page API) from each client&apos;s Site Audit tab.
+        </p>
+      </Disclosure>
+    </div>
   );
 }

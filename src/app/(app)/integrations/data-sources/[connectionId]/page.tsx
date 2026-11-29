@@ -13,6 +13,9 @@ import { DATA_ASSET_KIND_LABEL, DATA_SOURCE_PROVIDER_LABEL } from "@/components/
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Choose what to monitor" };
 
+/** The management view each provider's back link returns to. */
+const PROVIDER_KEY = { GOOGLE: "google", META_ORGANIC: "meta-organic", CALLRAIL: "callrail", DATAFORSEO: "dataforseo" } as const;
+
 type MaybeWithWarnings = DataSourceAdapter & {
   listAssetsWithWarnings?: (ctx: Parameters<DataSourceAdapter["listAssets"]>[0]) => Promise<{ assets: RemoteAsset[]; warnings: string[] }>;
 };
@@ -78,7 +81,7 @@ export default async function DataSourceConnectionPage({ params }: { params: Pro
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
       <div>
-        <Link href="/integrations" className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> Integrations</Link>
+        <Link href={`/integrations/${PROVIDER_KEY[connection.provider]}`} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {providerLabel}</Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{providerLabel}: {connection.label}</h1>
         <p className="text-sm text-text-2">Choose what to monitor and which client each belongs to.</p>
       </div>

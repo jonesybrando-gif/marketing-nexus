@@ -11,6 +11,8 @@ import { saveAgencyTemplateAction } from "@/server/report-template-actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TemplateForm } from "@/components/reports/template-form";
 import { aiConfigured } from "@/server/ai/assistant";
+import { Disclosure } from "@/components/ui/disclosure";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const dynamic = "force-dynamic";
 
@@ -21,11 +23,11 @@ export default async function ReportSettingsPage() {
     <>
     <Card>
       <CardHeader>
-        <CardTitle>Scheduled reports</CardTitle>
-        <CardDescription>Clients whose report is emailed automatically. Set one up from a client&apos;s Share report → Share link page.</CardDescription>
+        <CardTitle>Report schedules</CardTitle>
+        <CardDescription>Set one up from a client&apos;s Share › Schedule reports.</CardDescription>
       </CardHeader>
       {schedules.length === 0 ? (
-        <CardContent className="text-sm text-text-3">No scheduled reports yet.</CardContent>
+        <CardContent><EmptyState kind="not-configured" size="sm" message="No automatic reports yet." /></CardContent>
       ) : (
         <Table>
           <THead>
@@ -46,16 +48,10 @@ export default async function ReportSettingsPage() {
       )}
       <div className="h-3" />
     </Card>
-    <Card>
-      <CardHeader>
-        <CardTitle>Default client report</CardTitle>
-        <CardDescription>
-          Every client report uses this layout unless the client has its own (open the client and choose “Customize report”).
-          Branding (logo, color, header and footer) comes from the “Branding” tab.
-        </CardDescription>
-      </CardHeader>
-      <CardContent><TemplateForm template={template} action={saveAgencyTemplateAction} submitLabel="Save default layout" aiOn={aiConfigured()} admin /></CardContent>
-    </Card>
+    <Disclosure variant="card" headingLevel={2} summary="Default report layout" hint="Used unless a client has its own">
+      <p className="mb-4 text-xs text-text-3">Branding comes from Agency branding. To give one client its own layout, open the client and choose “Customize report”.</p>
+      <TemplateForm template={template} action={saveAgencyTemplateAction} submitLabel="Save default layout" aiOn={aiConfigured()} admin />
+    </Disclosure>
     </>
   );
 }

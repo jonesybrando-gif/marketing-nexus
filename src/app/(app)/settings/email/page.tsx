@@ -9,13 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { emailFailureReason, kindLabel } from "./reasons";
+import { InfoTip } from "@/components/ui/info-tip";
+import { Disclosure } from "@/components/ui/disclosure";
 
 export const dynamic = "force-dynamic";
 
 const STATUS = {
   SENT: { label: "Sent", variant: "good" },
   FAILED: { label: "Failed", variant: "critical" },
-  NOT_CONFIGURED: { label: "Not sent — no email provider", variant: "warning" },
+  NOT_CONFIGURED: { label: "Not sent: email not set up", variant: "warning" },
 } as const;
 
 const STATUS_FILTER: { value: EmailStatus; label: string }[] = [
@@ -69,13 +71,25 @@ export default async function EmailLogPage({ searchParams }: { searchParams: Pro
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Email log</CardTitle>
-        <CardDescription>
-          {emailConfigured()
-            ? "Email is sent through Resend or the SMTP server in SMTP_URL, from EMAIL_FROM."
-            : "No email provider is configured (set RESEND_API_KEY or SMTP_URL, and EMAIL_FROM). Emails are recorded here but not delivered."}{" "}
-          One-time links are removed from stored copies.
-        </CardDescription>
+        <CardTitle className="flex items-center gap-1.5">
+          Email history
+          <InfoTip label="Email history" text="One-time links are removed from stored copies. Failed emails aren't retried automatically and can't be resent from here; for invitations and password resets, use Resend in Team and permissions." />
+        </CardTitle>
+        {emailConfigured() ? (
+          <CardDescription>Every email the app sent or tried to send.</CardDescription>
+        ) : (
+          <CardDescription className="text-warning-ink">Email isn&apos;t set up, so emails are recorded here but not delivered.</CardDescription>
+        )}
+        {emailConfigured() && (
+          <Disclosure summary="Technical details">
+            <p className="text-xs text-text-3">Sent through Resend or the SMTP server in SMTP_URL, from EMAIL_FROM.</p>
+          </Disclosure>
+        )}
+        {!emailConfigured() && (
+          <Disclosure summary="Technical details">
+            <p className="text-xs text-text-3">Set RESEND_API_KEY or SMTP_URL, and EMAIL_FROM, on the server.</p>
+          </Disclosure>
+        )}
       </CardHeader>
 
       <form method="get" className="flex flex-wrap items-end gap-3 px-5 pb-4" role="search" aria-label="Filter emails">
@@ -144,7 +158,6 @@ export default async function EmailLogPage({ searchParams }: { searchParams: Pro
           </TBody>
         </Table>
       </div>
-      <p className="px-5 pt-3 text-xs text-text-3">Failed emails aren&apos;t retried automatically, and there&apos;s no resend button yet. For invitations and password resets, use Resend on the Team tab.</p>
       <div className="h-3" />
     </Card>
   );

@@ -25,7 +25,7 @@ export function BrandingForm({ values }: { values: BrandingValues }) {
       <Card>
         <CardHeader>
           <CardTitle>Agency branding</CardTitle>
-          <CardDescription>Shown in the app, the client portal, shared report links and PDF reports.</CardDescription>
+          <CardDescription>Shown in the app, client portal, shared links and PDFs.</CardDescription>
         </CardHeader>
         <CardContent>
           <BrandingFields values={values} />

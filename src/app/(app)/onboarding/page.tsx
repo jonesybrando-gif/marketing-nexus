@@ -8,7 +8,7 @@ import { loadClientReport } from "@/server/client-report";
 import { automaticSummary } from "@/server/exec-summary";
 import { aiConfigured } from "@/server/ai/assistant";
 import { CONNECTION_STATE, type ConnectionState } from "@/lib/connection-state";
-import { shouldPoll } from "@/lib/onboarding";
+import { milestoneOf, onboardingMilestones, shouldPoll, type OnboardingStepKey } from "@/lib/onboarding";
 import { formatMoney } from "@/lib/money";
 import { relativeTime } from "@/lib/time";
 import { PLATFORM_LABEL } from "@/lib/platforms";
@@ -19,6 +19,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/platform-badge";
 import { RefreshAccountButton } from "@/components/refresh-account-button";
 import { cn } from "@/components/ui/cn";
+import { StatusLabel } from "@/components/ui/status-label";
+import { EmptyState } from "@/components/ui/empty-state";
 import { AccountPicker, AutoRefresh, BudgetForm } from "./forms";
 import { skipFirstBudgetAction } from "./actions";
 
@@ -46,7 +48,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         <Link href="/dashboard" className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" aria-hidden /> Home</Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{progress.finished ? `${client!.name} is set up` : "Set up your first client"}</h1>
         <p className="text-sm text-text-2">
-          {progress.finished ? "Your first client report is ready to look at and share." : "A few short steps to a live client report. Progress saves as you go, so you can leave and come back."}
+          {progress.finished ? "Your first report is ready." : "Three milestones to a live client report. Progress saves as you go."}
         </p>
       </div>
 
@@ -56,7 +58,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         </Banner>
       )}
 
-      <Stepper steps={progress.steps} />
+      <Stepper progress={progress} />
 
       {current === "connect" && <ConnectStep state={state} />}
       {current === "account" && <AccountStep agencyId={user.agencyId} state={state} />}
@@ -74,27 +76,30 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   );
 }
 
-function Stepper({ steps }: { steps: OnboardingState["progress"]["steps"] }) {
+/** Connect, Configure, Discover: the same six steps, grouped (brief section 18). */
+function Stepper({ progress }: { progress: OnboardingState["progress"] }) {
+  const milestones = onboardingMilestones(progress);
   return (
     <nav aria-label="Setup progress">
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {steps.map((s, i) => (
+      <ol className="grid gap-2 sm:grid-cols-3">
+        {milestones.map((m, i) => (
           <li
-            key={s.key}
-            aria-current={s.status === "current" ? "step" : undefined}
-            className={cn(
-              "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs",
-              s.status === "current" ? "border-brand bg-surface" : "border-border bg-surface",
-            )}
+            key={m.key}
+            aria-current={m.status === "current" ? "step" : undefined}
+            className={cn("flex items-start gap-2.5 rounded-lg border bg-surface px-3 py-2.5", m.status === "current" ? "border-brand" : "border-border")}
           >
-            {s.status === "done" ? (
-              <CheckCircle2 className="mt-px h-4 w-4 shrink-0 text-good-ink" aria-hidden />
+            {m.status === "done" ? (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-good-ink" aria-hidden />
             ) : (
-              <span aria-hidden className={cn("mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold", s.status === "current" ? "bg-brand text-brand-ink" : "bg-surface-2 text-text-3")}>{i + 1}</span>
+              <span aria-hidden className={cn("mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold", m.status === "current" ? "bg-brand text-brand-ink" : "bg-surface-2 text-text-3")}>{i + 1}</span>
             )}
             <span className="min-w-0">
-              <span className={cn("block font-medium", s.status === "todo" ? "text-text-3" : "text-text")}>{s.title}</span>
-              <span className="block text-text-3">{s.status === "done" ? "Done" : s.status === "skipped" ? "Skipped for now" : s.status === "current" ? "Now" : "To do"}</span>
+              <span className={cn("block text-sm font-semibold", m.status === "todo" ? "text-text-3" : "text-text")}>
+                {m.title} <span className="sr-only">({m.status === "done" ? "done" : m.status === "current" ? "in progress" : "to do"})</span>
+              </span>
+              <span className="block type-small text-text-3">
+                {m.steps.map((st) => (st.status === "skipped" ? `${st.title} (skipped)` : st.title)).join(" · ")}
+              </span>
             </span>
           </li>
         ))}
@@ -103,13 +108,14 @@ function Stepper({ steps }: { steps: OnboardingState["progress"]["steps"] }) {
   );
 }
 
-function StepCard({ n, title, description, children }: { n: number; title: string; description: string; children: React.ReactNode }) {
+function StepCard({ step, title, description, children }: { step: OnboardingStepKey; title: string; description?: string; children: React.ReactNode }) {
+  const m = milestoneOf(step);
   return (
     <Card>
       <CardHeader>
-        <p className="text-xs font-medium text-text-3">Step {n} of 6</p>
+        <p className="text-xs font-medium text-text-3">{m.title}{m.count > 1 && ` · step ${m.index} of ${m.count}`}</p>
         <CardTitle className="text-lg">{title}</CardTitle>
-        <CardDescription className="text-sm text-text-2">{description}</CardDescription>
+        {description && <CardDescription className="text-sm text-text-2">{description}</CardDescription>}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -120,51 +126,61 @@ function StepCard({ n, title, description, children }: { n: number; title: strin
 
 function PlatformRow({ p, primary }: { p: OnboardingPlatform; primary: boolean }) {
   let action: React.ReactNode = null;
-  let note: string = CONNECTION_STATE[p.state].description;
+  let note: string | null = null;
   if (p.connectVia) {
-    note = p.state === "coming_soon" ? "Available once Google Ads can be connected." : "Uses your Google Ads login. Tick Local Services Ads when you pick the account.";
-  } else if (p.state === "coming_soon") {
-    note = "Not available to connect yet.";
+    note = "Uses your Google Ads login: tick Local Services Ads when you pick the account.";
   } else if (p.slug && p.canConnect && (p.state === "not_connected" || p.state === "needs_attention")) {
     action = (
       <a href={connectHref(p.slug)} className={buttonVariants({ variant: primary ? "default" : "outline", size: primary ? "default" : "sm" })}>
         {p.state === "needs_attention" ? "Reconnect" : `Connect ${p.label}`}
       </a>
     );
-    if (p.state === "not_connected") note = primary ? "Sign in with your manager (MCC) login or any login that can see the client's account." : "Sign in with a login that can see the client's ad account.";
+    if (p.state === "not_connected" && primary) note = "Use your manager (MCC) login or any login that can see the client's account.";
   }
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
       <PlatformIcon platform={p.platform} size="md" />
       <div className="min-w-0 flex-1 basis-56">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{p.label} <StateBadge state={p.state} /></p>
-        <p className="text-xs text-text-3">{note}</p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{p.label} {p.awaitingApproval ? <StatusLabel tone="warning">Awaiting approval</StatusLabel> : <StateBadge state={p.state} />}</p>
+        {note && <p className="text-xs text-text-3">{note}</p>}
       </div>
       {action}
     </li>
   );
 }
 
+/** Platforms offered now, and the ones that can't be connected yet (listed apart, clearly labelled). */
+function splitPlatforms(platforms: OnboardingPlatform[]) {
+  const unavailable = (p: OnboardingPlatform) => p.state === "coming_soon";
+  return { offered: platforms.filter((p) => !unavailable(p)), later: platforms.filter(unavailable) };
+}
+
 function ConnectStep({ state }: { state: OnboardingState }) {
   const meta = state.platforms.find((p) => p.platform === "META_ADS");
+  const { offered, later } = splitPlatforms(state.platforms);
   return (
-    <StepCard n={1} title="Connect an ad platform" description="Start with Google Ads. Marketing Nexus only reads reporting data; it never changes campaigns or budgets.">
+    <StepCard step="connect" title="Connect an ad account" description="Read-only: we never change campaigns or budgets.">
       {state.demoClients > 0 && (
         <Banner tone="info" className="mb-4">
-          Your {state.demoClients} demo client{state.demoClients === 1 ? "" : "s"} use sample data. Connect a real ad account to set up a real client.
+          Your {state.demoClients} demo client{state.demoClients === 1 ? "" : "s"} use sample data. Connect a real account to set up a real client.
         </Banner>
       )}
-      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-        {state.platforms.map((p) => <PlatformRow key={p.platform} p={p} primary={p.platform === "GOOGLE_ADS"} />)}
-      </ul>
-      {!state.platforms.some((p) => p.canConnect) && (
-        <p className="mt-3 text-xs text-text-3">
-          No ad platform can be connected on this server yet: its API credentials still need setting up. See the technical setup notes on <Link href="/integrations" className="text-brand-text hover:underline">Connections</Link>.
+      {offered.length > 0 ? (
+        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+          {offered.map((p) => <PlatformRow key={p.platform} p={p} primary={p.platform === "GOOGLE_ADS"} />)}
+        </ul>
+      ) : (
+        <EmptyState kind="unavailable" size="sm" message="No ad platform can be connected yet." action={{ href: "/integrations", label: "Connections" }} />
+      )}
+      {later.length > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-2">
+          <StatusLabel tone="unavailable">Coming soon</StatusLabel>
+          <span>{later.map((p) => p.label).join(", ")}</span>
         </p>
       )}
       {meta?.canConnect && (
         <p className="mt-3 text-xs text-text-3">
-          Using a Meta Business Manager system-user token? Paste it on <Link href="/integrations" className="text-brand-text hover:underline">Connections</Link>, then come back here.
+          Using a Meta system-user token? Paste it on <Link href="/integrations/meta-ads" className="text-brand-text hover:underline">Connections</Link>, then come back.
         </p>
       )}
     </StepCard>
@@ -177,7 +193,7 @@ async function AccountStep({ agencyId, state }: { agencyId: string; state: Onboa
   const logins = await listPickableAccounts(agencyId, state.logins);
   const connectable = state.platforms.filter((p) => p.slug && p.canConnect);
   return (
-    <StepCard n={2} title="Pick the client's ad account" description="Choose the account for your first client. We'll create the client from it; you can rename it.">
+    <StepCard step="account" title="Pick the client's ad account" description="We'll create the client from it; you can rename it.">
       <AccountPicker logins={logins} unlinkedClients={state.unlinkedClients} />
       {connectable.length > 0 && (
         <p className="mt-4 text-xs text-text-3">
@@ -205,7 +221,7 @@ function BudgetStep({ client }: { client: OnboardingClient }) {
     : null;
   const importing = shouldPoll(client.syncState);
   return (
-    <StepCard n={3} title={`Set ${client.name}'s monthly budget`} description="Pacing, alerts and the Daily Action Center compare spend against this. You can change it anytime.">
+    <StepCard step="budget" title={`Set ${client.name}'s monthly budget`} description="Budgets and alerts compare spend against this. Change it anytime.">
       <BudgetForm clientId={client.id} currency={client.currency} monthLabel={client.month.label} suggestion={suggestion} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <p className="flex items-center gap-2 text-xs text-text-3">
@@ -299,7 +315,7 @@ function SyncStep({ client, compact = false }: { client: OnboardingClient; compa
     );
   }
   return (
-    <StepCard n={4} title="First sync" description={`Importing about 13 months of ${client.name}'s history. Most accounts finish in a few minutes.`}>
+    <StepCard step="sync" title="First sync" description="Importing about 13 months of history. Usually a few minutes.">
       {body}
     </StepCard>
   );
@@ -321,7 +337,7 @@ async function InsightStep({ client }: { client: OnboardingClient }) {
   const insight = client.hasData ? await firstInsight(client.id) : null;
   const ai = aiConfigured();
   return (
-    <StepCard n={5} title="First insight" description="The Report opens with a summary written from the synced figures.">
+    <StepCard step="insight" title="First insight">
       {insight ? (
         <figure className="rounded-lg border border-border bg-surface-2/50 px-4 py-3">
           <figcaption className="mb-1 text-xs font-medium text-text-3">Automatic summary for the report&apos;s default date range</figcaption>
@@ -329,12 +345,12 @@ async function InsightStep({ client }: { client: OnboardingClient }) {
         </figure>
       ) : (
         <p className="text-sm text-text-2">
-          {client.hasData ? "The summary is ready on the Report." : "There's no spend or activity in this account's history yet, so there's nothing to summarize. The summary fills in once the account has activity."}
+          {client.hasData ? "The summary is ready on the Report." : "No spend or activity yet, so there's nothing to summarize."}
         </p>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link href={`/clients/${client.id}`} className={buttonVariants()}>Open the report <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-        <span className="text-xs text-text-3">{ai ? "AI summaries are available: the report writes one when its layout asks for it." : "AI insights are currently unavailable, so the report uses this automatic summary."}</span>
+        {!ai && <span className="text-xs text-text-3">AI insights are currently unavailable, so the report uses this automatic summary.</span>}
       </div>
     </StepCard>
   );
@@ -344,7 +360,7 @@ async function InsightStep({ client }: { client: OnboardingClient }) {
 
 function ReportStep({ client }: { client: OnboardingClient }) {
   return (
-    <StepCard n={6} title="Preview the client report" description="The Report tab is what your client sees when you share it: same figures, without your agency controls.">
+    <StepCard step="report" title="Preview the client report" description="What your client sees when you share it.">
       <div className="flex flex-wrap items-center gap-3">
         <Link href={`/clients/${client.id}`} className={buttonVariants({ variant: "outline" })}>Preview {client.name}&apos;s report</Link>
         <Link href={`/clients/${client.id}/share`} className={buttonVariants({ variant: "outline" })}>Share with the client</Link>
@@ -371,7 +387,7 @@ async function NextSteps({ agencyId, client }: { agencyId: string; client: Onboa
     <Card>
       <CardHeader>
         <CardTitle>Next steps (optional)</CardTitle>
-        <CardDescription>None of these are needed for your first report.</CardDescription>
+        <CardDescription>Not needed for your first report.</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="grid gap-px sm:grid-cols-2">

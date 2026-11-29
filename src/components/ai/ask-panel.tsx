@@ -4,6 +4,11 @@ import { useState, useTransition } from "react";
 import { MessageSquare } from "lucide-react";
 import { askQuestionAction } from "@/server/ai/actions";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
+
+/** The four everyday questions (brief section 19), asked only when chosen. */
+const QUESTIONS = ["What changed this month?", "How is this client performing?", "What should I investigate?", "What should I tell the client?"];
 
 const EXAMPLES = [
   "What are the top performing headlines?",
@@ -28,6 +33,14 @@ function AnswerText({ text }: { text: string }) {
         return <p key={i} className="whitespace-pre-line">{b}</p>;
       })}
     </div>
+  );
+}
+
+function Chip({ text, disabled, onAsk }: { text: string; disabled: boolean; onAsk: () => void }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onAsk} className="min-h-11 rounded-full border border-border px-3 py-1 text-xs text-text-2 hover:bg-surface-2 hover:text-text disabled:opacity-50 md:min-h-8">
+      {text}
+    </button>
   );
 }
 
@@ -66,7 +79,7 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(question); } }}
           rows={2}
           maxLength={500}
-          placeholder={turns.length ? "Ask a follow-up…" : "e.g. What are the top performing headlines?"}
+          placeholder={turns.length ? "Ask a follow-up…" : "e.g. What changed this month?"}
           className="w-full resize-y rounded-md border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           aria-label="Question for the AI assistant"
         />
@@ -77,15 +90,21 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
         </div>
       </form>
       {turns.length === 0 && (
-        <div className="flex flex-wrap gap-2">
-          {EXAMPLES.map((ex) => (
-            <button key={ex} type="button" disabled={pending} onClick={() => { setQuestion(ex); ask(ex); }} className="rounded-full border border-border px-3 py-1 text-xs text-text-2 hover:bg-surface-2 hover:text-text disabled:opacity-50">
-              {ex}
-            </button>
-          ))}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            {QUESTIONS.map((q) => <Chip key={q} text={q} disabled={pending} onAsk={() => { setQuestion(q); ask(q); }} />)}
+          </div>
+          <Disclosure summary="More examples">
+            <div className="flex flex-wrap gap-2">
+              {EXAMPLES.map((ex) => <Chip key={ex} text={ex} disabled={pending} onAsk={() => { setQuestion(ex); ask(ex); }} />)}
+            </div>
+          </Disclosure>
         </div>
       )}
-      <p className="text-xs text-text-3">Answers use this page&apos;s date range. For ads, headlines, keywords and search terms the assistant reads live data from Google Ads and Meta (read-only). Check before acting; only your team sees this.</p>
+      <p className="flex items-center gap-1 text-xs text-text-3">
+        Uses this page&apos;s date range. Check before acting.
+        <InfoTip label="Answers" text="For ads, headlines, keywords and search terms the assistant reads live data from Google Ads and Meta (read-only). Only your team sees answers." />
+      </p>
     </section>
   );
 }

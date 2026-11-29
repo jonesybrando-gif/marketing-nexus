@@ -13,6 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { stopTrackingAction } from "./actions";
+import { InfoTip } from "@/components/ui/info-tip";
 import { RemoveAccountButton, StopTrackingButton } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -47,9 +48,9 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
   return (
     <div className="mx-auto flex max-w-[1000px] flex-col gap-6">
       <div>
-        <Link href={back} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}</Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Ad accounts</h1>
-        <p className="text-sm text-text-2">Each platform links to one of {client.name}&apos;s ad accounts. Marketing Nexus only reads reporting data; it never changes campaigns or budgets.</p>
+        <Link href={back} className="inline-flex min-h-8 items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" aria-hidden /> {client.name}</Link>
+        <h1 className="type-page-title text-text">Ad accounts</h1>
+        <p className="type-small text-text-2">Read-only: we never change campaigns or budgets.</p>
       </div>
       {sp.linked && (
         <p className="rounded-lg border border-border bg-good-bg px-4 py-3 text-sm text-good-ink" role="status">
@@ -65,8 +66,7 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
         return (
           <Card key={s.platform}>
             <CardHeader>
-              <CardTitle>{PLATFORM_LABEL[s.platform]}</CardTitle>
-              <CardDescription>{s.note}</CardDescription>
+              <CardTitle className="flex items-center gap-1.5">{PLATFORM_LABEL[s.platform]} <InfoTip label={`${PLATFORM_LABEL[s.platform]} login`} text={s.note} /></CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               {linked.length === 0 ? (
@@ -97,7 +97,7 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
                 !admin ? (
                   <p className="text-xs text-text-3">An agency administrator can connect or change this account.</p>
                 ) : !ready ? (
-                  <p className="text-xs text-warning-ink">Waiting for API credentials. See <Link className="underline" href="/integrations">Integrations</Link>.</p>
+                  <p className="text-xs text-text-2">Coming soon: not available to connect yet. See <Link className="underline" href={`/integrations/${slug}`}>Connections</Link>.</p>
                 ) : (
                   <div className="flex flex-wrap items-end gap-3">
                     <a href={`/api/integrations/${slug}/connect?client=${id}`} className={buttonVariants()}>
@@ -122,7 +122,7 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
         <Card>
           <CardHeader>
             <CardTitle>Stopped tracking</CardTitle>
-            <CardDescription>These accounts no longer sync. Their history still counts in past months. Remove one to delete it and its history from {client.name}.</CardDescription>
+            <CardDescription>No longer syncing; history still counts in past months. Removing one deletes its history.</CardDescription>
           </CardHeader>
           <CardContent>
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">

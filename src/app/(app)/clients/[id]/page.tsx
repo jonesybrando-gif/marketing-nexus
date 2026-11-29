@@ -2,11 +2,9 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { linkedSources } from "@/server/dashboards/sources";
 import type { Metadata } from "next";
-import { CalendarClock, ChevronRight, Gauge, LayoutDashboard, Sparkles, StickyNote, Download, Database, FileSliders, FileText, Link2, ListChecks, Mail, Plug, Search, Share2, Wallet } from "lucide-react";
-import { ClientInsightCards } from "@/components/ai/insight-cards";
-import { SummaryRow } from "@/components/ai/summary-row";
-import { AskPanel } from "@/components/ai/ask-panel";
-import { aiConfigured } from "@/server/ai/assistant";
+import { CalendarClock, ChevronRight, StickyNote, Download, FileSliders, FileText, Link2, Mail, Share2, Wallet } from "lucide-react";
+import { ClientInsightsPanel } from "@/components/ai/client-insights-panel";
+import { ClientSettingsPanel } from "@/components/client-settings/client-settings-panel";
 import { requireClientView, userCanEditClient, visibleClientsWhere } from "@/server/access";
 import { withRememberedRange } from "@/server/remembered-range";
 import { shortRangeLabel, withReportQuery } from "@/lib/client-nav";
@@ -26,15 +24,14 @@ import { ClientReportHeader } from "@/components/reports/client-report-header";
 import { ActionButton } from "@/components/action-button";
 import { ChartNoteForm } from "./notes-form";
 import { deleteChartNoteAction } from "./notes-actions";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { SectionSkeleton } from "@/components/ui/skeleton";
 import { ClientDashboardsTab } from "@/components/dashboards/client-dashboards-tab";
 import { ClientReportTab } from "@/components/dashboards/client-report-tab";
 import { ClientBudgetTable } from "./client-budget-table";
 import { ClientFacingDashboards } from "@/components/dashboards/dashboard-section";
-import { ConnectedDataSection } from "@/components/dashboards/connected-data-section";
 import { listClientDashboards } from "@/server/dashboards/access";
-import { DataFreshness, HistorySection, NoAccountsState, PlatformSection } from "@/components/reports/report-sections";
+import { DataFreshness, HistorySection, NoAccountsState } from "@/components/reports/report-sections";
 import { PaidMediaTab } from "@/components/reports/paid-media-tab";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { ClientLogo } from "@/components/client-logo";
@@ -347,58 +344,33 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       )}
 
       {tab === "insights" && staff && (
-        // One place for every AI-written insight. The full executive summary lives on the Report tab.
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5"><Sparkles className="h-4 w-4 text-brand-text" aria-hidden /> Insights</CardTitle>
-            <CardDescription>Ask about this client, and review AI suggestions with the figures behind them. Suggestions and answers stay with your team.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-6">
-            <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-              <WithReport report={loadFull()}>{(rep) => <SummaryRow rep={rep} reportHref={tabHref("report")} />}</WithReport>
-            </Suspense>
-            {aiConfigured() && <AskPanel clientId={id} query={sp} />}
-            <div className="border-t border-border pt-5">
-              <Suspense fallback={<SectionSkeleton cards={2} tallFirst={false} />}>
-                <ClientInsightCards user={user} clientId={id} query={sp} status={sp.status} reviewId={sp.review} />
-              </Suspense>
-            </div>
-          </CardContent>
-        </Card>
+        // One place for every AI-written insight (content: components/ai/client-insights-panel.tsx).
+        <ClientInsightsPanel user={user} clientId={id} query={sp} status={sp.status} reviewId={sp.review} report={loadFull()} hrefs={{ report: tabHref("report"), email: keep(`${base}/email`), share: keep(`${base}/share`) }} />
       )}
 
       {tab === "settings" && staff && (
-        <>
-          <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-            <WithReport report={loadFull()}>
-              {(rep) => (
-                <>
-                  <PlatformSection rep={rep} staff status title="Data and connections" />
-                  <ConnectedDataSection rep={rep} canEdit={canEdit} query={sp} />
-                </>
-              )}
-            </WithReport>
-          </Suspense>
-          {/* The one place to configure this client. Sending and downloading live in the Share button. */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { href: keep(`${base}/accounts`), Icon: Plug, title: "Ad accounts", body: "Link or unlink this client's Google, Meta, Microsoft and other ad accounts." },
-              { href: "/integrations", Icon: Database, title: "Connected accounts", body: "Link CallRail, Google Analytics, Search Console, Business Profile and social pages to this client (in Settings › Connections)." },
-              { href: keep(`${base}/campaigns`), Icon: ListChecks, title: "Campaigns to track", body: "Choose which campaigns count in reports, pacing and alerts." },
-              { href: keep(`${base}/budgets`), Icon: Wallet, title: "Budgets", body: "Monthly budgets, how they're split and when pacing warns you." },
-              { href: keep(`${base}/report`), Icon: FileSliders, title: "Report layout, logo & goal", body: "The client's logo and goal, the figures and sections they see, and the default date range." },
-              { href: keep(`${base}/rankings`), Icon: Search, title: "Keyword rankings", body: "Daily Google positions for the client's keywords." },
-              { href: tabHref("audit"), Icon: Gauge, title: "Site Audit", body: "Scheduled website crawls: health score, technical SEO issues and how to fix them." },
-              { href: tabHref("insights"), Icon: Sparkles, title: "Insights", body: "Ask about this client, and review AI suggestions with the figures behind them." },
-              { href: tabHref("dashboards"), Icon: LayoutDashboard, title: "Next steps & extra dashboards", body: "Agreed next steps, and any custom dashboards beyond the Report." },
-            ].map(({ href, Icon, title, body }) => (
-              <Link key={title} href={href} className="flex min-h-10 flex-col gap-1 rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
-                <span className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-text-2" aria-hidden /> {title}</span>
-                <span className="text-xs text-text-3">{body}</span>
-              </Link>
-            ))}
-          </div>
-        </>
+        // The one place to configure this client (content: components/client-settings/client-settings-panel.tsx).
+        <ClientSettingsPanel
+          rep={rep}
+          staff={staff}
+          links={{
+            accounts: keep(`${base}/accounts`),
+            connections: "/integrations",
+            campaigns: keep(`${base}/campaigns`),
+            budgets: keep(`${base}/budgets`),
+            rankings: keep(`${base}/rankings`),
+            audit: tabHref("audit"),
+            report: keep(`${base}/report`),
+            dashboards: tabHref("dashboards"),
+            insights: tabHref("insights"),
+            share: keep(`${base}/share#links`),
+            schedule: keep(`${base}/share#schedule`),
+            portal: keep(`${base}/share#portal`),
+            email: keep(`${base}/email`),
+            manage: "/clients?view=manage",
+            tabs: { paid: tabHref("paid"), seo: tabHref("seo"), analytics: tabHref("analytics"), callrail: tabHref("callrail"), report: tabHref("report") },
+          }}
+        />
       )}
     </>
   );

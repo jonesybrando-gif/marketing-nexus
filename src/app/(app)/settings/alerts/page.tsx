@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { AlertSettingsForm, SlackForm } from "./form";
 import { removeSlackWebhook } from "./actions";
 import { ActionButton } from "@/components/action-button";
+import { InfoTip } from "@/components/ui/info-tip";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +17,13 @@ export default async function AlertSettingsPage() {
     <>
     <Card>
       <CardHeader>
-        <CardTitle>Alert thresholds</CardTitle>
+        <CardTitle className="flex items-center gap-1.5">
+          Alerts
+          <InfoTip label="Who gets alerts" text={`Alerts go to administrators and each client's assigned managers, in the app and by email for anyone with email alerts on (My account). Daily summaries go out on weekdays from 7:00 (${agency.defaultTimezone}).`} />
+        </CardTitle>
         <CardDescription>
-          Alerts go to administrators and to the managers assigned to each client: in the app, and by email for anyone who keeps email alerts on (Your account).
-          Daily summaries go out on weekdays from 7:00 ({agency.defaultTimezone}).
-          {!emailConfigured() && " Email isn't configured yet (SMTP_URL, EMAIL_FROM), so emails are recorded in the Email log only."}
+          When to flag spending and data problems.
+          {!emailConfigured() && " Email isn't set up yet, so alert emails are only recorded in Email history."}
         </CardDescription>
       </CardHeader>
       <CardContent><AlertSettingsForm s={resolveAlertSettings(agency.alertSettings)} /></CardContent>
@@ -30,12 +33,12 @@ export default async function AlertSettingsPage() {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle>Slack</CardTitle>
-            <CardDescription>{agency.slackWebhookEnc ? "Connected: new alerts for every client are posted to your Slack channel after each check." : "Post new alerts to a Slack channel as well as in the app and by email."}</CardDescription>
+            <CardDescription>{agency.slackWebhookEnc ? "Connected: new alerts are posted to your channel." : "Also post new alerts to a Slack channel."}</CardDescription>
           </div>
           {agency.slackWebhookEnc && <ActionButton action={removeSlackWebhook} label="Disconnect Slack" confirm="Stop posting alerts to Slack?" />}
         </div>
       </CardHeader>
-      <CardContent>{agency.slackWebhookEnc ? <p className="text-sm text-text-2">To use a different channel, connect its webhook below; it replaces the current one.</p> : null}<div className={agency.slackWebhookEnc ? "mt-3" : ""}><SlackForm /></div></CardContent>
+      <CardContent><SlackForm replacing={!!agency.slackWebhookEnc} /></CardContent>
     </Card>
     </>
   );

@@ -10,6 +10,8 @@ import { SCHEDULE_RANGES, WEEKDAYS, type ScheduleFrequency, type ScheduleRange }
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
+import { Disclosure } from "@/components/ui/disclosure";
+import { parseRecipients } from "@/lib/report-schedule";
 
 export function CopyButton({ text, label = "Copy link" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -38,11 +40,7 @@ export function CreateShareLinkForm({ clientId, ranges }: { clientId: string; ra
   const form = useFormSubmit(action, state?.n);
   return (
     <div className="flex flex-col gap-4">
-      <form {...form} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px_160px_auto] sm:items-end">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="label">Name (optional)</Label>
-          <Input id="label" name="label" maxLength={80} placeholder="Defaults to the client and range, e.g. “Acme · Last month”" />
-        </div>
+      <form {...form} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[220px_160px_minmax(0,1fr)_auto] lg:items-end">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="range">Date range</Label>
           <Select id="range" name="range" defaultValue="template">
@@ -59,12 +57,18 @@ export function CreateShareLinkForm({ clientId, ranges }: { clientId: string; ra
             <option value="never">Never</option>
           </Select>
         </div>
-        <Button type="submit" disabled={pending}><Link2 className="h-4 w-4" aria-hidden /> {pending ? "Creating…" : "Create link"}</Button>
-        <div className="flex flex-col gap-1.5 sm:col-span-4 sm:max-w-sm">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="share-password">Password (optional)</Label>
-          <Input id="share-password" name="password" type="password" minLength={6} maxLength={200} autoComplete="new-password" placeholder="Leave blank for no password" />
-          <p className="text-xs text-text-3">Viewers enter it once per browser. Send it separately from the link.</p>
+          <Input id="share-password" name="password" type="password" minLength={6} maxLength={200} autoComplete="new-password" placeholder="No password" aria-describedby="share-password-hint" />
         </div>
+        <Button type="submit" disabled={pending} className="self-end"><Link2 className="h-4 w-4" aria-hidden /> {pending ? "Creating…" : "Create link"}</Button>
+        <p id="share-password-hint" className="text-xs text-text-3 sm:col-span-2 lg:col-span-4">Viewers enter the password once per browser. Send it separately from the link.</p>
+        <Disclosure summary="Link name" className="sm:col-span-2 lg:col-span-4">
+          <div className="flex max-w-md flex-col gap-1.5">
+            <Label htmlFor="label">Name (optional)</Label>
+            <Input id="label" name="label" maxLength={80} placeholder="e.g. “Acme · Last month”" />
+          </div>
+        </Disclosure>
       </form>
       {state?.error && <p className="text-sm text-critical-ink" role="alert">{state.error}</p>}
       {state?.url && (
@@ -140,12 +144,12 @@ export function ScheduleForm({ clientId, values, exists }: { clientId: string; v
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="recipients">Recipients</Label>
-        <Input id="recipients" name="recipients" defaultValue={values.recipients} placeholder="dana@client.com, ops@client.com" />
-        <p className="text-xs text-text-3">Separate addresses with commas. Sent at 8:00 in the client&apos;s time zone; replies go to the account manager.</p>
+        <Input id="recipients" name="recipients" defaultValue={values.recipients} placeholder="dana@client.com, ops@client.com" aria-describedby="recipients-hint" />
+        <p id="recipients-hint" className="text-xs text-text-3">Separate with commas. Sent at 8:00 client time; replies go to the account manager.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending}><CalendarClock className="h-4 w-4" aria-hidden /> {pending ? "Saving…" : exists ? "Save schedule" : "Create schedule"}</Button>
-        <Button type="button" variant="outline" disabled={testing} onClick={() => { const fd = new FormData(form.ref.current!); startTest(() => testAction(fd)); }} title="Send the report to these recipients now, without changing the schedule">
+        <Button type="button" variant="outline" disabled={testing} onClick={() => { const fd = new FormData(form.ref.current!); if (!confirmSend(String(fd.get("recipients") ?? ""))) return; startTest(() => testAction(fd)); }} title="Send the report to these recipients now, without changing the schedule">
           <Send className="h-4 w-4" aria-hidden /> {testing ? "Sending…" : "Send now"}
         </Button>
       </div>
@@ -153,6 +157,52 @@ export function ScheduleForm({ clientId, values, exists }: { clientId: string; v
       {state?.error && <p className="text-sm text-critical-ink" role="alert">{state.error}</p>}
       {testState?.ok && <p className="text-sm text-good-ink" role="status">{testState.ok}</p>}
       {testState?.error && <p className="text-sm text-critical-ink" role="alert">{testState.error}</p>}
+    </form>
+  );
+}
+
+/** Sending is immediate and can't be undone, so say who gets it first. */
+function confirmSend(raw: string): boolean {
+  const { emails } = parseRecipients(raw);
+  if (!emails.length) return true; // the server explains what's missing
+  return window.confirm(`Email the report PDF now to ${emails.length === 1 ? emails[0] : `${emails.length} recipients`}?`);
+}
+
+/**
+ * Send by email: the client-facing PDF with the summary in the message, once,
+ * now. Uses the same send as the schedule's "Send now"; no schedule is changed.
+ */
+export function SendNowForm({ clientId, recipients, ranges, defaultRange }: { clientId: string; recipients: string; ranges: ScheduleRange[]; defaultRange: ScheduleRange }) {
+  const [state, action, pending] = useActionState(sendScheduleNowAction.bind(null, clientId), undefined);
+  const form = useFormSubmit(action);
+  return (
+    <form
+      {...form}
+      onSubmit={(e) => {
+        if (!confirmSend(String(new FormData(e.currentTarget).get("recipients") ?? ""))) {
+          e.preventDefault();
+          return;
+        }
+        form.onSubmit?.(e);
+      }}
+      className="flex flex-col gap-4"
+    >
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="send-recipients">Recipients</Label>
+          <Input id="send-recipients" name="recipients" defaultValue={recipients} placeholder="dana@client.com, ops@client.com" aria-describedby="send-recipients-hint" />
+          <p id="send-recipients-hint" className="text-xs text-text-3">Separate with commas. Replies go to the account manager.</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="send-range">Report covers</Label>
+          <Select id="send-range" name="range" defaultValue={defaultRange}>
+            {ranges.map((r) => <option key={r} value={r}>{PRESET_LABEL[r]}</option>)}
+          </Select>
+        </div>
+      </div>
+      <Button type="submit" disabled={pending} className="self-start"><Send className="h-4 w-4" aria-hidden /> {pending ? "Sending…" : "Send now"}</Button>
+      {state?.ok && <p className="text-sm text-good-ink" role="status">{state.ok}</p>}
+      {state?.error && <p className="text-sm text-critical-ink" role="alert">{state.error}</p>}
     </form>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { LogoInput } from "@/components/logo-input";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Input, Label } from "@/components/ui/input";
 import { brandStyle, contrastRatio } from "@/lib/brand-color";
 
@@ -34,25 +36,30 @@ export function BrandingFields({ values }: { values: BrandingValues }) {
           </div>
           {contrastRatio(validColor, "#ffffff") < 3 && (
             <p className="text-xs text-warning-ink" role="status">
-              This color is very light, so it is hard to see on a white page (contrast {contrastRatio(validColor, "#ffffff").toFixed(1)}:1; 3:1 or more is recommended). Buttons will use dark text automatically, but thin lines and accents in this color may be hard to see.
+              Very light: contrast {contrastRatio(validColor, "#ffffff").toFixed(1)}:1 on white (3:1 or more recommended). Thin lines in this color may be hard to see.
             </p>
           )}
         </div>
         <div className="sm:col-span-2">
           <LogoInput id="logo-file" name="logoUrl" value={v.logoUrl} onChange={(logoUrl) => setV((p) => ({ ...p, logoUrl }))} />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="reportHeader">Report header text</Label>
-          <Input id="reportHeader" name="reportHeader" value={v.reportHeader} onChange={set("reportHeader")} maxLength={500} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="reportFooter">Report footer text</Label>
-          <Input id="reportFooter" name="reportFooter" value={v.reportFooter} onChange={set("reportFooter")} maxLength={500} />
-        </div>
+        {/* Optional report text: folded away, still submitted with the form. */}
+        <Disclosure summary="Report header and footer" hint={v.reportHeader || v.reportFooter ? "Set" : "Optional"} defaultOpen={!!(v.reportHeader || v.reportFooter)} className="sm:col-span-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reportHeader">Report header text</Label>
+              <Input id="reportHeader" name="reportHeader" value={v.reportHeader} onChange={set("reportHeader")} maxLength={500} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reportFooter">Report footer text</Label>
+              <Input id="reportFooter" name="reportFooter" value={v.reportFooter} onChange={set("reportFooter")} maxLength={500} />
+            </div>
+          </div>
+        </Disclosure>
       </div>
 
       <figure className="flex flex-col gap-2" aria-label="Preview">
-        <figcaption className="text-xs font-medium text-text-3">Preview: your logo and color (client reports show the client&apos;s own logo, set on each client&apos;s Customize report page)</figcaption>
+        <figcaption className="flex items-center gap-1 text-xs font-medium text-text-3">Preview <InfoTip label="Preview" text="Your logo and color. Client reports show the client's own logo, set on each client's Customize report page." /></figcaption>
         <div className="overflow-hidden rounded-lg border border-border bg-background text-text" style={brandStyle(validColor)}>
           <div className="h-1.5 bg-brand" />
           <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2">
