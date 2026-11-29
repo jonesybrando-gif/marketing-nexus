@@ -26,7 +26,7 @@ export async function BudgetRolloverBanner({ user }: { user: SessionUser }) {
   return (
     <Banner tone="info" action={<BudgetRolloverButton from={from} to={to} clients={state.clients} />}>
       <span className="font-medium">{to} budgets aren&apos;t set for {state.clients} client{state.clients === 1 ? "" : "s"} yet.</span>{" "}
-      <span className="text-text-2">Copy {from}&apos;s amounts and settings; you can change any of them afterwards.</span>
+      <span className="text-text-2 max-md:hidden">Copy {from}&apos;s; you can change them afterwards.</span>
     </Banner>
   );
 }

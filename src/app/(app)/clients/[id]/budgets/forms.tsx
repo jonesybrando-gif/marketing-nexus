@@ -3,6 +3,9 @@
 import { useActionState, useState } from "react";
 import { createBudget, deleteBudget, reviseBudget, setBudgetRepeats, type FormState } from "./actions";
 import { isWholeMonth } from "@/lib/budget-rollover";
+import { addDays, monthBounds } from "@/lib/pacing/dates";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { useFormSubmit } from "@/components/use-form-submit";
@@ -19,86 +22,136 @@ function Messages({ state }: { state: FormState }) {
 
 interface Target { id: string; label: string }
 
+/** A whole calendar month as a period choice ("This month · November 2026"). */
+function monthOption(start: string, label: string) {
+  const { end } = monthBounds(start);
+  const name = new Date(`${start}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  return { key: start.slice(0, 7), start, end, label: `${label} · ${name}` };
+}
+
+const COMBINED = "__combined__";
+
+/**
+ * Add a budget. The default form asks only for the account, the amount, the
+ * period (this or next month) and whether it repeats; Advanced settings hold
+ * a single-campaign budget, custom dates, daily distribution and weekend
+ * weight, planned pauses and the forecast model. Every field and rule the
+ * server checks (createBudget) is unchanged; Advanced opens by itself if the
+ * browser flags one of its fields.
+ */
 export function NewBudgetForm({ clientId, accounts, campaigns, defaultStart, defaultEnd }: { clientId: string; accounts: Target[]; campaigns: Target[]; defaultStart: string; defaultEnd: string }) {
   const [state, action, pending] = useActionState(createBudget.bind(null, clientId), undefined);
   const form = useFormSubmit(action, state?.ok && state);
-  const [scope, setScope] = useState<"CLIENT" | "ACCOUNT" | "CAMPAIGN">("ACCOUNT");
+  const [account, setAccount] = useState(accounts[0]?.id ?? COMBINED);
+  const [campaignMode, setCampaignMode] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
   const [distribution, setDistribution] = useState("EVEN");
   const [period, setPeriod] = useState({ start: defaultStart, end: defaultEnd });
+  const months = [monthOption(defaultStart, "This month"), monthOption(addDays(defaultEnd, 1), "Next month")];
+  const chosenMonth = months.find((m) => m.start === period.start && m.end === period.end);
   const wholeMonth = /^\d{4}-\d{2}-\d{2}$/.test(period.start) && /^\d{4}-\d{2}-\d{2}$/.test(period.end) && isWholeMonth(period.start, period.end);
-  const targets = scope === "ACCOUNT" ? accounts : scope === "CAMPAIGN" ? campaigns : [];
+  const scope = campaignMode ? "CAMPAIGN" : account === COMBINED ? "CLIENT" : "ACCOUNT";
   return (
-    <form {...form} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="scope">Budget level</Label>
-        <Select id="scope" name="scope" value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
-          <option value="ACCOUNT">Advertising account</option>
-          <option value="CLIENT">Combined client (all platforms)</option>
-          <option value="CAMPAIGN">Individual campaign</option>
-        </Select>
-      </div>
-      {scope !== "CLIENT" && (
+    <form {...form} onInvalidCapture={() => setAdvanced(true)} className="flex flex-col gap-4">
+      <input type="hidden" name="scope" value={scope} />
+      {scope === "ACCOUNT" && <input type="hidden" name="target" value={account} />}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col gap-1.5 lg:col-span-2">
-          <Label htmlFor="target">{scope === "ACCOUNT" ? "Account" : "Campaign"}</Label>
-          <Select id="target" name="target" required>
-            {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          <Label htmlFor="account">Advertising account</Label>
+          <Select id="account" value={account} onChange={(e) => setAccount(e.target.value)} disabled={campaignMode} aria-describedby={campaignMode ? "account-note" : undefined}>
+            {accounts.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            <option value={COMBINED}>All accounts combined</option>
+          </Select>
+          {campaignMode && <p id="account-note" className="text-xs text-text-3">Budgeting one campaign (see Advanced settings).</p>}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="amount">Budget amount (USD)</Label>
+          <Input id="amount" name="amount" inputMode="decimal" placeholder="5000" required />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="period">Budget period</Label>
+          <Select
+            id="period"
+            value={chosenMonth?.key ?? "custom"}
+            onChange={(e) => {
+              const m = months.find((x) => x.key === e.target.value);
+              if (m) setPeriod({ start: m.start, end: m.end });
+              else setAdvanced(true);
+            }}
+          >
+            {months.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+            <option value="custom">Custom dates…</option>
           </Select>
         </div>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="amount">Budget amount (USD)</Label>
-        <Input id="amount" name="amount" inputMode="decimal" placeholder="5000" required />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="periodStart">Period start</Label>
-        <Input id="periodStart" name="periodStart" type="date" defaultValue={defaultStart} onChange={(e) => setPeriod((p) => ({ ...p, start: e.target.value }))} required />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="periodEnd">Period end</Label>
-        <Input id="periodEnd" name="periodEnd" type="date" defaultValue={defaultEnd} onChange={(e) => setPeriod((p) => ({ ...p, end: e.target.value }))} required />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="distribution">Daily distribution</Label>
-        <Select id="distribution" name="distribution" value={distribution} onChange={(e) => setDistribution(e.target.value)}>
-          <option value="EVEN">Even across every day</option>
-          <option value="BUSINESS_DAYS">Business days only (Mon–Fri)</option>
-          <option value="WEEKEND_WEIGHTED">Weekend-weighted</option>
-        </Select>
-      </div>
-      {distribution === "WEEKEND_WEIGHTED" && (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="weekendWeight">Weekend day weight (weekday = 1)</Label>
-          <Input id="weekendWeight" name="weekendWeight" defaultValue="1.5" inputMode="decimal" />
-        </div>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="forecastModel">Forecast model</Label>
-        <Select id="forecastModel" name="forecastModel" defaultValue="STRAIGHT_LINE">
-          <option value="STRAIGHT_LINE">Straight-line (month to date)</option>
-          <option value="TRAILING_7_DAY">Recent trend (last 7 days)</option>
-        </Select>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pauseStart">Planned pause from (optional)</Label>
-        <Input id="pauseStart" name="pauseStart" type="date" />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pauseEnd">Planned pause to</Label>
-        <Input id="pauseEnd" name="pauseEnd" type="date" />
-      </div>
-      <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
-        <label className="flex items-center gap-2 text-sm">
+      <div className="flex flex-col gap-1">
+        <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-0">
           <input type="checkbox" name="repeatsMonthly" defaultChecked disabled={!wholeMonth} className="h-4 w-4 accent-[var(--brand)]" />
-          Repeats every month
+          Repeat every month
+          <InfoTip label="About repeating budgets" text="On the 1st of each month we create next month's budget with the same amount and settings. You can change or stop it any time. Only budgets that cover a whole calendar month can repeat." />
         </label>
-        <p className="text-xs text-text-2">
-          {wholeMonth
-            ? "On the 1st of each month we create next month's budget with the same amount and settings. You can change or stop it any time."
-            : "Only budgets that cover a whole calendar month (the 1st to the last day) can repeat. This one will end on its end date."}
-        </p>
+        {!wholeMonth && <p className="text-xs text-text-2">Only whole calendar months can repeat; this one ends on its end date.</p>}
       </div>
-      <div className="flex items-end gap-3 sm:col-span-2 lg:col-span-4">
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Add budget"}</Button>
+
+      <Disclosure summary="Advanced settings" hint={<span className="max-sm:hidden">Campaign, dates, distribution, pauses, forecast</span>} open={advanced} onOpenChange={setAdvanced}>
+        <div className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-4">
+            <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-0">
+              <input type="checkbox" checked={campaignMode} onChange={(e) => setCampaignMode(e.target.checked)} disabled={campaigns.length === 0} className="h-4 w-4 accent-[var(--brand)]" />
+              Budget a single campaign
+              <InfoTip label="About budget levels" text="Use a combined budget to pace all platforms together, account budgets per platform, or campaign budgets. Budgets at a lower level beneath a higher one are treated as sub-allocations and are not double-counted." />
+            </label>
+            {campaignMode && (
+              <div className="flex flex-col gap-1.5 lg:w-1/2">
+                <Label htmlFor="target">Campaign</Label>
+                <Select id="target" name="target" required>
+                  {campaigns.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </Select>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="periodStart">Period start</Label>
+            <Input id="periodStart" name="periodStart" type="date" value={period.start} onChange={(e) => setPeriod((p) => ({ ...p, start: e.target.value }))} required />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="periodEnd">Period end</Label>
+            <Input id="periodEnd" name="periodEnd" type="date" value={period.end} onChange={(e) => setPeriod((p) => ({ ...p, end: e.target.value }))} required />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="distribution">Daily distribution</Label>
+            <Select id="distribution" name="distribution" value={distribution} onChange={(e) => setDistribution(e.target.value)}>
+              <option value="EVEN">Even across every day</option>
+              <option value="BUSINESS_DAYS">Business days only (Mon–Fri)</option>
+              <option value="WEEKEND_WEIGHTED">Weekend-weighted</option>
+            </Select>
+          </div>
+          {distribution === "WEEKEND_WEIGHTED" && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="weekendWeight">Weekend day weight (weekday = 1)</Label>
+              <Input id="weekendWeight" name="weekendWeight" defaultValue="1.5" inputMode="decimal" />
+            </div>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="forecastModel">Forecast model</Label>
+            <Select id="forecastModel" name="forecastModel" defaultValue="STRAIGHT_LINE">
+              <option value="STRAIGHT_LINE">Straight-line (month to date)</option>
+              <option value="TRAILING_7_DAY">Recent trend (last 7 days)</option>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pauseStart">Planned pause from (optional)</Label>
+            <Input id="pauseStart" name="pauseStart" type="date" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pauseEnd">Planned pause to</Label>
+            <Input id="pauseEnd" name="pauseEnd" type="date" />
+          </div>
+        </div>
+      </Disclosure>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <Button type="submit" disabled={pending} className="min-h-11 md:min-h-9">{pending ? "Saving…" : "Add budget"}</Button>
         <Messages state={state} />
       </div>
     </form>

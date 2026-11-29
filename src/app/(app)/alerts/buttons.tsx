@@ -57,8 +57,8 @@ export function CheckNowButton() {
   );
 }
 
-/** Filters live in the URL so a filtered view can be shared or bookmarked. */
-export function AlertFilters({ types, clients, labels, owners, dues }: { types: [string, string][]; clients: [string, string][]; labels: [string, string][]; owners: [string, string][]; dues?: [string, string][] }) {
+/** Filters live in the URL so a filtered view can be shared or bookmarked. `stacked`: one per row, labelled (inside a filter drawer). */
+export function AlertFilters({ types, clients, labels, owners, dues, stacked = false }: { types: [string, string][]; clients: [string, string][]; labels: [string, string][]; owners: [string, string][]; dues?: [string, string][]; stacked?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -68,14 +68,18 @@ export function AlertFilters({ types, clients, labels, owners, dues }: { types: 
     else next.delete(k);
     router.push(`${pathname}?${next.toString()}`);
   };
-  const select = (k: string, all: string, opts: [string, string][], width = "sm:w-48") => (
-    <Select value={sp.get(k) ?? ""} onChange={(e) => set(k, e.target.value)} className={`w-full ${width}`} aria-label={all}>
-      <option value="">{all}</option>
-      {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-    </Select>
-  );
+  const NAMES: Record<string, string> = { type: "Alert type", client: "Client", label: "Label", owner: "Owner", due: "Due date" };
+  const select = (k: string, all: string, opts: [string, string][], width = "sm:w-48") => {
+    const control = (
+      <Select value={sp.get(k) ?? ""} onChange={(e) => set(k, e.target.value)} className={stacked ? "h-11 w-full md:h-9" : `w-full ${width}`} aria-label={stacked ? undefined : all}>
+        <option value="">{all}</option>
+        {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </Select>
+    );
+    return stacked ? <label key={k} className="flex flex-col gap-1 text-xs font-medium text-text-3">{NAMES[k]}{control}</label> : control;
+  };
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={stacked ? "flex flex-col gap-3" : "flex flex-wrap gap-2"}>
       {types.length > 0 && select("type", "All alert types", types)}
       {select("client", "All clients", clients)}
       {labels.length > 0 && select("label", "All labels", labels, "sm:w-40")}

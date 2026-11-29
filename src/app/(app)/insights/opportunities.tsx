@@ -9,6 +9,7 @@ import { formatDate, relativeTime } from "@/lib/time";
 import { OPPORTUNITY_WORKFLOW_LABEL, dueLabel, effectiveOwnerId, isOverdue, opportunityWorkflowStatus, type OpportunityWorkflow } from "@/lib/action-items";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Dot } from "@/components/status-dot";
 import { RecommendationActions } from "@/components/ai/recommendation-actions";
 import { OwnerDueControl } from "./controls";
@@ -126,16 +127,16 @@ export function OpportunitiesList({
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-[75ch] text-sm text-text-2">
-        Suggestions from each client&apos;s latest AI review, with the figures they rest on. Nothing has been changed in any account, and clients never see them. “Plan it” drafts a next step for the client report that stays hidden until you approve it.
-      </p>
-      <nav aria-label="Opportunity status" className="flex gap-1 overflow-x-auto border-b border-border">
-        {OPPORTUNITY_TABS.map((t) => (
-          <Link key={t.key} href={tabHref(t.key)} aria-current={tab.key === t.key ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap ${tab.key === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}>
-            {t.label} <span className="tabular text-text-3">{counts[t.key]}</span>
-          </Link>
-        ))}
-      </nav>
+      <div className="flex items-center gap-2 border-b border-border">
+        <nav aria-label="Suggestion status" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          {OPPORTUNITY_TABS.map((t) => (
+            <Link key={t.key} href={tabHref(t.key)} aria-current={tab.key === t.key ? "page" : undefined} className={`-mb-px inline-flex min-h-11 items-center border-b-2 px-3 text-sm whitespace-nowrap ${tab.key === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}>
+              {t.label}&nbsp;<span className="tabular text-text-3">{counts[t.key]}</span>
+            </Link>
+          ))}
+        </nav>
+        <InfoTip align="end" label="About suggested improvements" text="Suggestions from each client's latest AI review, with the figures they rest on. Nothing has been changed in any account, and clients never see them. “Plan it” drafts a next step for the client report that stays hidden until you approve it." />
+      </div>
       {items.length === 0 ? (
         <Card>
           <p className="flex items-center justify-center gap-2 px-5 py-12 text-center text-sm text-text-2">
@@ -156,7 +157,6 @@ export function OpportunitiesList({
                       <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold capitalize max-sm:hidden ${PILL[s.priority]}`}><Dot tone={TONE[s.priority]} /> {s.priority}</span>
                       <span className="min-w-0">
                         <span className="mb-1 flex flex-wrap items-center gap-1.5 text-xs">
-                          <Badge variant="info">Opportunity · AI suggestion</Badge>
                           <span className="font-medium text-text">{clientName}</span>
                           <span className="text-text-3">· {CATEGORY[s.category]}</span>
                         </span>

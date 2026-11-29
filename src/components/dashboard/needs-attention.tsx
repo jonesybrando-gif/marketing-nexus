@@ -11,12 +11,19 @@ export interface AttentionClient {
   tier: "critical" | "watch";
 }
 
-/** The one thing to do about a client's most important reason. */
-export function actionFor(kind: AttentionKind, id: string): { href: string; label: string } {
+/**
+ * The one thing to do about a client's most important reason. A critical
+ * alert is named by its label ("Ad account disconnected", "Spend stopped"),
+ * so the action follows what it says.
+ */
+export function actionFor(kind: AttentionKind, id: string, label = ""): { href: string; label: string } {
   switch (kind) {
     case "disconnected":
       return { href: `/clients/${id}/accounts`, label: "Reconnect" };
     case "alerts":
+      if (/disconnected|sync failing/i.test(label)) return { href: `/clients/${id}/accounts`, label: "Reconnect" };
+      if (/spend stopped/i.test(label)) return { href: `/clients/${id}?tab=paid`, label: "Review campaigns" };
+      if (/overspending/i.test(label)) return { href: `/clients/${id}/budgets`, label: "Review budget" };
       return { href: `/insights?client=${id}`, label: "View alert" };
     case "over":
     case "under":
@@ -47,7 +54,7 @@ export function NeedsAttention({ clients, total, limit = 5 }: { clients: Attenti
         <ul className="px-2 pb-2">
           {clients.slice(0, limit).map((c) => {
             const top = c.reasons[0];
-            const act = actionFor(top.kind, c.id);
+            const act = actionFor(top.kind, c.id, top.label);
             return (
               <li key={c.id} className="flex min-h-14 items-center gap-3 rounded-lg px-3 py-2 hover:bg-surface-2">
                 <Dot tone={c.tier} />

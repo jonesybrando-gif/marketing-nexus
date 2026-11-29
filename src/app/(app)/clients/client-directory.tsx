@@ -10,6 +10,10 @@ import { formatMoney } from "@/lib/money";
 import { budgetStatusWords, type BudgetState } from "@/lib/budget-status";
 import type { PlatformKey } from "@/lib/platforms";
 import { Dot } from "@/components/status-dot";
+import { StatusLabel } from "@/components/ui/status-label";
+import { Select } from "@/components/ui/input";
+import { CLIENT_STATUS_LABEL, CLIENT_STATUS_RANK, CLIENT_STATUS_TONE, type ClientStatus } from "@/lib/client-status";
+import { parseDirectoryFilter, type BudgetFilter, type StatusFilter } from "@/lib/client-directory";
 import { PlatformIcons } from "@/components/platform-badge";
 
 export interface DirectoryClient {
@@ -32,18 +36,27 @@ export interface DirectoryClient {
   /** Why the client needs attention (same rule as Home), most important first. Empty = all clear. */
   attention: string[];
   attentionTier: "critical" | "watch" | null;
+  /** Overall status (lib/client-status, same rule as Home) and its most important issue. */
+  status: ClientStatus;
+  issue: string | null;
 }
 
-type Filter = "all" | "attention" | "over" | "under" | "nobudget";
 type SortKey = "name" | "spend" | "used" | "alerts" | "priority";
 
 const OVER: BudgetState[] = ["OVERSPENDING", "SLIGHTLY_OVER"];
 const UNDER: BudgetState[] = ["UNDERSPENDING", "SLIGHTLY_UNDER"];
-const needsAttention = (c: DirectoryClient) => c.attention.length > 0;
 
-const FILTERS: { key: Filter; label: string; test: (c: DirectoryClient) => boolean }[] = [
+/** Quick filters by overall status. "Data unavailable" appears only when a client has it. */
+const STATUS_FILTERS: { key: StatusFilter; label: string; test: (c: DirectoryClient) => boolean }[] = [
   { key: "all", label: "All", test: () => true },
-  { key: "attention", label: "Needs attention", test: needsAttention },
+  { key: "attention", label: CLIENT_STATUS_LABEL.attention, test: (c) => c.status === "attention" },
+  { key: "on_track", label: CLIENT_STATUS_LABEL.on_track, test: (c) => c.status === "on_track" },
+  { key: "setup", label: CLIENT_STATUS_LABEL.setup, test: (c) => c.status === "setup" },
+  { key: "unavailable", label: CLIENT_STATUS_LABEL.unavailable, test: (c) => c.status === "unavailable" },
+];
+/** The budget filters from before, kept as a secondary filter. */
+const BUDGET_FILTERS: { key: BudgetFilter; label: string; test: (c: DirectoryClient) => boolean }[] = [
+  { key: "", label: "Any budget", test: () => true },
   { key: "over", label: "Over budget", test: (c) => OVER.includes(c.state) },
   { key: "under", label: "Under budget", test: (c) => UNDER.includes(c.state) },
   { key: "nobudget", label: "No budget", test: (c) => c.state === "NO_BUDGET" || c.state === "NOT_CONNECTED" },
@@ -90,29 +103,55 @@ function AlertBadge({ c }: { c: DirectoryClient }) {
   );
 }
 
+/** Status in words with its icon; the precise reasons on hover. */
+function Status({ c, className }: { c: DirectoryClient; className?: string }) {
+  // Watch-level attention (an underspend, a slow drift) is amber; critical is red.
+  const tone = c.status === "attention" && c.attentionTier === "watch" ? "warning" : CLIENT_STATUS_TONE[c.status];
+  return <StatusLabel tone={tone} detail={c.attention.length > 1 ? c.attention.join(" · ") : undefined} className={cn("text-[13px]", className)}>{CLIENT_STATUS_LABEL[c.status]}</StatusLabel>;
+}
+
+/** The most important current issue, or a dash. */
+function Issue({ c, className }: { c: DirectoryClient; className?: string }) {
+  if (!c.issue) return <span className={cn("text-xs text-text-3", className)}>—</span>;
+  return (
+    <span className={cn("block truncate text-xs", c.attentionTier === "critical" ? "font-medium text-critical-ink" : c.status === "attention" ? "font-medium text-warning-ink" : "text-text-2", className)} title={c.attention.length ? c.attention.join(" · ") : c.issue}>
+      {c.issue}{c.attention.length > 1 ? ` · +${c.attention.length - 1}` : ""}
+    </span>
+  );
+}
+
 /**
- * The Clients page: every client with this month's spend, budget pacing and open
- * alerts, so a glance at the page shows who needs you. Grid (default) or a
- * sortable table; the chosen layout is remembered in a cookie.
+ * The Clients page: find a client and see its status. A table by default
+ * (status, top issue, manager, platforms, spend and budget used), or the card
+ * view; the chosen layout is remembered in a cookie. Quick filters by status,
+ * the older budget filters in a select, sorting on the table headers.
  */
 export function ClientDirectory({ clients, initialLayout, initialFilter, actions }: { clients: DirectoryClient[]; initialLayout: DirectoryLayout; initialFilter?: string; actions?: React.ReactNode }) {
+  const initial = parseDirectoryFilter(initialFilter);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<Filter>(FILTERS.some((f) => f.key === initialFilter) ? (initialFilter as Filter) : "all");
+  const [filter, setFilter] = useState<StatusFilter>(initial.status);
+  const [budget, setBudget] = useState<BudgetFilter>(initial.budget);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
   const [layout, setLayout] = useState<DirectoryLayout>(initialLayout);
 
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, clients.filter(f.test).length])) as Record<Filter, number>, [clients]);
+  const counts = useMemo(() => Object.fromEntries(STATUS_FILTERS.map((f) => [f.key, clients.filter(f.test).length])) as Record<StatusFilter, number>, [clients]);
   const shown = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase();
-    const test = FILTERS.find((f) => f.key === filter)!.test;
-    const list = clients.filter((c) => test(c) && (!needle || c.name.toLocaleLowerCase().includes(needle)));
-    const val = (c: DirectoryClient): number | string => (sort.key === "name" ? c.name.toLocaleLowerCase() : sort.key === "spend" ? c.spendMinor ?? -1 : sort.key === "used" ? usedPct(c) ?? -1 : sort.key === "priority" ? (c.attentionTier === "critical" ? 2000 : c.attentionTier === "watch" ? 1000 : 0) + c.attention.length : c.criticalAlerts * 1000 + c.alerts);
+    const test = STATUS_FILTERS.find((f) => f.key === filter)!.test;
+    const budgetTest = BUDGET_FILTERS.find((f) => f.key === budget)!.test;
+    const list = clients.filter((c) => test(c) && budgetTest(c) && (!needle || c.name.toLocaleLowerCase().includes(needle)));
+    const val = (c: DirectoryClient): number | string =>
+      sort.key === "name" ? c.name.toLocaleLowerCase()
+      : sort.key === "spend" ? c.spendMinor ?? -1
+      : sort.key === "used" ? usedPct(c) ?? -1
+      : sort.key === "priority" ? CLIENT_STATUS_RANK[c.status] * 10000 + (c.attentionTier === "critical" ? 2000 : c.attentionTier === "watch" ? 1000 : 0) + c.attention.length
+      : c.criticalAlerts * 1000 + c.alerts;
     return [...list].sort((a, b) => {
       const x = val(a), y = val(b);
       const r = typeof x === "string" ? x.localeCompare(y as string) : (x as number) - (y as number);
-      return sort.desc ? -r : r;
+      return (sort.desc ? -r : r) || a.name.localeCompare(b.name);
     });
-  }, [clients, q, filter, sort]);
+  }, [clients, q, filter, budget, sort]);
 
   const choose = (l: DirectoryLayout) => {
     setLayout(l);
@@ -122,7 +161,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
 
   const SortHead = ({ k, children, className }: { k: SortKey; children: React.ReactNode; className?: string }) => (
     <th scope="col" aria-sort={sort.key === k ? (sort.desc ? "descending" : "ascending") : undefined} className={cn("px-3 py-2.5 font-medium", className)}>
-      <button type="button" onClick={() => sortBy(k)} className="inline-flex cursor-pointer items-center gap-1 hover:text-text">
+      <button type="button" onClick={() => sortBy(k)} className="inline-flex min-h-8 cursor-pointer items-center gap-1 hover:text-text">
         {children}
         {sort.key === k && (sort.desc ? <ArrowDown className="h-3 w-3" aria-hidden /> : <ArrowUp className="h-3 w-3" aria-hidden />)}
       </button>
@@ -130,7 +169,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative w-full sm:w-72">
           <span className="sr-only">Search clients</span>
@@ -140,22 +179,25 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search clients..."
-            className="h-9 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-sm text-text placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="h-11 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-[15px] text-text placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-9 md:text-sm"
           />
         </label>
+        <Select value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)} aria-label="Budget" className="h-11 w-auto min-w-0 flex-1 sm:flex-none md:h-9">
+          {BUDGET_FILTERS.map((f) => <option key={f.key || "any"} value={f.key}>{f.label}</option>)}
+        </Select>
         <div role="group" aria-label="Layout" className="inline-flex rounded-lg bg-track/50 p-0.5">
-          {(["grid", "list"] as const).map((l) => {
+          {(["list", "grid"] as const).map((l) => {
             const Icon = l === "grid" ? LayoutGrid : List;
             return (
               <button
                 key={l}
                 type="button"
                 aria-pressed={layout === l}
-                aria-label={l === "grid" ? "Grid view" : "Table view"}
-                title={l === "grid" ? "Grid view" : "Table view"}
+                aria-label={l === "grid" ? "Card view" : "List view"}
+                title={l === "grid" ? "Card view" : "List view"}
                 onClick={() => choose(l)}
                 className={cn(
-                  "inline-flex h-8 w-9 cursor-pointer items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+                  "inline-flex h-10 w-11 cursor-pointer items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-8 md:w-9",
                   layout === l ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text",
                 )}
               >
@@ -167,16 +209,15 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
         {actions && <div className="ml-auto">{actions}</div>}
       </div>
 
-      <div role="group" aria-label="Filter clients" className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
+      <div role="group" aria-label="Filter clients by status" className="flex gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap">
+        {STATUS_FILTERS.filter((f) => f.key !== "unavailable" || counts.unavailable > 0).map((f) => (
           <button
             key={f.key}
             type="button"
             aria-pressed={filter === f.key}
             onClick={() => setFilter(f.key)}
-            disabled={f.key !== "all" && counts[f.key] === 0}
             className={cn(
-              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium disabled:cursor-default disabled:opacity-40",
+              "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap",
               filter === f.key ? "border-text bg-text text-surface" : "border-border bg-surface text-text-2 hover:text-text",
             )}
           >
@@ -210,9 +251,10 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
                     </div>
                     <AlertBadge c={c} />
                   </div>
-                  {c.attention[0] && (
-                    <p className={cn("-mt-2 truncate text-xs font-medium", c.attentionTier === "critical" ? "text-critical-ink" : "text-warning-ink")} title={c.attention.join(" · ")}>{c.attention[0]}{c.attention.length > 1 ? ` · +${c.attention.length - 1}` : ""}</p>
-                  )}
+                  <div className="-mt-2 flex min-w-0 flex-col gap-0.5">
+                    <Status c={c} />
+                    {c.issue && <Issue c={c} />}
+                  </div>
                   <div className="mt-auto flex flex-col gap-2">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-lg font-semibold tabular">{money(c.spendMinor, c.currency)}</span>
@@ -234,48 +276,62 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
           })}
         </ul>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-          <table className="w-full min-w-[760px] text-sm">
+        <div className="overflow-hidden rounded-xl border border-border bg-surface">
+          <table className="w-full table-fixed text-sm">
+            <colgroup>
+              <col />
+              <col className="hidden w-[18%] md:table-column lg:w-[14%]" />
+              <col className="hidden w-[20%] lg:table-column" />
+              <col className="hidden w-[11%] xl:table-column" />
+              <col className="hidden w-[9%] md:table-column xl:w-[8%]" />
+              <col className="w-[30%] sm:w-[22%] md:w-[14%] xl:w-[11%]" />
+              <col className="hidden w-[16%] md:table-column xl:w-[13%]" />
+            </colgroup>
             <thead className="border-b border-border text-left text-xs text-text-3">
               <tr>
-                <SortHead k="name" className="pl-5">Client</SortHead>
-                <th scope="col" className="px-3 py-2.5 font-medium">Platforms</th>
-                <SortHead k="spend" className="text-right">Spend (MTD)</SortHead>
-                <th scope="col" className="px-3 py-2.5 text-right font-medium">Budget</th>
-                <SortHead k="used" className="w-48">Budget used</SortHead>
-                <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                <SortHead k="priority" className="pr-5">Needs attention</SortHead>
+                <SortHead k="name" className="pl-4 md:pl-5">Client</SortHead>
+                <SortHead k="priority" className="hidden md:table-cell">Status</SortHead>
+                <th scope="col" className="hidden px-3 py-2.5 font-medium lg:table-cell">Top issue</th>
+                <th scope="col" className="hidden px-3 py-2.5 font-medium xl:table-cell">Manager</th>
+                <th scope="col" className="hidden px-3 py-2.5 font-medium md:table-cell">Platforms</th>
+                <SortHead k="spend" className="pr-4 md:pr-3">Spent so far</SortHead>
+                <SortHead k="used" className="hidden pr-5 md:table-cell">Budget used</SortHead>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {shown.map((c) => {
-                const w = budgetStatusWords(c.state, c.projectedVarianceMinor, c.currency);
                 const used = usedPct(c);
                 return (
                   <tr key={c.id} className="group relative hover:bg-surface-2/70">
-                    <td className="py-2.5 pr-3 pl-5">
-                      <Link {...loadOnHover} href={`/clients/${c.id}`} className="flex items-center gap-3 font-medium text-text after:absolute after:inset-0 focus-visible:outline-none group-hover:text-brand-text">
+                    <td className="py-2.5 pr-3 pl-4 md:pl-5">
+                      <Link {...loadOnHover} href={`/clients/${c.id}`} className="flex min-h-11 items-center gap-3 font-medium text-text after:absolute after:inset-0 focus-visible:outline-none group-hover:text-brand-text">
                         <Logo c={c} size="sm" />
                         <span className="min-w-0">
                           <span className="block truncate">{c.name}</span>
-                          {c.manager && <span className="block truncate text-xs font-normal text-text-3">{c.manager}</span>}
+                          {/* Phones and narrow screens: status and issue under the name. */}
+                          <span className="block md:hidden"><Status c={c} className="text-xs" /></span>
+                          <span className="block lg:hidden"><Issue c={c} className={cn(!c.issue && "hidden")} /></span>
+                          {c.manager && <span className="hidden truncate text-xs font-normal text-text-3 md:block xl:hidden">{c.manager}</span>}
                         </span>
                       </Link>
                     </td>
-                    <td className="px-3 py-2.5"><PlatformIcons platforms={c.platforms} size="xs" /></td>
-                    <td className="px-3 py-2.5 text-right font-medium tabular">{money(c.spendMinor, c.currency)}</td>
-                    <td className="px-3 py-2.5 text-right text-text-2 tabular">{money(c.budgetMinor, c.currency)}</td>
-                    <td className="px-3 py-2.5">
+                    <td className="hidden px-3 py-2.5 md:table-cell"><Status c={c} /></td>
+                    <td className="hidden px-3 py-2.5 lg:table-cell"><Issue c={c} /></td>
+                    <td className="hidden truncate px-3 py-2.5 text-xs text-text-2 xl:table-cell">{c.manager ?? <span className="text-text-3">—</span>}</td>
+                    <td className="hidden px-3 py-2.5 md:table-cell"><PlatformIcons platforms={c.platforms} size="xs" /></td>
+                    <td className="py-2.5 pr-4 pl-3 tabular md:pr-3">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="font-medium">{money(c.spendMinor, c.currency)}</span>
+                        <span className="text-xs text-text-3 md:hidden">{used === null ? "" : `${Math.round(used)}%`}</span>
+                      </span>
+                      <span className="mt-1 block md:hidden"><PaceBar c={c} /></span>
+                      <span className="mt-0.5 block truncate text-xs text-text-3">{c.budgetMinor ? `of ${money(c.budgetMinor, c.currency)}` : "No budget"}</span>
+                    </td>
+                    <td className="hidden py-2.5 pr-5 pl-3 md:table-cell">
                       <div className="flex items-center gap-2">
                         <div className="flex-1"><PaceBar c={c} /></div>
                         <span className="w-10 text-right text-xs text-text-3 tabular">{used === null ? "" : `${Math.round(used)}%`}</span>
                       </div>
-                    </td>
-                    <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1.5 whitespace-nowrap text-text-2" title={w.detail}><Dot tone={w.tone} />{w.label}</span></td>
-                    <td className="max-w-64 py-2.5 pr-5 pl-3">
-                      {c.attention[0] ? (
-                        <span className={cn("block truncate text-xs font-medium", c.attentionTier === "critical" ? "text-critical-ink" : "text-warning-ink")} title={c.attention.join(" · ")}>{c.attention[0]}{c.attention.length > 1 ? ` · +${c.attention.length - 1}` : ""}</span>
-                      ) : <span className="text-xs text-text-3">—</span>}
                     </td>
                   </tr>
                 );

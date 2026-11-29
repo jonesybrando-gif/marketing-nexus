@@ -18,6 +18,8 @@ import { cn } from "./cn";
  * - variant: "inline" (a small text link, default) or "card" (a bordered section with a header row).
  * - headingLevel: for "card", render the summary inside an h2 or h3 so it appears in the page outline.
  * - open / onOpenChange: optional controlled state.
+ * - lazy: optional; the content is added to the page the first time it opens (then kept), for long
+ *   secondary sections that shouldn't weigh on the default view. Default false (always in the page).
  */
 export function Disclosure({
   summary,
@@ -28,6 +30,7 @@ export function Disclosure({
   headingLevel,
   open: controlled,
   onOpenChange,
+  lazy = false,
   className,
 }: {
   summary: ReactNode;
@@ -38,10 +41,14 @@ export function Disclosure({
   headingLevel?: 2 | 3;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  lazy?: boolean;
   className?: string;
 }) {
   const [own, setOwn] = useState(defaultOpen);
   const open = controlled ?? own;
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  const content = !lazy || open || opened ? children : null;
   const id = useId();
   const toggle = () => {
     const next = !open;
@@ -72,7 +79,7 @@ export function Disclosure({
       <section className={cn("card-frame", className)}>
         {Heading ? <Heading className="m-0">{button}</Heading> : button}
         <div id={id} hidden={!open} className="border-t border-border px-4 pt-3 pb-4 md:px-5 md:pb-5">
-          {children}
+          {content}
         </div>
       </section>
     );
@@ -81,7 +88,7 @@ export function Disclosure({
     <div className={className}>
       {button}
       <div id={id} hidden={!open} className="mt-2">
-        {children}
+        {content}
       </div>
     </div>
   );

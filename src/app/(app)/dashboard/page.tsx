@@ -13,7 +13,13 @@ import { displayPacingStatus } from "@/lib/pacing/display-status";
 import { todayInTimeZone } from "@/lib/pacing/dates";
 import { formatDate } from "@/lib/time";
 import { DemoBadge } from "@/components/status-badge";
-import { ExportButtons } from "@/components/export-buttons";
+import { exportHref } from "@/components/export-buttons";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Disclosure } from "@/components/ui/disclosure";
+import { HomeStatusCards } from "@/components/dashboard/home-status-cards";
+import { clientStatusFromPacing, countStatuses } from "@/lib/client-status";
+import { Download, FileText } from "lucide-react";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { BudgetRolloverBanner } from "@/components/dashboard/budget-rollover-banner";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -23,7 +29,7 @@ import { InsightCard } from "@/components/insight-card";
 import { HomeSummary } from "@/components/dashboard/home-summary";
 import { stillCounting } from "@/lib/results";
 import type { AttentionClient } from "@/components/dashboard/needs-attention";
-import { ActionQueue, ExceptionChips } from "@/components/dashboard/action-queue";
+import { ExceptionChips, TodaysPriorities } from "@/components/dashboard/action-queue";
 import { BriefingCard } from "@/components/dashboard/briefing-card";
 import { latestBriefing, rankAttention } from "@/server/briefing";
 import { aiConfigured } from "@/server/ai/assistant";
@@ -47,9 +53,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 }
 
 /**
- * Home is a starting point, not a report: four figures for the month so far,
- * the few clients to look at first, one picture of budget health and up to
- * three findings. Everything else is one click away on Clients.
+ * Home is a daily command center, not a report: how many clients need you,
+ * today's top five priorities, an on-request briefing, then four figures for
+ * the month with budget health, exceptions and insights one click away.
+ * Account managers see only their clients (visibleClientsWhere).
  */
 async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencyStaff>> }) {
   const visible = visibleClientsWhere(user);
@@ -64,24 +71,21 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
   if (clients.length === 0) {
     return (
       <div className="mx-auto flex max-w-[1000px] flex-col gap-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome. Let&apos;s set up budget pacing</h1>
-          <p className="text-sm text-text-2">You don&apos;t have any clients yet. Work through these steps and this page fills in.</p>
-        </div>
+        <PageHeader className="mb-0" title={`Welcome${user.name.trim() ? `, ${user.name.trim().split(/\s+/)[0]}` : ""}`} description="Add your first client and this page fills in." />
         {checklist ? (
           <>
             {/* Guided first client: connect, pick the account, budget, first sync, first report. */}
             <section aria-labelledby="first-client" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-border bg-surface px-5 py-4">
               <div className="min-w-0 flex-1 basis-72">
                 <h2 id="first-client" className="text-[15px] font-semibold">Set up your first client</h2>
-                <p className="text-sm text-text-2">Connect Google Ads, pick the client&apos;s account and see their first report. About five minutes.</p>
+                <p className="text-sm text-text-2">About five minutes.</p>
               </div>
               <Link href="/onboarding" className={buttonVariants()}>Start guided setup</Link>
             </section>
             <SetupChecklist steps={checklist.steps} dismissible={false} />
           </>
         ) : (
-          <p className="text-sm text-text-2">No clients are assigned to you yet. Ask an administrator to assign you a client.</p>
+          <EmptyState kind="not-configured" title="No clients yet" message="Ask an administrator to assign you a client." />
         )}
       </div>
     );
@@ -132,66 +136,69 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
 
   const isDemo = clients.some((c) => c.accounts.some((a) => a.isDemo));
   const showChecklist = checklist && !checklist.dismissed;
+  // One overall status per client (same rule as Clients): missing data or setup is never On track.
+  const statusCounts = countStatuses(clients.map((c) => clientStatusFromPacing(c, reasons.get(c.client.id) ?? []).status));
+  const firstName = user.name.trim().split(/\s+/)[0] ?? "";
+  const pdf = exportHref("/api/reports/agency", undefined, "pdf");
+  const csv = exportHref("/api/reports/agency", undefined, "csv");
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
-      {/* Command center order: briefing, exceptions, action queue, budget health, then the month's figures and admin notices. */}
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{agencyName ? `Good ${greeting(agency.defaultTimezone)}` : "Agency overview"}</h1>
-          <p className="mt-1 text-sm text-text-2">
-            {agencyName && <>{agencyName} · </>}{formatDate(today, { weekday: "long", month: "long", day: "numeric" })} · {clients.length} client{clients.length === 1 ? "" : "s"}
-            {s.typicalAsOf && <> · data through {formatDate(s.typicalAsOf, { month: "short", day: "numeric" })}</>}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {isDemo && <DemoBadge />}
-          <ExportButtons base="/api/reports/agency" />
-        </div>
-      </header>
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 md:gap-6">
+      {/* Daily command center: who needs you, what to do today, then the month. */}
+      <PageHeader
+        className="mb-0"
+        title={`Good ${greeting(agency.defaultTimezone)}${firstName ? `, ${firstName}` : ""}`}
+        description="Here's what needs your attention today."
+        meta={<span>{agencyName && <>{agencyName} · </>}{formatDate(today, { weekday: "long", month: "long", day: "numeric" })}{s.typicalAsOf && <> · data through {formatDate(s.typicalAsOf, { month: "short", day: "numeric" })}</>}</span>}
+        actions={isDemo ? <DemoBadge /> : undefined}
+        secondaryActions={[{ heading: "Export this month", items: [{ href: pdf, label: "Download PDF", download: true, icon: <FileText className="h-4 w-4" aria-hidden /> }, { href: csv, label: "Download CSV", download: true, icon: <Download className="h-4 w-4" aria-hidden /> }] }]}
+      />
 
-      {mtd.otherCurrencyClients > 0 && (
-        <Banner tone="warning">Clients report in more than one currency ({mtd.currencies.join(", ")}). These figures cover {main} clients only; {mtd.otherCurrencyClients} {mtd.otherCurrencyClients === 1 ? "is" : "are"} left out rather than added without conversion.</Banner>
-      )}
+      <HomeStatusCards counts={statusCounts} critical={critical} mine={user.role === "ACCOUNT_MANAGER"} />
 
-      <BriefingCard initial={briefing} today={today} aiReady={aiConfigured()} admin={user.role === "AGENCY_ADMIN"} clientLinks={Object.fromEntries(clients.map((c) => [c.client.name, `/clients/${c.client.id}`]))} />
+      <TodaysPriorities rows={queue} total={clients.length} />
 
-      <ExceptionChips rows={queue} counts={{ over: counts.over, under: counts.under }} />
-
-      <ActionQueue rows={queue} total={clients.length} />
-
-      <div className="grid items-start gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-        <BudgetHealth
-          d={{
-            currency: s.currency,
-            periodName: combined ? formatDate(combined.periodStart, { month: "long" }) : "",
-            budgetMinor: s.totalBudgetMinor,
-            spentMinor: s.actualToDateMinor,
-            projectedMinor: s.projectedMinor,
-            elapsedPct,
-            counts,
-          }}
-        />
-        {insights.length > 0 && (
-          <section aria-labelledby="home-insights" className="flex flex-col gap-3">
-            <h2 id="home-insights" className="text-[15px] font-semibold">Insights</h2>
-            <div className="grid gap-3">
-              {insights.map((x) => <InsightCard key={x.eyebrow} kind="observation" eyebrow={x.eyebrow} headline={x.headline} detail={x.detail} action={x.action} />)}
-            </div>
-          </section>
-        )}
-      </div>
-
-      <section aria-labelledby="month-figures" className="flex flex-col gap-3">
-        <h2 id="month-figures" className="text-[15px] font-semibold">{formatDate(month.from, { month: "long" })} so far</h2>
-        <HomeSummary r={mtd} vs={vs} attention={attention.length} critical={critical} total={clients.length} counting={stillCounting(month.to, today)} />
-      </section>
-
-      {/* Admin notices: still here, below the day's work. */}
+      {/* Reminders, only when they apply: next month's budgets and unfinished setup. */}
       <div className="flex flex-col gap-3 empty:hidden">
         <BudgetRolloverBanner user={user} />
         {showChecklist && <SetupChecklist steps={checklist.steps} compact />}
       </div>
+
+      <BriefingCard initial={briefing} today={today} aiReady={aiConfigured()} admin={user.role === "AGENCY_ADMIN"} clientLinks={Object.fromEntries(clients.map((c) => [c.client.name, `/clients/${c.client.id}`]))} />
+
+      <section aria-labelledby="month-figures" className="flex flex-col gap-3">
+        <h2 id="month-figures" className="type-section-title font-semibold">This month <span className="font-normal text-text-3">· {formatDate(month.from, { month: "long" })} so far</span></h2>
+        {mtd.otherCurrencyClients > 0 && (
+          <Banner tone="warning">Clients report in more than one currency ({mtd.currencies.join(", ")}). These figures cover {main} clients only; {mtd.otherCurrencyClients} {mtd.otherCurrencyClients === 1 ? "is" : "are"} left out rather than added without conversion.</Banner>
+        )}
+        <HomeSummary r={mtd} vs={vs} counting={stillCounting(month.to, today)} budget={s.totalBudgetMinor > 0 ? { currency: s.currency, budgetMinor: s.totalBudgetMinor, spentMinor: s.actualToDateMinor, projectedMinor: s.projectedMinor } : null} />
+        <Disclosure summary="More details" hint={<span className="max-sm:hidden">Budget health, exceptions and insights</span>} lazy>
+          <div className="flex flex-col gap-4">
+            <ExceptionChips rows={queue} counts={{ over: counts.over, under: counts.under }} />
+            <div className="grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+              <BudgetHealth
+                d={{
+                  currency: s.currency,
+                  periodName: combined ? formatDate(combined.periodStart, { month: "long" }) : "",
+                  budgetMinor: s.totalBudgetMinor,
+                  spentMinor: s.actualToDateMinor,
+                  projectedMinor: s.projectedMinor,
+                  elapsedPct,
+                  counts,
+                }}
+              />
+              {insights.length > 0 && (
+                <section aria-labelledby="home-insights" className="flex flex-col gap-3">
+                  <h3 id="home-insights" className="type-section-title font-semibold">Insights</h3>
+                  <div className="grid gap-3">
+                    {insights.map((x) => <InsightCard key={x.eyebrow} kind="observation" eyebrow={x.eyebrow} headline={x.headline} detail={x.detail} action={x.action} />)}
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
+        </Disclosure>
+      </section>
     </div>
   );
 }

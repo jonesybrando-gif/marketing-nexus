@@ -1,78 +1,56 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { loadOnHover } from "@/lib/link-hover";
-import { formatMoney } from "@/lib/money";
+import { StatusLabel } from "../ui/status-label";
+import { buttonVariants } from "../ui/button";
 import type { RankedAttention } from "@/server/briefing";
 import { Dot } from "../status-dot";
 import { actionFor } from "./needs-attention";
 
-const VISIBLE = 8;
-
-function Row({ r }: { r: RankedAttention }) {
-  const top = r.reasons[0];
-  const act = actionFor(top.kind, r.id);
-  const impact = r.varianceMinor !== null && (top.kind === "over" || top.kind === "under" || r.reasons.some((x) => x.kind === "over" || x.kind === "under"))
-    ? `${r.varianceMinor >= 0 ? "+" : "−"}${formatMoney(Math.abs(r.varianceMinor), r.currency, { whole: true })} ${r.varianceMinor >= 0 ? "over" : "under"} by month-end`
-    : null;
-  return (
-    <tr className="group relative hover:bg-surface-2/70">
-      <td className="w-6 py-3 pl-5 align-top"><Dot tone={r.tier} className="mt-1.5" /><span className="sr-only">{r.tier === "critical" ? "Critical" : "Watch"}</span></td>
-      <td className="py-3 pr-3 align-top">
-        <Link {...loadOnHover} href={`/clients/${r.id}`} className="font-medium text-text hover:underline">{r.name}</Link>
-        {r.manager && <span className="block text-xs text-text-3">{r.manager}</span>}
-      </td>
-      <td className="py-3 pr-3 align-top">
-        <span className={`block text-sm font-medium ${r.tier === "critical" ? "text-critical-ink" : "text-text"}`}>{top.label}</span>
-        {r.reasons.length > 1 && <span className="block text-xs text-text-3">Also: {r.reasons.slice(1).map((x) => x.label).join(" · ")}</span>}
-      </td>
-      <td className="hidden py-3 pr-3 align-top text-sm whitespace-nowrap text-text-2 tabular md:table-cell">{impact ?? <span className="text-text-3">—</span>}</td>
-      <td className="py-3 pr-5 text-right align-top whitespace-nowrap">
-        <Link href={act.href} className="inline-flex min-h-8 items-center rounded-md border border-border bg-surface px-3 text-[13px] font-medium hover:bg-surface-2">{act.label}</Link>
-      </td>
-    </tr>
-  );
-}
+const TOP = 5;
 
 /**
- * Home's prioritized action queue: every client that needs attention (same rule
- * as Clients), Critical first, with the evidence, the budget impact when it's a
- * forecast, the manager and the one next step.
+ * Home's Today's Priorities: the five most urgent clients (same rule and order
+ * as Clients › Needs attention: Critical first, then by weight), each with the
+ * client, one plain description, the severity in words and one action. The
+ * rest are one click away in the Action Center and on Clients.
  */
-export function ActionQueue({ rows, total }: { rows: RankedAttention[]; total: number }) {
-  const head = (
-    <thead className="border-b border-border text-left text-xs text-text-3">
-      <tr>
-        <th scope="col" className="py-2.5 pl-5"><span className="sr-only">Severity</span></th>
-        <th scope="col" className="py-2.5 pr-3 font-medium">Client</th>
-        <th scope="col" className="py-2.5 pr-3 font-medium">Issue and evidence</th>
-        <th scope="col" className="hidden py-2.5 pr-3 font-medium md:table-cell">Budget impact</th>
-        <th scope="col" className="py-2.5 pr-5 text-right font-medium">Next step</th>
-      </tr>
-    </thead>
-  );
+export function TodaysPriorities({ rows, total }: { rows: RankedAttention[]; total: number }) {
+  const top = rows.slice(0, TOP);
   return (
-    <section aria-labelledby="action-queue" className="overflow-hidden rounded-xl border border-border bg-surface">
-      <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pt-5 pb-3">
-        <h2 id="action-queue" className="text-[15px] font-semibold">Action queue <span className="font-normal text-text-3">· {rows.length} of {total} client{total === 1 ? "" : "s"}</span></h2>
-        <Link href="/clients?filter=attention" className="text-[13px] font-medium text-brand-text hover:underline">Open in Clients</Link>
+    <section aria-labelledby="priorities" className="card-frame overflow-hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 pt-4 pb-2 md:px-5">
+        <h2 id="priorities" className="text-lg font-semibold tracking-tight">Today&apos;s priorities</h2>
+        {rows.length > 0 && <Link href="/insights" className="inline-flex min-h-11 items-center type-small font-medium text-brand-text hover:underline md:min-h-0">View all issues</Link>}
       </div>
       {rows.length === 0 ? (
-        <p className="flex items-center gap-2 px-5 pb-5 text-sm text-text-2"><CheckCircle2 className="h-4 w-4 text-good-ink" aria-hidden /> All clear. None of your {total} client{total === 1 ? "" : "s"} needs attention.</p>
+        <p className="flex items-center gap-2 px-4 pb-5 type-body text-text-2 md:px-5"><CheckCircle2 className="h-4 w-4 text-good-ink" aria-hidden /> Nothing urgent across your {total} client{total === 1 ? "" : "s"}.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            {head}
-            <tbody className="divide-y divide-border">{rows.slice(0, VISIBLE).map((r) => <Row key={r.id} r={r} />)}</tbody>
-          </table>
-          {rows.length > VISIBLE && (
-            <details className="group border-t border-border">
-              <summary className="cursor-pointer list-none px-5 py-3 text-sm font-medium text-brand-text hover:bg-surface-2">
-                <span className="group-open:hidden">Show {rows.length - VISIBLE} more</span><span className="hidden group-open:inline">Show fewer</span>
-              </summary>
-              <table className="w-full min-w-[640px] text-sm"><tbody className="divide-y divide-border border-t border-border">{rows.slice(VISIBLE).map((r) => <Row key={r.id} r={r} />)}</tbody></table>
-            </details>
+        <>
+          <ol className="divide-y divide-border border-t border-border">
+            {top.map((r) => {
+              const issue = r.reasons[0];
+              const act = actionFor(issue.kind, r.id, issue.label);
+              return (
+                <li key={r.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
+                  <div className="min-w-0 flex-1">
+                    <Link {...loadOnHover} href={`/clients/${r.id}`} className="block truncate font-medium text-text hover:underline">{r.name}</Link>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <StatusLabel tone={r.tier === "critical" ? "attention" : "warning"} className="text-xs">{r.tier === "critical" ? "Critical" : "Watch"}</StatusLabel>
+                      <span className="min-w-0 type-small text-text-2">{issue.label}{r.reasons.length > 1 && <span className="text-text-3"> · +{r.reasons.length - 1} more</span>}</span>
+                    </span>
+                  </div>
+                  <Link href={act.href} className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11 shrink-0 md:min-h-8" })}>{act.label}</Link>
+                </li>
+              );
+            })}
+          </ol>
+          {rows.length > TOP && (
+            <Link href="/clients?filter=attention" className="flex min-h-11 items-center border-t border-border px-4 type-small font-medium text-brand-text hover:bg-surface-2 md:px-5">
+              {rows.length - TOP} more client{rows.length - TOP === 1 ? "" : "s"} need attention
+            </Link>
           )}
-        </div>
+        </>
       )}
     </section>
   );

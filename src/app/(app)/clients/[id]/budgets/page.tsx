@@ -8,6 +8,11 @@ import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/time";
 import { PLATFORM_LABEL } from "@/lib/platforms";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { Disclosure } from "@/components/ui/disclosure";
+import { StatusSentence } from "@/components/budgets/budget-overview";
+import { classifySimplePacing } from "@/lib/pacing/simple";
+import { budgetSentence, plainBudgetStatus } from "@/lib/pacing/plain-status";
 import { DeleteBudgetButton, NewBudgetForm, RepeatToggle, ReviseBudgetForm } from "./forms";
 import { loadPacing } from "@/server/pacing-service";
 import { isWholeMonth } from "@/lib/budget-rollover";
@@ -37,45 +42,49 @@ export default async function BudgetsPage({ params, searchParams }: { params: Pr
     include: { revisions: { orderBy: { effectiveDate: "asc" }, include: { createdBy: { select: { name: true } } } }, account: true, campaign: true },
     orderBy: [{ periodStart: "desc" }, { scope: "asc" }],
   });
+  // Current and upcoming periods first; earlier ones (still editable: repeat, delete) under Past budgets.
+  const current = budgets.filter((b) => dateToIso(b.periodEnd) >= today);
+  const past = budgets.filter((b) => dateToIso(b.periodEnd) < today);
+  const targetLabel = (b: (typeof budgets)[number]) => (b.scope === "CLIENT" ? "Combined client budget" : b.scope === "ACCOUNT" ? `${PLATFORM_LABEL[b.account!.platform]} · ${b.account!.name}` : `Campaign · ${b.campaign!.name}`);
   const accounts = client.accounts.map((a) => ({ id: a.id, label: `${PLATFORM_LABEL[a.platform]} · ${a.name}` }));
   const campaigns = client.accounts.flatMap((a) => a.campaigns.map((c) => ({ id: c.id, label: `${PLATFORM_LABEL[a.platform]} · ${c.name}` })));
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
-      <div>
-        <Link href={back} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}</Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Budgets</h1>
-        <p className="text-sm text-text-2">Budgets entered here drive pacing only. They never change budgets inside Google, Meta or Microsoft.</p>
-      </div>
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-5">
+      <PageHeader
+        className="mb-0"
+        eyebrow={<Link href={back} className="inline-flex min-h-11 items-center gap-1 text-sm text-text-2 hover:text-text md:min-h-0"><ChevronLeft className="h-4 w-4" aria-hidden /> {client.name}</Link>}
+        title="Budgets"
+        description="Marketing Nexus recommends; it doesn't change your ad accounts."
+      />
 
       <Card>
         <CardHeader>
           <CardTitle>Add a budget</CardTitle>
-          <CardDescription>
-            Use a combined client budget to pace all platforms together, account budgets per platform, or campaign budgets. Budgets at a lower level beneath a higher one are treated as sub-allocations and are not double-counted.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <NewBudgetForm clientId={id} accounts={accounts} campaigns={campaigns} defaultStart={month.start} defaultEnd={month.end} />
         </CardContent>
       </Card>
 
-      {budgets.map((b) => {
+      {current.map((b) => {
         const start = dateToIso(b.periodStart);
         const end = dateToIso(b.periodEnd);
         const current = b.revisions.at(-1)!;
-        const target = b.scope === "CLIENT" ? "Combined client budget" : b.scope === "ACCOUNT" ? `${PLATFORM_LABEL[b.account!.platform]} · ${b.account!.name}` : `Campaign · ${b.campaign!.name}`;
+        const target = targetLabel(b);
         const active = start <= today && today <= end;
+        const whole = isWholeMonth(start, end);
+        const result = active ? resultByBudget.get(b.id) : undefined;
         return (
           <Card key={b.id}>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <CardTitle>{target}</CardTitle>
                   <CardDescription>
                     {formatDate(start, { month: "short", day: "numeric", year: "numeric" })} – {formatDate(end, { month: "short", day: "numeric", year: "numeric" })}
-                    {active && " · current period"} · {DIST_LABEL[b.distribution]} distribution{b.weekendWeight && ` (weekend ×${Number(b.weekendWeight)})`} · {b.forecastModel === "STRAIGHT_LINE" ? "straight-line forecast" : "7-day trend forecast"}
-                    {Array.isArray(b.pauses) && (b.pauses as { start: string; end: string }[]).map((p) => ` · paused ${formatDate(p.start)}–${formatDate(p.end)}`)}
+                    {active && " · current period"}
+                    {whole && b.repeatsMonthly && " · repeats monthly"}
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-3">
@@ -85,42 +94,110 @@ export default async function BudgetsPage({ params, searchParams }: { params: Pr
               </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              {active && resultByBudget.has(b.id) && <BudgetProgress result={resultByBudget.get(b.id)!} currency={b.currency} endLabel={isWholeMonth(start, end) ? "month-end" : formatDate(end)} />}
-              <RepeatToggle clientId={id} budgetId={b.id} repeats={b.repeatsMonthly} wholeMonth={isWholeMonth(start, end)} />
-              <ol className="flex flex-col gap-1 text-xs text-text-2">
-                {b.revisions.map((r, i) => (
-                  <li key={r.id} className="tabular">
-                    <span className="font-medium text-text">{formatMoney(Number(r.amountMinor), b.currency)}</span> effective {formatDate(dateToIso(r.effectiveDate))}
-                    {i > 0 && " (mid-period change — the remaining budget is re-spread over the remaining days)"}
-                    {r.note && ` · ${r.note}`}
-                    {r.createdBy && ` · by ${r.createdBy.name}`}
-                  </li>
-                ))}
-              </ol>
-              {end >= today && <ReviseBudgetForm clientId={id} budgetId={b.id} defaultDate={maxDate(start, minDate(today, end))} min={start} max={end} />}
+              {result && <BudgetProgress result={result} currency={b.currency} endLabel={whole ? "Expected month-end" : `Expected by ${formatDate(end)}`} />}
+              <Disclosure lazy summary="Settings and history" hint={`${b.revisions.length} change${b.revisions.length === 1 ? "" : "s"}`}>
+                <div className="flex flex-col gap-3">
+                  <p className="text-xs text-text-2">
+                    {DIST_LABEL[b.distribution]} distribution{b.weekendWeight && ` (weekend ×${Number(b.weekendWeight)})`} · {b.forecastModel === "STRAIGHT_LINE" ? "straight-line forecast" : "7-day trend forecast"}
+                    {Array.isArray(b.pauses) && (b.pauses as { start: string; end: string }[]).map((p) => ` · paused ${formatDate(p.start)}–${formatDate(p.end)}`)}
+                  </p>
+                  <RepeatToggle clientId={id} budgetId={b.id} repeats={b.repeatsMonthly} wholeMonth={whole} />
+                  <ol className="flex flex-col gap-1 text-xs text-text-2">
+                    {b.revisions.map((r, i) => (
+                      <li key={r.id} className="tabular">
+                        <span className="font-medium text-text">{formatMoney(Number(r.amountMinor), b.currency)}</span> effective {formatDate(dateToIso(r.effectiveDate))}
+                        {i > 0 && " (mid-period change — the remaining budget is re-spread over the remaining days)"}
+                        {r.note && ` · ${r.note}`}
+                        {r.createdBy && ` · by ${r.createdBy.name}`}
+                      </li>
+                    ))}
+                  </ol>
+                  {end >= today && <ReviseBudgetForm clientId={id} budgetId={b.id} defaultDate={maxDate(start, minDate(today, end))} min={start} max={end} />}
+                </div>
+              </Disclosure>
             </CardContent>
           </Card>
         );
       })}
+      {past.length > 0 && (
+        <Disclosure variant="card" headingLevel={2} lazy summary="Past budgets" hint={`${past.length} earlier period${past.length === 1 ? "" : "s"}`}>
+          <ul className="flex flex-col divide-y divide-border">
+            {past.map((b) => {
+              const start = dateToIso(b.periodStart);
+              const end = dateToIso(b.periodEnd);
+              const current = b.revisions.at(-1)!;
+              return (
+                <li key={b.id} className="flex flex-col gap-2 py-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium">{targetLabel(b)}</p>
+                      <p className="text-xs text-text-2">{formatDate(start, { month: "short", day: "numeric", year: "numeric" })} – {formatDate(end, { month: "short", day: "numeric", year: "numeric" })}{isWholeMonth(start, end) && b.repeatsMonthly && " · repeats monthly"}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-semibold tabular">{formatMoney(Number(current.amountMinor), b.currency)}</span>
+                      <DeleteBudgetButton clientId={id} budgetId={b.id} />
+                    </div>
+                  </div>
+                  <p className="text-xs text-text-2">
+                    {DIST_LABEL[b.distribution]} distribution{b.weekendWeight && ` (weekend ×${Number(b.weekendWeight)})`} · {b.forecastModel === "STRAIGHT_LINE" ? "straight-line forecast" : "7-day trend forecast"}
+                    {Array.isArray(b.pauses) && (b.pauses as { start: string; end: string }[]).map((p) => ` · paused ${formatDate(p.start)}–${formatDate(p.end)}`)}
+                  </p>
+                  <RepeatToggle clientId={id} budgetId={b.id} repeats={b.repeatsMonthly} wholeMonth={isWholeMonth(start, end)} />
+                  <ol className="flex flex-col gap-1 text-xs text-text-2">
+                    {b.revisions.map((r, i) => (
+                      <li key={r.id} className="tabular">
+                        <span className="font-medium text-text">{formatMoney(Number(r.amountMinor), b.currency)}</span> effective {formatDate(dateToIso(r.effectiveDate))}
+                        {i > 0 && " (mid-period change — the remaining budget is re-spread over the remaining days)"}
+                        {r.note && ` · ${r.note}`}
+                        {r.createdBy && ` · by ${r.createdBy.name}`}
+                      </li>
+                    ))}
+                  </ol>
+                </li>
+              );
+            })}
+          </ul>
+        </Disclosure>
+      )}
     </div>
   );
 }
 
-/** Spent so far, what's left, and a labelled month-end estimate for the current period. */
+/**
+ * The current period, most important first: spent so far, remaining, the
+ * month-end estimate and the recommended daily spend, then the status in
+ * plain words with one sentence built from those figures, and the pace bar.
+ * Every number is the pacing engine's.
+ */
 function BudgetProgress({ result: r, currency, endLabel }: { result: NonNullable<PacingRow["result"]>; currency: string; endLabel: string }) {
+  const money = (m: number) => formatMoney(m, currency, { whole: true });
   const consumed = r.budgetMinor > 0 ? (r.actualToDateMinor / r.budgetMinor) * 100 : 0;
   const expected = r.budgetMinor > 0 ? (r.expectedToDateMinor / r.budgetMinor) * 100 : 0;
-  const left = Math.max(0, r.budgetMinor - r.actualToDateMinor);
-  const over = r.actualToDateMinor - r.budgetMinor;
+  const left = r.budgetMinor - r.actualToDateMinor;
+  const started = r.phase !== "NOT_STARTED";
+  const spend = started ? r.actualToDateMinor : null;
+  const pace = classifySimplePacing({ budgetMinor: r.budgetMinor, spendMinor: spend, elapsedFraction: r.totalDays ? Math.min(1, r.elapsedDays / r.totalDays) : null }, money);
+  const variance = r.phase === "ACTIVE" ? r.projectedVarianceMinor : null;
+  const status = plainBudgetStatus({ budgetMinor: r.budgetMinor, spendMinor: spend, projectedVarianceMinor: variance, remainingDays: r.phase === "ENDED" ? null : r.remainingDays }, pace, money);
+  const recommended = r.phase === "ACTIVE" && r.requiredDailyMinor !== null && status.status !== "on_track" ? r.requiredDailyMinor : null;
+  const facts: [string, string, string?][] = [
+    ["Spent so far", started ? money(r.actualToDateMinor) : "—"],
+    [left < 0 ? "Over budget" : "Remaining", started ? money(Math.abs(left)) : "—", left < 0 ? "text-critical-ink" : undefined],
+    [endLabel, r.phase === "ACTIVE" ? money(r.projectedMinor) : "—"],
+    ["Recommended daily spend", recommended === null ? "—" : recommended <= 0 ? "Budget used up" : `${money(recommended)}/day`],
+  ];
   return (
-    <div className="flex max-w-xl flex-col gap-1.5">
-      <PaceBar consumed={consumed} elapsed={r.pctPeriodElapsed} expected={expected} status={r.status} />
-      <p className="text-sm text-text-2 tabular">
-        Spent <span className="font-medium text-text">{formatMoney(r.actualToDateMinor, currency)}</span>
-        {over > 0 ? <> · <span className="text-critical-ink">{formatMoney(over, currency)} over budget</span></> : <> · {formatMoney(left, currency)} left</>}
-        {r.phase === "ACTIVE" && <> · about {formatMoney(r.projectedMinor, currency)} by {endLabel} (estimate)</>}
-        {r.phase === "NOT_STARTED" && <> · no spend data for this period yet</>}
-      </p>
+    <div className="flex flex-col gap-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+        {facts.map(([k, v, tone]) => (
+          <div key={k}>
+            <dt className="text-xs text-text-3">{k}</dt>
+            <dd className={`text-base font-semibold tabular ${tone ?? ""}`}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <StatusSentence tone={status.tone} detail={status.detail} sentence={started ? budgetSentence(status, { budgetMinor: r.budgetMinor, spendMinor: spend, projectedVarianceMinor: variance, hasRecommendation: recommended !== null && recommended > 0 }, money) : "Data unavailable. No spend data for this period yet."} />
+      {started && <div className="max-w-xl"><PaceBar consumed={consumed} elapsed={r.pctPeriodElapsed} expected={expected} status={r.status} /></div>}
     </div>
   );
 }

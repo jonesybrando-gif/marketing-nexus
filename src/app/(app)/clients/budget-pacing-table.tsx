@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, Download } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Download } from "lucide-react";
 import { loadOnHover } from "@/lib/link-hover";
 import { formatMoney, parseMoneyToMinor } from "@/lib/money";
 import { formatDate } from "@/lib/time";
@@ -15,20 +15,24 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { saveMonthlyBudget } from "./budget-pacing-actions";
 import { compareAdjustments, recommendAdjustment, type Adjustment } from "@/lib/pacing/daily-budget";
-import { budgetOverview, PACING_LABEL } from "@/lib/pacing/overview";
-import { BudgetOverviewPanel, PacingStatus } from "@/components/budgets/budget-overview";
+import { budgetOverview } from "@/lib/pacing/overview";
+import { PLAIN_BUDGET_LABEL, PLAIN_BUDGET_RANK, plainBudgetStatus, type PlainBudgetStatus } from "@/lib/pacing/plain-status";
+import { BudgetOverviewPanel, ForecastBar } from "@/components/budgets/budget-overview";
+import { StatusLabel } from "@/components/ui/status-label";
 
 const FILTER_LABEL: Record<PlatformKey, string> = { ...PLATFORM_LABEL, GOOGLE_LSA: "Google Local Services Ads" };
 const DOT: Record<SimpleTone, string> = { red: "bg-critical", amber: "bg-dot-watch", green: "bg-good", gray: "bg-transparent ring-1 ring-inset ring-text-3/60" };
 
-type SimpleStatusKey = "OVER_BUDGET" | "OVERSPENDING" | "UNDERSPENDING" | "ON_PACE" | "UNKNOWN";
 type SortKey = "client" | "platform" | "budget" | "used" | "left" | "adjust" | "status";
-const STATUS_ORDER = { OVER_BUDGET: 4, OVERSPENDING: 3, UNDERSPENDING: 2, ON_PACE: 1, UNKNOWN: 0 } as const;
 type Sort = { key: SortKey; dir: 1 | -1 } | null;
+/** Filter chips, in this order; a chip shows only when a row has that status. */
+const STATUS_CHIPS: PlainBudgetStatus[] = ["over", "expected_over", "expected_under", "ended_under", "on_track", "no_budget", "unavailable"];
 
 const money = (r: SimpleRow) => (m: number) => formatMoney(m, r.currency, { whole: true });
 const platformText = (r: SimpleRow) => platformSortLabel(r.platforms, PLATFORM_LABEL) || "—";
 const info = (r: SimpleRow) => classifySimplePacing(r, money(r));
+/** The row's status in plain words, from pace so far and the pacing engine's month-end forecast. */
+const plain = (r: SimpleRow) => plainBudgetStatus(r, info(r), money(r));
 const adjustment = (r: SimpleRow) =>
   recommendAdjustment({
     budgetMinor: r.budgetMinor,
@@ -42,13 +46,8 @@ const adjustment = (r: SimpleRow) =>
 const ADJ_TEXT: Record<Adjustment["tone"], string> = { red: "text-critical-ink", amber: "text-warning-ink", green: "text-good-ink", gray: "text-text-3" };
 const ADJ_DOT: Record<Adjustment["tone"], string> = { red: "bg-critical", amber: "bg-dot-watch", green: "bg-good", gray: "bg-transparent ring-1 ring-inset ring-text-3/60" };
 
-const TONE_RANK = { red: 3, amber: 2, green: 1, gray: 0 } as const;
 /** Past this change to daily spend, landing on budget may not be realistic: shown as "Review", not as advice to spend. */
 const FEASIBLE_PCT = 300;
-/** One status per row: the row dot shows the worse of pacing so far and the daily spend change needed, so they never disagree. */
-function worseTone(a: SimpleTone, b: SimpleTone): SimpleTone {
-  return TONE_RANK[b] > TONE_RANK[a] ? b : a;
-}
 
 /** Numbers sort with unknown values last in either direction. */
 function byNumber(a: number | null, b: number | null, dir: 1 | -1) {
@@ -101,7 +100,14 @@ export function BudgetPacingTable({
   const [platform, setPlatform] = useState<PlatformKey | "">("");
   const [label, setLabel] = useState("");
   const [sort, setSort] = useState<Sort>(null);
-  const [status, setStatus] = useState<SimpleStatusKey | "">("");
+  const [status, setStatus] = useState<PlainBudgetStatus | "">("");
+  const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set());
+  const toggleRow = (key: string) => setOpenKeys((s) => {
+    const next = new Set(s);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -110,9 +116,13 @@ export function BudgetPacingTable({
       const ids = labelsByClient[r.clientId] ?? [];
       return label === "none" ? ids.length === 0 : ids.includes(label);
     };
-    const out = rows.filter((r) => (!needle || r.clientName.toLowerCase().includes(needle)) && (!platform || r.platforms.includes(platform)) && hasLabel(r) && (!status || info(r).status === status));
-    // Default: who needs a daily budget change first (Pause / Review, biggest decreases, biggest increases…), then pacing.
-    if (!sort) return prioritySort(out, info, platformText).sort((a, b) => compareAdjustments(adjustment(a), adjustment(b)));
+    const out = rows.filter((r) => (!needle || r.clientName.toLowerCase().includes(needle)) && (!platform || r.platforms.includes(platform)) && hasLabel(r) && (!status || plain(r).status === status));
+    // Default: what needs attention first (over budget, expected over, expected under…); within a status,
+    // who needs a daily budget change first (Pause / Review, biggest decreases, biggest increases…), then pacing.
+    if (!sort) {
+      const byAdjustment = prioritySort(out, info, platformText).sort((a, b) => compareAdjustments(adjustment(a), adjustment(b)));
+      return byAdjustment.sort((a, b) => PLAIN_BUDGET_RANK[plain(b).status] - PLAIN_BUDGET_RANK[plain(a).status]);
+    }
     const tie = (a: SimpleRow, b: SimpleRow) => a.clientName.localeCompare(b.clientName) || platformText(a).localeCompare(platformText(b));
     const cmp: Record<SortKey, (a: SimpleRow, b: SimpleRow) => number> = {
       client: (a, b) => a.clientName.localeCompare(b.clientName) * sort.dir || platformText(a).localeCompare(platformText(b)),
@@ -121,7 +131,7 @@ export function BudgetPacingTable({
       used: (a, b) => byNumber(a.spendMinor, b.spendMinor, sort.dir) || tie(a, b),
       left: (a, b) => byNumber(budgetLeft(a), budgetLeft(b), sort.dir) || tie(a, b),
       adjust: (a, b) => compareAdjustments(adjustment(a), adjustment(b)) * sort.dir || tie(a, b),
-      status: (a, b) => (STATUS_ORDER[info(b).status] - STATUS_ORDER[info(a).status]) * sort.dir || tie(a, b),
+      status: (a, b) => (PLAIN_BUDGET_RANK[plain(b).status] - PLAIN_BUDGET_RANK[plain(a).status]) * sort.dir || tie(a, b),
     };
     return [...out].sort(cmp[sort.key]);
   }, [rows, q, platform, label, status, labelsByClient, sort]);
@@ -131,7 +141,7 @@ export function BudgetPacingTable({
     const active = sort?.key === key;
     const ascending = active && (numeric ? sort.dir === -1 : sort.dir === 1);
     return (
-      <th scope="col" aria-sort={active ? (ascending ? "ascending" : "descending") : "none"} className={cn("px-3 py-2.5 text-xs font-medium text-text-3 whitespace-nowrap", numeric ? "text-right" : "text-left", key === "client" && "pl-3 sm:pl-5", key === "platform" && "hidden sm:table-cell", (key === "adjust" || key === "status") && "hidden pr-3 sm:table-cell sm:pr-5", "max-sm:px-1.5")}>
+      <th scope="col" aria-sort={active ? (ascending ? "ascending" : "descending") : "none"} className={cn("px-3 py-2.5 text-xs font-medium text-text-3 whitespace-nowrap", numeric ? "text-right" : "text-left", key === "client" && "pl-3 sm:pl-5", key === "platform" && (single ? "pl-3 sm:pl-5" : "hidden md:table-cell"), (key === "adjust" || key === "status") && "hidden pr-3 sm:table-cell sm:pr-5", "max-sm:px-1.5", !single && MOBILE_HEAD[key])}>
         <button
           type="button"
           className={cn("inline-flex cursor-pointer items-center gap-1 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-sm", active && "text-text")}
@@ -178,16 +188,32 @@ export function BudgetPacingTable({
 
   return (
     <div className="flex flex-col gap-3">
-      {ov && <BudgetOverviewPanel o={ov} monthLabel={month.label} rangeNote={overview?.rangeNote} extraNotes={overview?.notes} offPace={rows.filter((r) => r.budgetMinor !== null && ["OVERSPENDING", "UNDERSPENDING", "OVER_BUDGET"].includes(info(r).status)).length} />}
+      {ov && (
+        <BudgetOverviewPanel
+          o={ov}
+          monthLabel={month.label}
+          rangeNote={overview?.rangeNote}
+          extraNotes={overview?.notes}
+          offPace={rows.filter((r) => r.budgetMinor !== null && ["OVERSPENDING", "UNDERSPENDING", "OVER_BUDGET"].includes(info(r).status)).length}
+          remainingDays={rows.find((r) => r.budgetMinor !== null)?.remainingDays ?? null}
+          // One budget: its daily-spend recommendation, for the people who can act on it (never client logins).
+          recommendedDailyMinor={(() => {
+            const budgeted = rows.filter((r) => r.budgetMinor !== null);
+            if (budgeted.length !== 1 || !editable[budgeted[0].clientId]) return null;
+            const a = adjustment(budgeted[0]);
+            return a.kind.startsWith("ENDED") || a.kind === "NONE" ? null : a.neededDailyMinor;
+          })()}
+        />
+      )}
       {!single && (
       <div className="flex flex-wrap items-center gap-2">
-        <Input type="search" placeholder="Search clients" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-56" aria-label="Search clients" />
-        <Select value={platform} onChange={(e) => setPlatform(e.target.value as PlatformKey | "")} className="w-full sm:w-56" aria-label="Platform">
+        <Input type="search" placeholder="Search clients" value={q} onChange={(e) => setQ(e.target.value)} className="h-11 min-w-0 flex-1 max-sm:order-1 max-sm:basis-[calc(100%-3.25rem)] sm:h-9 sm:w-56 sm:flex-none" aria-label="Search clients" />
+        <Select value={platform} onChange={(e) => setPlatform(e.target.value as PlatformKey | "")} className="h-11 min-w-0 flex-1 basis-[40%] max-sm:order-3 sm:h-9 sm:w-56 sm:flex-none sm:basis-auto" aria-label="Platform">
           <option value="">All Platforms</option>
           {PLATFORMS.map((p) => <option key={p} value={p}>{FILTER_LABEL[p]}</option>)}
         </Select>
         {labels.length > 0 && (
-          <Select value={label} onChange={(e) => setLabel(e.target.value)} className="w-full sm:w-44" aria-label="Label">
+          <Select value={label} onChange={(e) => setLabel(e.target.value)} className="h-11 min-w-0 flex-1 basis-[40%] max-sm:order-3 sm:h-9 sm:w-44 sm:flex-none sm:basis-auto" aria-label="Label">
             <option value="">All Labels</option>
             {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             <option value="none">No label</option>
@@ -196,33 +222,33 @@ export function BudgetPacingTable({
         <Select
           value={month.key}
           onChange={(e) => startNav(() => router.push(`/budget-pacing?month=${e.target.value}`))}
-          className="w-full sm:w-44"
+          className="h-11 min-w-0 flex-1 basis-[40%] max-sm:order-3 sm:h-9 sm:w-44 sm:flex-none sm:basis-auto"
           aria-label="Month"
           disabled={navigating}
         >
           {months.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
         </Select>
-        <Button type="button" variant="outline" size="sm" onClick={exportCsv} className="ml-auto h-9 max-sm:w-full">
-          <Download className="h-4 w-4" aria-hidden /> Export CSV
+        <Button type="button" variant="outline" size="sm" onClick={exportCsv} aria-label="Export CSV" className="h-11 max-sm:order-2 max-sm:w-11 max-sm:px-0 sm:ml-auto sm:h-9">
+          <Download className="h-4 w-4" aria-hidden /> <span className="max-sm:hidden">Export CSV</span>
         </Button>
       </div>
       )}
 
       {!single && (
-        <div role="group" aria-label="Filter by pacing" className="flex flex-wrap gap-2">
-          {([["", "All"], ["OVER_BUDGET", PACING_LABEL.OVER_BUDGET], ["OVERSPENDING", PACING_LABEL.OVERSPENDING], ["UNDERSPENDING", PACING_LABEL.UNDERSPENDING], ["ON_PACE", PACING_LABEL.ON_PACE]] as const).map(([key, text]) => {
-            const n = key ? rows.filter((r) => info(r).status === key).length : rows.length;
+        <div role="group" aria-label="Filter by status" className="flex gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap">
+          {(["", ...STATUS_CHIPS] as const).map((key) => {
+            const n = key ? rows.filter((r) => plain(r).status === key).length : rows.length;
+            if (key && n === 0 && status !== key) return null;
             const on = status === key;
             return (
               <button
                 key={key || "all"}
                 type="button"
                 aria-pressed={on}
-                disabled={!!key && n === 0}
                 onClick={() => setStatus(key)}
-                className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium disabled:cursor-default disabled:opacity-40", on ? "border-text bg-text text-surface" : "border-border bg-surface text-text-2 hover:text-text")}
+                className={cn("inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap", on ? "border-text bg-text text-surface" : "border-border bg-surface text-text-2 hover:text-text")}
               >
-                {text}
+                {key ? PLAIN_BUDGET_LABEL[key] : "All"}
                 <span className={cn("tabular", on ? "text-surface/70" : "text-text-3")}>{n}</span>
               </button>
             );
@@ -230,71 +256,61 @@ export function BudgetPacingTable({
         </div>
       )}
 
-      {/* Wide screens: no inner scroll box (it clipped tooltips and added a second scrollbar). */}
-      <div className={cn("rounded-xl border border-border bg-surface transition-opacity", single ? "overflow-visible" : "overflow-x-auto lg:overflow-visible", navigating && "opacity-60")}>
-        <table className={cn("w-full table-fixed text-[13px] tabular sm:text-sm", !single && "sm:min-w-[760px]")}>
+      {/* Wide screens: no inner scroll box (it clipped tooltips and added a second scrollbar). Phones: four columns, the rest in the row's details. */}
+      <div className={cn("rounded-xl border border-border bg-surface transition-opacity", single ? "overflow-visible" : "overflow-x-auto md:overflow-visible", navigating && "opacity-60")}>
+        <table className={cn("w-full table-fixed text-[13px] tabular sm:text-sm", !single && "max-sm:block")}>
           <colgroup>
             <col />
-            {!single && <col className="hidden w-[17%] sm:table-column" />}
-            <col className="w-[21%] sm:w-[14%]" />
-            <col className="w-[19%] sm:w-[13%]" />
-            <col className="w-[19%] sm:w-[13%]" />
-            {!single && <col className="hidden w-[12%] lg:table-column" />}
+            {!single && <col className="hidden w-[15%] md:table-column" />}
+            <col className="w-[22%] sm:w-[13%]" />
+            <col className="w-[20%] sm:w-[13%]" />
+            <col className="w-[20%] sm:w-[12%]" />
             <col className="hidden w-[17%] sm:table-column" />
+            {!single && <col className="w-11" />}
           </colgroup>
-          <thead className="border-b border-border">
-            <tr>
+          <thead className={cn("border-b border-border", !single && "max-sm:block")}>
+            <tr className={cn(!single && GRID_ROW)}>
               {single ? header("platform", "Account") : header("client", "Client")}
               {!single && header("platform", "Platform")}
-              {header("budget", "Monthly Budget", true, "Budget")}
-              {header("used", single ? "Spent" : "Budget Used", true, single ? "Spent" : "Used")}
-              {header("left", single ? "Remaining" : "Budget Left", true, "Left")}
-              {!single && (
-                <th scope="col" className="hidden px-3 py-2.5 text-right text-xs font-medium whitespace-nowrap text-text-3 lg:table-cell" title="Month-end forecast minus budget, from the pacing engine (same figure as Home and alerts)">Projected</th>
-              )}
-              {single ? header("status", "Pacing Status") : header("adjust", "Required daily spend")}
+              {header("budget", "Monthly budget", true, "Budget")}
+              {header("used", single ? "Spent so far" : "Budget used", true, single ? "Spent" : "Used")}
+              {header("left", single ? "Remaining" : "Budget left", true, "Left")}
+              {single ? header("status", "Status") : header("adjust", "Needs adjustment")}
+              {!single && <th scope="col" className="w-11 max-sm:hidden"><span className="sr-only">Details</span></th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className={cn("divide-y divide-border", !single && "max-sm:block")}>
             {visible.map((r) => {
-              const s = info(r);
+              const ps = plain(r);
               const left = budgetLeft(r);
               const adj = adjustment(r);
-              // A month-end forecast clearly off budget (same threshold as Home and alerts) is never shown as green.
-              const forecastTone: SimpleTone = r.budgetMinor && r.projectedVarianceMinor != null && Math.abs(r.projectedVarianceMinor) > Math.max(10000, r.budgetMinor * 0.05) ? "amber" : "gray";
               const parts = single ? platformSpend[r.key] ?? [] : [];
+              const open = openKeys.has(r.key);
+              const detailId = `budget-detail-${r.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
               return (
                 <Fragment key={r.key}>
-                <tr className="hover:bg-surface-2/60">
-                  <td className="py-2.5 pl-3 pr-1.5 sm:pl-5 sm:pr-3">
-                    <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-                      <Tip text={s.message}>
-                        <span role="img" aria-label={s.message} tabIndex={0} className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
-                          <span aria-hidden className={cn("h-2 w-2 rounded-full", DOT[worseTone(worseTone(s.tone, single ? s.tone : adj.tone), forecastTone)])} />
-                        </span>
-                      </Tip>
-                      <div className="min-w-0">
-                        {single ? (
-                          <>
-                            <span className="block truncate font-medium text-text" title={accountText(r)}>{accountText(r)}</span>
-                            {accountText(r) !== platformText(r) && <span className="block truncate text-xs text-text-3">{platformText(r)}</span>}
-                            <span className={cn("block truncate text-xs font-medium sm:hidden", s.tone === "red" ? "text-critical-ink" : s.tone === "amber" ? "text-warning-ink" : s.tone === "green" ? "text-good-ink" : "text-text-3")}>{PACING_LABEL[s.status]}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Link {...loadOnHover} href={`/clients/${r.clientId}?tab=budgets`} className="block truncate font-medium text-text hover:underline" title={r.clientName}>{r.clientName}</Link>
-                            <span className="block truncate text-xs text-text-3 sm:hidden">{platformText(r)}</span>
-                          </>
-                        )}
-                        {!single && adj.kind !== "NONE" && <span className={cn("block truncate text-xs font-medium sm:hidden", ADJ_TEXT[adj.tone])}>{adj.label}</span>}
-                      </div>
+                <tr className={cn("hover:bg-surface-2/60", open && "bg-surface-2/40", !single && GRID_ROW)}>
+                  <td className={cn("py-2.5 pl-3 pr-1.5 sm:pl-5 sm:pr-3", !single && "max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:pb-1")}>
+                    <div className="min-w-0">
+                      {single ? (
+                        <>
+                          <span className="block truncate font-medium text-text" title={accountText(r)}>{accountText(r)}</span>
+                          {accountText(r) !== platformText(r) && <span className="block truncate text-xs text-text-3">{platformText(r)}</span>}
+                          <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel></span>
+                        </>
+                      ) : (
+                        <>
+                          <Link {...loadOnHover} href={`/clients/${r.clientId}?tab=budgets`} className="block truncate font-medium text-text hover:underline max-sm:text-[15px]" title={r.clientName}>{r.clientName}<span className="font-normal text-text-3 md:hidden"> · {platformText(r)}</span></Link>
+                          <StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel>
+                        </>
+                      )}
                     </div>
                   </td>
-                  {!single && <td className="hidden truncate px-3 py-2.5 whitespace-nowrap text-text-2 sm:table-cell" title={platformText(r)}>{platformText(r)}</td>}
-                  <td className="px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3">
+                  {!single && <td className="hidden truncate px-3 py-2.5 whitespace-nowrap text-text-2 md:table-cell" title={platformText(r)}>{platformText(r)}</td>}
+                  <td className={cn("px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3", !single && CELL(1))}>
                     <BudgetCell row={r} month={month.key} canEdit={!!editable[r.clientId]} onSaved={onSaved} />
                   </td>
-                  <td className="px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3">
+                  <td className={cn("px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3", !single && CELL(2))}>
                     <span className="inline-flex items-center justify-end gap-1.5">
                       {r.warning && (
                         <Tip text={r.warning} align="end">
@@ -305,20 +321,15 @@ export function BudgetPacingTable({
                       )}
                       {r.spendMinor === null ? <span className="text-text-3" title="No spend data">—</span> : <span title={r.asOf ? `Through ${formatDate(r.asOf)}` : undefined}>{money(r)(r.spendMinor)}</span>}
                     </span>
-                    <MiniPace budgetMinor={r.budgetMinor} spendMinor={r.spendMinor} elapsedFraction={r.elapsedFraction} tone={worseTone(worseTone(s.tone, single ? s.tone : adj.tone), forecastTone)} />
+                    <MiniPace budgetMinor={r.budgetMinor} spendMinor={r.spendMinor} elapsedFraction={r.elapsedFraction} tone={toneOf(ps.status)} />
                   </td>
-                  <td className={cn("py-2.5 pl-1.5 pr-3 text-right font-semibold whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text")}>
+                  <td className={cn("py-2.5 pl-1.5 pr-3 text-right font-semibold whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text", !single && CELL(3))}>
                     {left === null ? <span className="font-normal text-text-3">—</span> : formatSignedMoney(left, money(r))}
                   </td>
-                  {!single && (
-                    <td className={cn("hidden px-3 py-2.5 text-right whitespace-nowrap lg:table-cell", r.projectedVarianceMinor == null ? "text-text-3" : r.projectedVarianceMinor > 0 ? "text-critical-ink" : r.projectedVarianceMinor < 0 ? "text-warning-ink" : "text-text-2")}>
-                      {r.projectedVarianceMinor == null ? "—" : r.projectedVarianceMinor === 0 ? "On budget" : <>{formatSignedMoney(r.projectedVarianceMinor, money(r))}<span className="block text-[11px] font-normal text-text-3">{r.projectedVarianceMinor > 0 ? "over" : "under"}</span></>}
-                    </td>
-                  )}
                   <td className="hidden py-2.5 pr-5 pl-3 whitespace-nowrap sm:table-cell">
                     {single ? (
                       <span className="flex flex-col items-start gap-1">
-                        <PacingStatus status={s.status} label={PACING_LABEL[s.status]} message={s.message} />
+                        <StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel>
                         {/* Daily budget guidance is for the people who can act on it, not client logins. */}
                         {adj.kind !== "NONE" && editable[r.clientId] && <AdjustmentCell row={r} adj={adj} />}
                       </span>
@@ -326,26 +337,47 @@ export function BudgetPacingTable({
                       <AdjustmentCell row={r} adj={adj} />
                     )}
                   </td>
+                  {!single && (
+                    <td className="py-1 pr-1 text-right max-sm:col-start-4 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleRow(r.key)}
+                        aria-expanded={open}
+                        aria-controls={detailId}
+                        aria-label={`${open ? "Hide" : "Show"} details for ${r.clientName}, ${platformText(r)}`}
+                        className="inline-flex h-11 w-10 cursor-pointer items-center justify-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      >
+                        <ChevronDown className={cn("h-4 w-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden />
+                      </button>
+                    </td>
+                  )}
                 </tr>
+                {!single && (
+                  <tr id={detailId} hidden={!open} className="bg-surface-2/40 max-sm:[&:not([hidden])]:block">
+                    <td colSpan={7} className="px-3 pt-1 pb-4 max-sm:block sm:px-5">
+                      {open && <RowDetails row={r} adj={adj} status={ps.detail} />}
+                    </td>
+                  </tr>
+                )}
                 {parts.length > 0
                   ? parts.map((p) => (
                       <Fragment key={p.platform}>
-                        <SubRow label={PLATFORM_LABEL[p.platform]} depth={1} budgetMinor={p.budgetMinor} spendMinor={p.spendMinor} elapsedFraction={r.elapsedFraction} money={money(r)} />
+                        <SubRow label={PLATFORM_LABEL[p.platform]} depth={1} budgetMinor={p.budgetMinor} spendMinor={p.spendMinor} elapsedFraction={r.elapsedFraction} remainingDays={r.remainingDays} money={money(r)} />
                         {campaignBudgets.filter((c) => c.platform === p.platform && (r.accountIds ?? []).includes(c.accountId)).map((c) => (
-                          <SubRow key={c.key} label={c.name} depth={2} budgetMinor={c.budgetMinor} spendMinor={c.spendMinor} elapsedFraction={c.elapsedFraction} money={money(r)} campaign />
+                          <SubRow key={c.key} label={c.name} depth={2} budgetMinor={c.budgetMinor} spendMinor={c.spendMinor} elapsedFraction={c.elapsedFraction} remainingDays={r.remainingDays} money={money(r)} campaign />
                         ))}
                       </Fragment>
                     ))
                   : single &&
                     campaignBudgets.filter((c) => (r.accountIds ?? []).includes(c.accountId)).map((c) => (
-                      <SubRow key={c.key} label={c.name} depth={1} budgetMinor={c.budgetMinor} spendMinor={c.spendMinor} elapsedFraction={c.elapsedFraction} money={money(r)} campaign />
+                      <SubRow key={c.key} label={c.name} depth={1} budgetMinor={c.budgetMinor} spendMinor={c.spendMinor} elapsedFraction={c.elapsedFraction} remainingDays={r.remainingDays} money={money(r)} campaign />
                     ))}
                 </Fragment>
               );
             })}
             {visible.length === 0 && (
-              <tr>
-                <td colSpan={single ? 5 : 7} className="px-5 py-10 text-center text-sm text-text-3">
+              <tr className={cn(!single && "max-sm:block")}>
+                <td colSpan={single ? 5 : 7} className={cn("px-5 py-10 text-center text-sm text-text-3", !single && "max-sm:block")}>
                   {rows.length === 0 ? `No budgets or ad spend for ${month.label}.` : "No clients match these filters."}
                 </td>
               </tr>
@@ -364,6 +396,68 @@ export function BudgetPacingTable({
           )}
         </table>
       </div>
+      {!single && <p className="type-small text-text-3">Marketing Nexus recommends; it doesn&apos;t change your ad accounts.</p>}
+    </div>
+  );
+}
+
+/** Phones: each agency row becomes a small grid (name and status on top, budget / used / left below, details button at the side). */
+const GRID_ROW = "max-sm:grid max-sm:grid-cols-[1fr_1fr_1fr_2.75rem] max-sm:items-start";
+const CELL = (col: 1 | 2 | 3) => cn("max-sm:row-start-2 max-sm:pt-0 max-sm:text-left", col === 1 ? "max-sm:col-start-1 max-sm:pl-3" : col === 2 ? "max-sm:col-start-2" : "max-sm:col-start-3");
+/** Phones: the header keeps only Budget / Used / Left, over the second line of each row (sorting still works). */
+const MOBILE_HEAD: Partial<Record<SortKey, string>> = {
+  client: "max-sm:hidden",
+  budget: "max-sm:col-start-1 max-sm:row-start-1 max-sm:py-1.5 max-sm:pl-3 max-sm:text-left",
+  used: "max-sm:col-start-2 max-sm:row-start-1 max-sm:py-1.5 max-sm:text-left",
+  left: "max-sm:col-start-3 max-sm:row-start-1 max-sm:py-1.5 max-sm:text-left",
+};
+
+/** Bar and dot colour for a plain status (status words always sit beside it). */
+function toneOf(st: PlainBudgetStatus): SimpleTone {
+  return st === "over" ? "red" : st === "expected_over" || st === "expected_under" || st === "ended_under" ? "amber" : st === "on_track" ? "green" : "gray";
+}
+
+/**
+ * A budget row's details: the month-end forecast and its difference, the
+ * recommended and current daily spend, a bar of actual against projected
+ * spend, and links to the client's budget history and campaign budgets. Every
+ * figure comes from the pacing engine and the daily-budget recommendation.
+ */
+function RowDetails({ row: r, adj, status }: { row: SimpleRow; adj: Adjustment; status: string }) {
+  const m = money(r);
+  const v = r.projectedVarianceMinor ?? null;
+  // Forecast = budget + forecast difference (the engine's projected spend, restated).
+  const forecast = r.budgetMinor !== null && v !== null ? r.budgetMinor + v : null;
+  const ended = adj.kind.startsWith("ENDED");
+  const facts: [string, ReactNode][] = [
+    ["Month-end forecast", forecast === null ? "—" : <>{m(forecast)} <span className="text-xs font-normal text-text-3">estimate</span></>],
+    ["Forecast difference", v === null ? "—" : v === 0 ? "On budget" : <span className={v > 0 ? "text-critical-ink" : "text-warning-ink"}>{formatSignedMoney(v, m)} {v > 0 ? "over" : "under"}</span>],
+    ["Recommended daily spend", ended || adj.neededDailyMinor === null ? "—" : adj.neededDailyMinor <= 0 ? <span className="text-critical-ink">Budget used up</span> : `${m(adj.neededDailyMinor)}/day`],
+    ["Current daily spend", r.recentDailySpendMinor === null ? "—" : <>{m(r.recentDailySpendMinor)}/day <span className="text-xs font-normal text-text-3">last 7 days</span></>],
+  ];
+  if (!ended && adj.recommendedDailyMinor !== null) facts.push(["Recommended daily budget", m(adj.recommendedDailyMinor)]);
+  if (!ended && r.daily?.minor != null) facts.push(["Current daily budget", m(r.daily.minor)]);
+  if (!ended && r.remainingDays !== null) facts.push(["Days remaining", `${r.remainingDays} incl. today`]);
+  return (
+    <div className="flex flex-col gap-3 pt-2">
+      <p className="type-small text-text-2">{status}</p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+        {facts.map(([k, val]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-xs text-text-3">{k}</dt>
+            <dd className="font-semibold text-text">{val}</dd>
+          </div>
+        ))}
+      </dl>
+      {r.budgetMinor !== null && r.budgetMinor > 0 && r.spendMinor !== null && (
+        <ForecastBar currency={r.currency} budgetMinor={r.budgetMinor} spentMinor={r.spendMinor} projectedMinor={forecast} elapsedFraction={r.elapsedFraction} />
+      )}
+      {(adj.note || r.warning) && <p className="text-xs text-text-3">{[adj.note, r.warning].filter(Boolean).join(" ")}</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-small">
+        <Link href={`/clients/${r.clientId}?tab=budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget history</Link>
+        <Link href={`/clients/${r.clientId}/budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Campaign budgets and settings</Link>
+        <span className="text-xs text-text-3">Guidance only; platforms can spend above the daily budget on some days.</span>
+      </div>
     </div>
   );
 }
@@ -379,10 +473,10 @@ export interface CampaignBudgetLine {
 }
 
 /** A platform or campaign line under a client's budget row: budget, spent, remaining and pacing. */
-function SubRow({ label, depth, budgetMinor, spendMinor, elapsedFraction, money: m, campaign = false }: { label: string; depth: 1 | 2; budgetMinor: number | null; spendMinor: number | null; elapsedFraction: number | null; money: (minor: number) => string; campaign?: boolean }) {
-  const ps = classifySimplePacing({ budgetMinor, spendMinor, elapsedFraction }, m);
+function SubRow({ label, depth, budgetMinor, spendMinor, elapsedFraction, remainingDays, money: m, campaign = false }: { label: string; depth: 1 | 2; budgetMinor: number | null; spendMinor: number | null; elapsedFraction: number | null; remainingDays: number | null; money: (minor: number) => string; campaign?: boolean }) {
+  // No month-end forecast exists for a platform or campaign line, so its status is judged on pace so far.
+  const ps = plainBudgetStatus({ budgetMinor, spendMinor, remainingDays, projectedVarianceMinor: null }, classifySimplePacing({ budgetMinor, spendMinor, elapsedFraction }, m), m);
   const left = budgetMinor !== null && spendMinor !== null ? budgetMinor - spendMinor : null;
-  const tone = ps.tone === "red" ? "text-critical-ink" : ps.tone === "amber" ? "text-warning-ink" : ps.tone === "green" ? "text-good-ink" : "text-text-3";
   return (
     <tr className={cn(campaign && "text-[13px]")}>
       <td className="py-2 pl-3 pr-1.5 sm:pl-5 sm:pr-3">
@@ -390,14 +484,14 @@ function SubRow({ label, depth, budgetMinor, spendMinor, elapsedFraction, money:
           <span aria-hidden className="text-text-3">↳</span>
           <span className="min-w-0">
             <span className={cn("block truncate", campaign ? "text-text-2" : "text-text")} title={label}>{campaign && <span className="text-text-3">Campaign · </span>}{label}</span>
-            {budgetMinor !== null && <span className={cn("block truncate text-xs font-medium sm:hidden", tone)}>{PACING_LABEL[ps.status]}</span>}
+            {budgetMinor !== null && <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel></span>}
           </span>
         </span>
       </td>
       <td className="px-1.5 py-2 text-right whitespace-nowrap sm:px-3">{budgetMinor === null ? <span className="text-xs text-text-3" title="No budget set for this platform; it's paced only as part of the combined budget.">Not set</span> : m(budgetMinor)}</td>
       <td className="px-1.5 py-2 text-right whitespace-nowrap sm:px-3">{spendMinor === null ? <span className="text-text-3" title="No spend data">—</span> : m(spendMinor)}</td>
       <td className={cn("py-2 pl-1.5 pr-3 text-right whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text-2")}>{left === null ? <span className="text-text-3">—</span> : formatSignedMoney(left, m)}</td>
-      <td className="hidden py-2 pr-5 pl-3 whitespace-nowrap sm:table-cell">{budgetMinor !== null && <PacingStatus status={ps.status} label={PACING_LABEL[ps.status]} message={ps.message} />}</td>
+      <td className="hidden py-2 pr-5 pl-3 whitespace-nowrap sm:table-cell">{budgetMinor !== null && <StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel>}</td>
     </tr>
   );
 }

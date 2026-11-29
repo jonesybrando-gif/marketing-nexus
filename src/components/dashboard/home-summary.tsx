@@ -25,12 +25,21 @@ function shortChange(c: ChangeWords, vs: string): string {
   return c.verdict === "counting" ? `${base} · still counting` : base;
 }
 
+/** The budget figure on Home: spent so far against the month's budgets, and where it is heading (pacing engine). */
+export interface HomeBudget {
+  currency: string;
+  budgetMinor: number;
+  spentMinor: number;
+  projectedMinor: number;
+}
+
 /**
- * Home's four headline figures for the month so far, compared with the same
- * days last month: spend, results, cost per result, and how many clients
- * need attention.
+ * Home's This Month: four headline figures for the month so far — spend,
+ * results and cost per result (compared with the same days last month) and
+ * budget used. Budget health, insights and exceptions sit under "More
+ * details"; who needs attention is in the cards and priorities above.
  */
-export function HomeSummary({ r, vs, attention, critical, total, counting = false }: { r: PortfolioResults; vs: string; attention: number; critical: number; total: number; counting?: boolean }) {
+export function HomeSummary({ r, vs, budget, counting = false }: { r: PortfolioResults; vs: string; budget: HomeBudget | null; counting?: boolean }) {
   const c = r.currency;
   const { current: cur, previous: prev } = r.totals;
   const money = (m: number) => formatMoney(m, c, { whole: true });
@@ -40,18 +49,26 @@ export function HomeSummary({ r, vs, attention, critical, total, counting = fals
   const spend = describeChange({ current: cur.spendMinor, previous: prev.spendMinor, better: "neutral", format: money });
   const results = describeChange({ current: cur.results, previous: prev.results, better: "up", format: (n) => formatNumber(n, 0), counts, stillCounting: counting });
   const cost = describeChange({ current: cpr, previous: prevCpr, better: "down", format: (n) => formatMoney(n, c), counts, stillCounting: counting });
+  const bm = (m: number) => formatMoney(m, budget?.currency ?? c, { whole: true });
+  const variance = budget ? budget.projectedMinor - budget.budgetMinor : 0;
   return (
-    <section aria-label="Agency performance this month" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="Agency performance this month" className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
       <MetricCard label="Ad spend" info="Total ad spend across your clients this month so far. More or less spend is neither good nor bad on its own." value={money(cur.spendMinor)} change={<ChangeLine c={spend} short={shortChange(spend, vs)} />} />
       <MetricCard label="Results" info="Each client's main result, as set by its goal: leads, calls, sales or bookings reported by the ad platforms, each counted once. Clicks for awareness clients aren't added in when other goals are present." value={formatNumber(cur.results, 0)} change={<ChangeLine c={results} short={shortChange(results, vs)} />} />
       <MetricCard label="Cost per result" info="Ad spend divided by results: what one result cost on average. Lower is better." value={cpr === null ? "—" : formatMoney(cpr, c)} change={<ChangeLine c={cost} short={shortChange(cost, vs)} />} />
       <MetricCard
-        label="Clients needing attention"
-        info="Critical: a lost connection, broken tracking, spend stopped, or a budget forecast to run over. Watch: smaller budget misses, falling results, rising costs or old data. Judged on the last 30 complete days."
-        value={<>{attention} <span className="text-base font-medium tracking-normal text-text-3">of {total}</span></>}
-        href="/clients?filter=attention"
-        ariaLabel={`${attention} of ${total} clients need attention, ${critical} critical`}
-        change={<span className={critical ? "font-medium text-critical-ink" : "text-text-2"}>{critical ? `${critical} critical` : attention ? "None critical" : "All clear"}</span>}
+        label="Budget used"
+        info="Spent so far against this month's budgets, for clients with a connected budget. The projection is the pacing forecast: an estimate, not actual spend."
+        href="/budget-pacing"
+        value={budget && budget.budgetMinor > 0 ? `${Math.round((budget.spentMinor / budget.budgetMinor) * 100)}%` : "No budgets"}
+        change={
+          budget && budget.budgetMinor > 0 ? (
+            <span className="text-text-2">
+              {bm(budget.spentMinor)} of {bm(budget.budgetMinor)}
+              {Math.abs(variance) > budget.budgetMinor * 0.05 && <span className="block">Projected {bm(Math.abs(variance))} {variance > 0 ? "over" : "under"}</span>}
+            </span>
+          ) : <span className="text-text-3">Set budgets on Budgets</span>
+        }
       />
     </section>
   );
