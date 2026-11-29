@@ -7,6 +7,7 @@ import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/ui/info-tip";
 import { DEFAULT_THRESHOLDS, type PacingThresholds } from "@/lib/pacing/status";
 
 type Key = keyof PacingThresholds;
@@ -64,8 +65,8 @@ export function PacingForm({ values }: { values: PacingThresholds }) {
     <form {...form} className="flex flex-col gap-5">
       <Card>
         <CardHeader>
-          <CardTitle>Pacing thresholds</CardTitle>
-          <CardDescription>Pacing % = actual spend ÷ expected spend to date × 100. These apply to every client unless a client has its own.</CardDescription>
+          <CardTitle className="flex items-center gap-1.5">Budget rules <InfoTip label="Pacing %" text="Pacing % = actual spend ÷ expected spend to date × 100." /></CardTitle>
+          <CardDescription>Apply to every client without its own.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <ThresholdBand v={v} />
@@ -94,7 +95,7 @@ export function PacingForm({ values }: { values: PacingThresholds }) {
         </CardContent>
       </Card>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save pacing rules"}</Button>
+        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save rules"}</Button>
         <SaveStatus state={state} />
       </div>
     </form>

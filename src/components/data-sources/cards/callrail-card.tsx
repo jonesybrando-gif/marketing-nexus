@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAgencyStaff } from "@/server/access";
 import { prisma } from "@/server/db";
 import { relativeTime } from "@/lib/time";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { CallRailKeyForm } from "./callrail-key-form";
@@ -34,15 +34,7 @@ export async function CallRailCard() {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>CallRail</CardTitle>
-          <Badge variant={connections.length ? "good" : "neutral"}>{connections.length ? "Connected" : "Not connected"}</Badge>
-        </div>
-        <CardDescription>Call tracking via the CallRail API v3: calls, answer rate, first-time callers, leads and form submissions by source and campaign.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">
+    <div className="flex flex-col gap-3 text-sm">
         {connections.map((c) => {
           const badge = STATUS_BADGE[c.status] ?? STATUS_BADGE.ACTIVE;
           const lastSync = c.assets.map((a) => a.lastSuccessfulSyncAt?.toISOString()).filter((d): d is string => !!d).sort().at(-1) ?? null;
@@ -84,9 +76,11 @@ export async function CallRailCard() {
             <CallRailKeyForm submitLabel="Connect CallRail" />
           )
         ) : (
-          !connections.length && <p className="text-xs text-text-2">Ask an administrator to connect CallRail.</p>
+          !connections.length && <p className="text-sm text-text-2">Ask an administrator to connect CallRail.</p>
         )}
-      </CardContent>
-    </Card>
+      <Disclosure summary="Technical details">
+        <p className="rounded-md bg-surface-2 p-3 text-xs text-text-2">Call tracking via the CallRail API v3: calls, answer rate, first-time callers, leads and form submissions by source and campaign.</p>
+      </Disclosure>
+    </div>
   );
 }

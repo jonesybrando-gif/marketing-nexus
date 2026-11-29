@@ -5,7 +5,7 @@ import { prisma } from "@/server/db";
 import { googleOAuthClient } from "@/server/data-sources/google/oauth";
 import { GBP_ENABLED, GOOGLE_MODULES } from "@/server/data-sources/google/modules";
 import { relativeTime } from "@/lib/time";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DATA_ASSET_KIND_LABEL } from "../labels";
@@ -13,7 +13,7 @@ import { DisconnectDataSourceButton } from "../disconnect-data-source-button";
 
 const CONNECTION_BADGE: Record<string, { label: string; variant: "good" | "warning" | "critical" | "neutral" }> = {
   ACTIVE: { label: "Connected", variant: "good" },
-  NEEDS_REAUTH: { label: "Needs reconnecting", variant: "critical" },
+  NEEDS_REAUTH: { label: "Reconnect required", variant: "critical" },
   PENDING_APPROVAL: { label: "Waiting on approval", variant: "warning" },
   DISCONNECTED: { label: "Disconnected", variant: "neutral" },
 };
@@ -32,15 +32,7 @@ export async function GoogleDataSourceCard() {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Google {productNames}</CardTitle>
-          <Badge variant={configured ? "info" : "neutral"}>{configured ? "Ready to connect" : "Coming soon"}</Badge>
-        </div>
-        <CardDescription>One Google login covers {GBP_ENABLED ? "GA4 properties, Search Console sites and Business Profile locations" : "GA4 properties and Search Console sites"}. Read-only, through the official Google APIs.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">
+    <div className="flex flex-col gap-3 text-sm">
         {connections.map((c) => {
           const cb = CONNECTION_BADGE[c.status] ?? CONNECTION_BADGE.ACTIVE;
           const counts = GOOGLE_MODULES.map((m) => ({ kind: m.kind, n: c.assets.filter((a) => a.kind === m.kind).length }));
@@ -78,23 +70,23 @@ export async function GoogleDataSourceCard() {
             </div>
           );
         })}
-        <details className="group text-xs text-text-2">
-          <summary className="cursor-pointer list-none text-text-3 hover:text-text"><span className="group-open:hidden">Show technical setup notes</span><span className="hidden group-open:inline">Hide technical setup notes</span></summary>
-          <div className="mt-2 rounded-md bg-surface-2 p-3">
-          <p className="text-xs font-medium text-text-2">Known limitations</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-2">
-            <li>GA4 users are stored per day, so users over a range are a sum of daily users.</li>
-            <li>Breakdowns keep the top 100 landing pages and top 50 sources per day.</li>
-            <li>Each Google API must be enabled in the Google Cloud project behind the OAuth client.</li>
-          </ul>
+        <Disclosure summary="Technical details">
+          <div className="rounded-md bg-surface-2 p-3 text-xs text-text-2">
+            <p>One Google login covers {GBP_ENABLED ? "GA4 properties, Search Console sites and Business Profile locations" : "GA4 properties and Search Console sites"}. Read-only, through the official Google APIs.</p>
+            <p className="mt-2 font-medium">Known limitations</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              <li>GA4 users are stored per day, so users over a range are a sum of daily users.</li>
+              <li>Breakdowns keep the top 100 landing pages and top 50 sources per day.</li>
+              <li>Each Google API must be enabled in the Google Cloud project behind the OAuth client.</li>
+            </ul>
+            {!configured && admin && <p className="mt-2 text-warning-ink">Missing server settings: GOOGLE_DATA_CLIENT_ID, GOOGLE_DATA_CLIENT_SECRET</p>}
           </div>
-        </details>
+        </Disclosure>
         {admin && configured ? (
-          <a href="/api/data-sources/google/connect" className={`${buttonVariants()} self-start`}>Connect Google ({productNames})</a>
+          <a href="/api/data-sources/google/connect" className={`${buttonVariants()} self-start`}>{connections.length ? "Connect another Google login" : "Connect Google"}</a>
         ) : (
-          <p className="text-xs text-text-2">{!configured ? (admin ? "Not available to connect yet. Server setup is still pending (see the technical setup notes)." : "Not available to connect yet.") : "Ask an administrator to connect it."}</p>
+          <p className="text-sm text-text-2">{!configured ? (connections.length ? "Adding another Google login isn't available yet." : "Not available to connect yet.") : "Ask an administrator to connect it."}</p>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

@@ -13,6 +13,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { NewDashboardForm } from "@/components/dashboards/new-dashboard-form";
 import { DashboardMenu } from "@/components/dashboards/dashboard-controls";
+import { EmptyState } from "@/components/ui/empty-state";
+import { InfoTip } from "@/components/ui/info-tip";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +26,11 @@ export default async function DashboardTemplatesPage() {
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Dashboard templates</CardTitle>
-          <CardDescription>Layouts your team can start client dashboards from, or copy to many clients at once. Save any client dashboard as a template from its More menu.</CardDescription>
+          <CardTitle className="flex items-center gap-1.5">Dashboard templates <InfoTip label="Templates" text="Save any client dashboard as a template from its More menu." /></CardTitle>
+          <CardDescription>Start client dashboards from these, or copy one to many clients.</CardDescription>
         </CardHeader>
         {templates.length === 0 ? (
-          <CardContent className="text-sm text-text-3">No agency templates yet. Create one below or save one from a client&apos;s dashboard.</CardContent>
+          <CardContent><EmptyState kind="not-configured" size="sm" message="No templates yet." /></CardContent>
         ) : (
           <Table>
             <THead>
@@ -57,7 +59,7 @@ export default async function DashboardTemplatesPage() {
       <Card>
         <CardHeader>
           <CardTitle>New template</CardTitle>
-          <CardDescription>Start blank or from a ready-made layout, then arrange widgets.</CardDescription>
+          <CardDescription>Start blank or from a ready-made layout.</CardDescription>
         </CardHeader>
         <CardContent>
           <NewDashboardForm

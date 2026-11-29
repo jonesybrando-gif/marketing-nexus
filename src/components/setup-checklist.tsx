@@ -5,6 +5,8 @@ import { useTransition } from "react";
 import { CheckCircle2, Circle, X } from "lucide-react";
 import type { SetupStep } from "@/server/first-run";
 import { dismissSetupChecklist } from "@/app/(app)/dashboard/actions";
+import { splitChecklist } from "@/lib/setup-checklist";
+import { Disclosure } from "@/components/ui/disclosure";
 
 /**
  * First-run checklist on Home. Hidden once every step is done, or when an
@@ -14,7 +16,8 @@ export function SetupChecklist({ steps, dismissible = true, compact = false }: {
   const [pending, start] = useTransition();
   const done = steps.filter((s) => s.done).length;
   if (done === steps.length) return null;
-  const next = steps.find((s) => !s.done);
+  // Steps to a first insight come first; branding, team and sharing wait until those are done (brief section 18).
+  const { core, later, coreDone, next } = splitChecklist(steps);
   const dismiss = dismissible && (
     <button
       type="button"
@@ -49,8 +52,8 @@ export function SetupChecklist({ steps, dismissible = true, compact = false }: {
         <div>
           <h2 className="text-sm font-semibold">Get set up · {done} of {steps.length} done</h2>
           <p className="text-xs text-text-3">
-            A few steps to your first useful client report.{next && <> Next: <Link href={next.href} className="text-brand-text hover:underline">{next.title.toLowerCase()}</Link>.</>}{" "}
-            Or follow the <Link href="/onboarding" className="text-brand-text hover:underline">guided setup</Link> for your first client.
+            {next && <>Next: <Link href={next.href} className="text-brand-text hover:underline">{next.title.toLowerCase()}</Link>. </>}
+            Or use the <Link href="/onboarding" className="text-brand-text hover:underline">guided setup</Link>.
           </p>
         </div>
         {dismiss}
@@ -59,18 +62,29 @@ export function SetupChecklist({ steps, dismissible = true, compact = false }: {
         <div className="h-full rounded-full bg-brand" style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
       <ol className="grid gap-px p-2 sm:grid-cols-2 lg:grid-cols-4">
-        {steps.map((s, i) => (
-          <li key={s.key}>
-            <Link href={s.href} className={`flex h-full gap-2.5 rounded-lg px-3 py-2.5 hover:bg-surface-2 ${s === next ? "bg-surface-2/60 ring-1 ring-border" : ""}`}>
-              {s.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good-ink" aria-label="Done" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-text-3" aria-label="To do" />}
-              <span className="min-w-0">
-                <span className={`block text-sm font-medium ${s.done ? "text-text-3 line-through" : ""}`}>{i + 1}. {s.title}</span>
-                <span className="block text-xs text-text-3">{s.body}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
+        {(coreDone ? steps : core).map((s) => <Step key={s.key} s={s} n={steps.indexOf(s) + 1} next={s === next} />)}
       </ol>
+      {!coreDone && later.length > 0 && (
+        <Disclosure summary="After your first report" hint={`${later.length} more`} className="px-5 pb-3">
+          <ol className="grid gap-px sm:grid-cols-2 lg:grid-cols-4">
+            {later.map((s) => <Step key={s.key} s={s} n={steps.indexOf(s) + 1} next={false} />)}
+          </ol>
+        </Disclosure>
+      )}
     </section>
+  );
+}
+
+function Step({ s, n, next }: { s: SetupStep; n: number; next: boolean }) {
+  return (
+    <li>
+      <Link href={s.href} className={`flex h-full gap-2.5 rounded-lg px-3 py-2.5 hover:bg-surface-2 ${next ? "bg-surface-2/60 ring-1 ring-border" : ""}`}>
+        {s.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good-ink" aria-label="Done" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-text-3" aria-label="To do" />}
+        <span className="min-w-0">
+          <span className={`block text-sm font-medium ${s.done ? "text-text-3 line-through" : ""}`}>{n}. {s.title}</span>
+          <span className="block text-xs text-text-3">{s.body}</span>
+        </span>
+      </Link>
+    </li>
   );
 }

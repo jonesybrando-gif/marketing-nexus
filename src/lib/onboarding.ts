@@ -104,3 +104,41 @@ export function suggestedBudgetMinor(lastMonthSpendMinor: number | null): number
 export function clientNameFromAccount(name: string): string {
   return name.trim().replace(/\s+/g, " ").slice(0, 120);
 }
+
+/**
+ * The six steps grouped into three milestones (brief section 18): Connect the
+ * first account; Configure the client and its budget; Discover the first
+ * performance overview. Same steps and order, so progress and resuming are
+ * unchanged.
+ */
+export const ONBOARDING_MILESTONES = [
+  { key: "connect", title: "Connect", steps: ["connect"] },
+  { key: "configure", title: "Configure", steps: ["account", "budget"] },
+  { key: "discover", title: "Discover", steps: ["sync", "insight", "report"] },
+] as const satisfies readonly { key: string; title: string; steps: readonly OnboardingStepKey[] }[];
+
+export type OnboardingMilestoneKey = (typeof ONBOARDING_MILESTONES)[number]["key"];
+
+export interface OnboardingMilestone {
+  key: OnboardingMilestoneKey;
+  title: string;
+  /** done: every step done or skipped; current: holds the current step (or is open to look at); todo: not reached. */
+  status: "done" | "current" | "todo";
+  steps: OnboardingProgress["steps"];
+}
+
+export function onboardingMilestones(p: OnboardingProgress): OnboardingMilestone[] {
+  return ONBOARDING_MILESTONES.map((m) => {
+    const steps = p.steps.filter((s) => (m.steps as readonly string[]).includes(s.key));
+    const holdsCurrent = (m.steps as readonly string[]).includes(p.current);
+    const settled = steps.every((s) => s.status === "done" || s.status === "skipped");
+    const status = holdsCurrent ? "current" : settled ? "done" : steps.some((s) => s.status !== "todo") ? "current" : "todo";
+    return { key: m.key, title: m.title, status, steps };
+  });
+}
+
+/** The milestone holding a step, and the step's place in it ("Configure · 2 of 2"). */
+export function milestoneOf(step: OnboardingStepKey): { title: string; index: number; count: number } {
+  const m = ONBOARDING_MILESTONES.find((x) => (x.steps as readonly string[]).includes(step))!;
+  return { title: m.title, index: (m.steps as readonly string[]).indexOf(step) + 1, count: m.steps.length };
+}

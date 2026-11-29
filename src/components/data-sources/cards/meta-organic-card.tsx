@@ -3,7 +3,7 @@ import { prisma } from "@/server/db";
 import { getCurrentUser } from "@/server/auth";
 import { missingMetaOrganicEnv } from "@/server/data-sources/meta-organic/oauth";
 import { relativeTime } from "@/lib/time";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { MetaOrganicDisconnect } from "./meta-organic-disconnect";
@@ -14,7 +14,7 @@ const EXPIRY_WARNING_DAYS = 10;
 
 const STATUS_BADGE: Record<string, { label: string; variant: "good" | "warning" | "critical" | "neutral" }> = {
   ACTIVE: { label: "Connected", variant: "good" },
-  NEEDS_REAUTH: { label: "Needs reconnecting", variant: "critical" },
+  NEEDS_REAUTH: { label: "Reconnect required", variant: "critical" },
   PENDING_APPROVAL: { label: "Waiting on Meta approval", variant: "warning" },
   DISCONNECTED: { label: "Disconnected", variant: "neutral" },
 };
@@ -34,15 +34,7 @@ export async function MetaOrganicCard() {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Facebook &amp; Instagram (organic)</CardTitle>
-          <Badge variant={missing.length ? "neutral" : connections.length ? "good" : "info"}>{missing.length ? "Coming soon" : connections.length ? "Connected" : "Ready to connect"}</Badge>
-        </div>
-        <CardDescription>Page and Instagram followers, reach, views, engagement and top posts from the Meta Graph API. Separate from the Meta Ads login.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">
+    <div className="flex flex-col gap-3 text-sm">
         {connections.map((c) => {
           const badge = STATUS_BADGE[c.status] ?? STATUS_BADGE.ACTIVE;
           const pages = c.assets.filter((a) => a.kind === "FB_PAGE").length;
@@ -91,30 +83,30 @@ export async function MetaOrganicCard() {
             </div>
           );
         })}
-        <details className="group text-xs text-text-2">
-          <summary className="cursor-pointer list-none text-text-3 hover:text-text"><span className="group-open:hidden">Show technical setup notes</span><span className="hidden group-open:inline">Hide technical setup notes</span></summary>
-          <div className="mt-2 rounded-md bg-surface-2 p-3">
-          <p className="text-xs font-medium text-text-2">Known limitations</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-2">
-            <li>Facebook logins last about 60 days and cannot be renewed automatically; reconnect before the date shown.</li>
-            <li>Instagram must be a professional (business or creator) account linked to a Facebook Page.</li>
-            <li>Instagram views, interactions, profile visits and website taps go back 90 days; new followers 30 days.</li>
-            <li>Reach is unique per day; over a range it adds the days up.</li>
-          </ul>
+        <Disclosure summary="Technical details">
+          <div className="rounded-md bg-surface-2 p-3 text-xs text-text-2">
+            <p>Page and Instagram followers, reach, views, engagement and top posts from the Meta Graph API. Separate from the Meta Ads login.</p>
+            <p className="mt-2 font-medium">Known limitations</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              <li>Facebook logins last about 60 days and cannot be renewed automatically; reconnect before the date shown.</li>
+              <li>Instagram must be a professional (business or creator) account linked to a Facebook Page.</li>
+              <li>Instagram views, interactions, profile visits and website taps go back 90 days; new followers 30 days.</li>
+              <li>Reach is unique per day; over a range it adds the days up.</li>
+            </ul>
+            {missing.length > 0 && admin && <p className="mt-2 text-warning-ink">Missing server settings: {missing.join(", ")}</p>}
           </div>
-        </details>
+        </Disclosure>
         {admin ? (
           missing.length ? (
-            <p className="text-xs text-text-2">Not available to connect yet. Server setup is still pending (see the technical setup notes).</p>
+            <p className="text-sm text-text-2">{connections.length ? "Adding another login isn't available yet." : "Not available to connect yet."}</p>
           ) : (
             <a href={CONNECT_HREF} className={`${buttonVariants()} self-start`}>
-              Connect Facebook &amp; Instagram (pages)
+              {connections.length ? "Connect another login" : "Connect Facebook & Instagram"}
             </a>
           )
         ) : (
-          <span className="text-xs text-text-2">Ask an administrator to connect Facebook &amp; Instagram.</span>
+          <span className="text-sm text-text-2">{missing.length ? "Not available to connect yet." : "Ask an administrator to connect Facebook & Instagram."}</span>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import { ROLE_LABEL } from "@/lib/team-policy";
 import { relativeTime } from "@/lib/time";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { InfoTip } from "@/components/ui/info-tip";
 import { EditUserForm, InviteForm, UserActions } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -86,8 +87,8 @@ export default async function TeamPage() {
         <CardHeader>
           <CardTitle>Invite someone</CardTitle>
           <CardDescription>
-            They get a one-time link to set their own password (valid 72 hours).
-            {!emailConfigured() && " No email provider is configured yet, so you'll get the link to share yourself."}
+            They get a link to set a password (valid 72 hours).
+            {!emailConfigured() && " Email isn't set up, so you'll get the link to share."}
           </CardDescription>
         </CardHeader>
         <CardContent><InviteForm clients={clients} /></CardContent>
@@ -97,7 +98,7 @@ export default async function TeamPage() {
         <Card>
           <CardHeader>
             <CardTitle>Pending invitations ({pending.length})</CardTitle>
-            <CardDescription>Invited but not signed in yet. Open one to resend the link (the old link stops working), change their access, or cancel the invitation.</CardDescription>
+            <CardDescription>Open one to resend (the old link stops working), change access or cancel.</CardDescription>
           </CardHeader>
           <div className="divide-y divide-border border-t border-border">{pending.map(row)}</div>
         </Card>
@@ -105,8 +106,10 @@ export default async function TeamPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Team ({members.filter((u) => !u.deactivatedAt).length} active)</CardTitle>
-          <CardDescription>Account managers see only their assigned clients. Client users get a read-only view of one client.</CardDescription>
+          <CardTitle className="flex items-center gap-1.5">
+            Team ({members.filter((u) => !u.deactivatedAt).length} active)
+            <InfoTip label="Permissions" text="Administrators see every client and manage settings. Account managers see only their assigned clients. Client users get a read-only view of one client." />
+          </CardTitle>
         </CardHeader>
         <div className="divide-y divide-border border-t border-border">{members.map(row)}</div>
       </Card>

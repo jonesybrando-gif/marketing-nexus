@@ -49,7 +49,7 @@ export function EmailComposer({ clientId, purposes, defaultTo, defaultRange, aiO
           <Sparkles className="h-4 w-4" aria-hidden /> {drafting ? "Drafting…" : draft ? "Draft again" : "Draft email"}
         </Button>
         {draftState?.error && <p className="text-sm text-critical-ink" role="alert">{draftState.error}</p>}
-        <p className="text-xs text-text-3">The draft uses only this client&apos;s report figures. Nothing is sent until you press Send.</p>
+        <p className="text-xs text-text-3">Uses only this client&apos;s report figures.</p>
       </form>
 
       <form key={draftState?.n ?? 0} {...sendForm} className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4">

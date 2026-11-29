@@ -222,19 +222,19 @@ export function TemplateForm({
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium">KPI scorecards <span className="font-normal text-text-3">· {kpis.length} of up to {MAX_KPIS}</span></legend>
-        <p className="text-xs text-text-3">Shown in this order on the report page, shared links and the PDF. Drag or use the arrows to rearrange.</p>
+        <p className="text-xs text-text-3">Drag or use the arrows to reorder.</p>
         <KpiArranger picked={kpis} setPicked={setKpis} max={MAX_KPIS} />
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium">Trend charts <span className="font-normal text-text-3">· {trends.length} of up to {MAX_TRENDS}</span></legend>
-        <p className="text-xs text-text-3">Each becomes a daily chart in the PDF and is listed first on the client page.</p>
+        <p className="text-xs text-text-3">Each becomes a daily chart in the PDF.</p>
         <Checks name="trendKpis" keys={all} picked={trends} setPicked={setTrends} max={MAX_TRENDS} />
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium">Sections</legend>
-        <p className="text-xs text-text-3">Unticked sections are left out of the PDF and hidden from client logins. Your team still sees them on the client page.</p>
+        <p className="text-xs text-text-3">Unticked sections are hidden from clients and the PDF; your team still sees them.</p>
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           {SECTION_KEYS.map((k) => (
             <label key={k} className="flex items-start gap-2 text-sm">
@@ -292,7 +292,7 @@ export function TemplateForm({
       <div className="flex flex-col gap-2 lg:sticky lg:top-4">
         <p className="text-xs font-medium text-text-3">Live preview{sample ? " · this client's figures" : ""}</p>
         <LayoutPreview t={preview} sample={sample} />
-        <p className="text-xs text-text-3">Updates as you edit; save to apply it to the report, shared links and PDF.</p>
+        <p className="text-xs text-text-3">Save to apply it to the report, links and PDF.</p>
       </div>
     </aside>
     </div>

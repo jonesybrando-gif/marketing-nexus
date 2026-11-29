@@ -18,9 +18,9 @@ export default async function ClientEmailPage({ params, searchParams }: { params
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
       <div>
-        <Link href={back} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}</Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Email {client.name}</h1>
-        <p className="text-sm text-text-2">Draft an update from this client&apos;s report data, edit it, then send it from the app.</p>
+        <Link href={back} className="inline-flex min-h-8 items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" aria-hidden /> {client.name}</Link>
+        <h1 className="type-page-title text-text">Email {client.name}</h1>
+        <p className="type-small text-text-2">Nothing is sent until you confirm.</p>
       </div>
       <EmailComposer clientId={id} purposes={EMAIL_PURPOSES} defaultTo={client.users.map((u) => u.email).join(", ")} defaultRange={template.defaultRange} aiOn={aiConfigured()} admin={user.role === "AGENCY_ADMIN"} />
     </div>

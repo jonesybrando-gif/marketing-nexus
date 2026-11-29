@@ -68,8 +68,8 @@ export async function sendScheduleNowAction(clientId: string, _prev: ScheduleSta
   if ("error" in parsed) return { error: parsed.error };
   const r = await sendScheduledReport(clientId, parsed.input.range, parsed.input.recipients);
   revalidatePath("/settings/email");
-  if (r.notConfigured) return { ok: `Recorded in Settings → Email log, but not delivered: outgoing email (SMTP_URL and EMAIL_FROM) isn't set up.` };
-  return r.failed ? { error: `${r.sent} sent, ${r.failed} failed. See Settings → Email log.` } : { ok: `Sent to ${r.sent} recipient${r.sent === 1 ? "" : "s"}.` };
+  if (r.notConfigured) return { ok: `Recorded in Settings › Email history, but not delivered: email isn't set up yet.` };
+  return r.failed ? { error: `${r.sent} sent, ${r.failed} failed. See Settings › Email history.` } : { ok: `Sent to ${r.sent} recipient${r.sent === 1 ? "" : "s"}.` };
 }
 
 export async function deleteScheduleAction(clientId: string): Promise<void> {

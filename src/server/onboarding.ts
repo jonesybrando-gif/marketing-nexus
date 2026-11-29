@@ -27,6 +27,8 @@ export interface OnboardingPlatform {
   state: ConnectionState;
   /** The server can start this platform's sign-in. */
   canConnect: boolean;
+  /** Its only logins are still waiting on the platform's approval, so it doesn't work yet. */
+  awaitingApproval: boolean;
 }
 
 export interface OnboardingAccount {
@@ -154,6 +156,10 @@ export async function loadOnboarding(agencyId: string, skippedClientId: string |
       connectVia: i.connectVia ?? null,
       state: lsaUnlinked ? "not_connected" : state,
       canConnect: !!i.slug && i.state !== "awaiting_credentials" && i.state !== "not_implemented",
+      awaitingApproval: (() => {
+        const mine = logins.filter((l) => l.platform === via && l.status !== "DISCONNECTED");
+        return mine.length > 0 && mine.every((l) => l.status === "PENDING_APPROVAL");
+      })(),
     };
   });
 

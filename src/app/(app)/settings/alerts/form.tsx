@@ -5,6 +5,8 @@ import { saveAlertSettings, saveSlackWebhook } from "./actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
+import { InfoTip } from "@/components/ui/info-tip";
+import { Disclosure } from "@/components/ui/disclosure";
 import { PERFORMANCE_ALERT_RULES, type AlertSettings } from "@/lib/alerts";
 import { ALERT_PRESETS, matchingPreset, type AlertThresholds, type ThresholdKey } from "./presets";
 
@@ -71,7 +73,7 @@ export function AlertSettingsForm({ s }: { s: AlertSettings }) {
           })}
         </div>
         <p className="text-xs text-text-3" aria-live="polite">
-          {current ? "Choosing a preset fills in the thresholds below. Save to apply." : "Custom thresholds. Choose a preset to replace them."}
+          {current ? "Save to apply." : "Custom thresholds."}
         </p>
       </fieldset>
       <details className="group rounded-lg border border-border" open={state?.errors?.length ? true : undefined}>
@@ -90,7 +92,7 @@ export function AlertSettingsForm({ s }: { s: AlertSettings }) {
         </div>
       </details>
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 text-sm font-medium">Performance alerts</legend>
+        <legend className="mb-1 flex items-center gap-1.5 text-sm font-medium">Performance alerts <InfoTip label="Results" text="Results are conversions as each ad platform reports them, counted once. A single client can mute any alert type from its own page." /></legend>
         {PERFORMANCE_ALERT_RULES.map((r) => (
           <label key={r.setting} className="flex items-start gap-3 text-sm">
             <input type="checkbox" name={r.setting} defaultChecked={!!s[r.setting]} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand)]" />
@@ -100,9 +102,10 @@ export function AlertSettingsForm({ s }: { s: AlertSettings }) {
             </span>
           </label>
         ))}
-        <p className="text-xs text-text-3">Results are conversions as each ad platform reports them, counted once. A single client can mute any alert type from its Overview page.</p>
       </fieldset>
-      <p className="text-xs text-text-3">Overspending and underspending alerts follow the thresholds under “Pacing rules”: only the outer bands (not “slightly”) raise alerts, and only after 3 complete days in the month and when the forecast is off by more than $100 or 5% of the budget, whichever is larger.</p>
+      <Disclosure summary="How spending alerts work">
+        <p className="text-xs text-text-3">Overspending and underspending alerts follow Budget rules: only the outer bands (not “slightly”) raise alerts, and only after 3 complete days in the month and when the forecast is off by more than $100 or 5% of the budget, whichever is larger.</p>
+      </Disclosure>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save alert settings"}</Button>
         {state?.ok && <p className="text-sm text-good-ink" role="status">{state.ok}</p>}
@@ -112,17 +115,20 @@ export function AlertSettingsForm({ s }: { s: AlertSettings }) {
   );
 }
 
-export function SlackForm() {
+export function SlackForm({ replacing = false }: { replacing?: boolean }) {
   const [state, action, pending] = useActionState(saveSlackWebhook, undefined);
   const form = useFormSubmit(action, state?.ok);
   return (
     <form {...form} className="flex flex-col gap-2">
-      <Label htmlFor="webhook">Slack incoming-webhook URL</Label>
+      <span className="flex items-center gap-1.5">
+        <Label htmlFor="webhook">{replacing ? "Use a different channel" : "Slack incoming-webhook URL"}</Label>
+        <InfoTip label="Slack webhook" text="In Slack, add the “Incoming WebHooks” app to the channel and paste its URL. A new URL replaces the current one." />
+      </span>
       <div className="flex flex-wrap gap-2">
         <Input id="webhook" name="webhook" type="url" required placeholder="https://hooks.slack.com/services/…" className="min-w-0 flex-1" autoComplete="off" />
         <Button type="submit" disabled={pending}>{pending ? "Testing…" : "Connect"}</Button>
       </div>
-      <p className="text-xs text-text-3">In Slack, add the “Incoming WebHooks” app to the channel and paste its URL. A test message is posted before it&apos;s saved; the URL is stored encrypted.</p>
+      <p className="text-xs text-text-3">We post a test message before saving. Stored encrypted.</p>
       {state?.ok && <p className="text-sm text-good-ink" role="status">{state.ok}</p>}
       {state?.error && <p className="text-sm text-critical-ink" role="alert">{state.error}</p>}
     </form>
