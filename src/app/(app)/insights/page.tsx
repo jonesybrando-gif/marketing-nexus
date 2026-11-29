@@ -192,7 +192,7 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
       tone: overdueAlerts + overdueOpps ? "text-critical-ink" : "text-text-3",
       current: dueFilter === "overdue",
     },
-    { label: "Opportunities open", n: ai ? openOpps : null, href: oppTabHref("open"), hint: ai ? "AI suggestions not yet planned, completed or dismissed" : "The AI assistant is off", tone: "text-text", current: view === "opportunities" && oppStatus === "open" },
+    { label: "Suggestions open", n: ai ? openOpps : null, href: oppTabHref("open"), hint: ai ? "AI suggestions not yet planned, completed or dismissed" : "AI insights are currently unavailable.", tone: "text-text", current: view === "opportunities" && oppStatus === "open" },
   ];
 
   const filters = (
@@ -231,6 +231,7 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
           ownerOptions={(id) => ownerOptions([id])}
           ownerName={ownerName}
           filtered={filtered}
+          admin={user.role === "AGENCY_ADMIN"}
         />
       </>
     );
@@ -412,7 +413,7 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Action Center</h1>
             <p className="max-w-[75ch] text-sm text-text-2">
-              What needs fixing and what could be better, across every client{user.role === "ACCOUNT_MANAGER" ? " you manage" : ""}. Alerts come from rules checked after every hourly sync; opportunities are AI suggestions. Each has an owner and can have a due date.
+              What needs fixing and what could be better, across every client{user.role === "ACCOUNT_MANAGER" ? " you manage" : ""}. Alerts come from rules checked after every hourly sync; suggested improvements come from AI. Each has an owner and can have a due date.
             </p>
           </div>
           {view === "issues" && user.role === "AGENCY_ADMIN" && <CheckNowButton />}
@@ -429,8 +430,8 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
         <div role="tablist" aria-label="Kind of work" className="inline-flex self-start rounded-lg bg-surface-2 p-1">
           {(["issues", "opportunities"] as const).map((v) => (
             <Link key={v} role="tab" aria-selected={view === v} href={viewHref(v)} className={`min-h-9 rounded-md px-3 py-1.5 text-sm whitespace-nowrap ${view === v ? "bg-surface font-semibold text-text shadow-sm" : "text-text-2 hover:text-text"}`}>
-              {v === "issues" ? "Alerts" : "Opportunities"}
-              <span className="ml-1.5 font-normal text-text-3 max-sm:hidden">{v === "issues" ? "rule-based" : "AI suggestions"}</span>
+              {v === "issues" ? "Alerts" : "Suggested Improvements"}
+              {v === "issues" && <span className="ml-1.5 font-normal text-text-3 max-sm:hidden">rule-based</span>}
             </Link>
           ))}
         </div>

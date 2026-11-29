@@ -24,7 +24,7 @@ export function BrandingForm({ values }: { values: BrandingValues }) {
     <form {...form} className="flex flex-col gap-5">
       <Card>
         <CardHeader>
-          <CardTitle>White-label branding</CardTitle>
+          <CardTitle>Agency branding</CardTitle>
           <CardDescription>Shown in the app, the client portal, shared report links and PDF reports.</CardDescription>
         </CardHeader>
         <CardContent>

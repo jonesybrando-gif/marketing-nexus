@@ -1,5 +1,6 @@
 "use client";
 
+import { AiUnavailable } from "@/components/ai/ai-unavailable";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Sparkles } from "lucide-react";
@@ -12,7 +13,7 @@ import type { BriefingView } from "@/server/briefing";
  * Home's daily briefing. Written by AI only when someone clicks "Brief me"
  * (never automatically). Shows the person's latest briefing until then.
  */
-export function BriefingCard({ initial, today, aiReady, clientLinks }: { initial: BriefingView | null; today: string; aiReady: boolean; clientLinks: Record<string, string> }) {
+export function BriefingCard({ initial, today, aiReady, clientLinks, admin = false }: { initial: BriefingView | null; today: string; aiReady: boolean; clientLinks: Record<string, string>; admin?: boolean }) {
   const [b, setB] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -40,7 +41,7 @@ export function BriefingCard({ initial, today, aiReady, clientLinks }: { initial
           </Button>
         )}
       </div>
-      {!aiReady && <p className="mt-3 text-sm text-text-2">The AI assistant isn&apos;t set up on this server, so briefings are off. Everything below still works.</p>}
+      {!aiReady && <AiUnavailable admin={admin} note="Everything below still works." className="mt-3" />}
       {error && <p role="alert" className="mt-3 text-sm text-critical-ink">{error}</p>}
       {b && (
         <div className={`mt-4 flex flex-col gap-4 ${pending ? "opacity-50" : ""}`}>

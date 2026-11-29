@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, BarChart3, Database, History, Info, Lightbulb, Sparkles, TrendingUp } from "lucide-react";
 import { prisma } from "@/server/db";
 import { aiConfigured, StoredSuggestionsSchema } from "@/server/ai/assistant";
+import { AiUnavailable } from "./ai-unavailable";
 import { userCanEditClient } from "@/server/access";
 import type { SessionUser } from "@/lib/access";
 import { insightFingerprint } from "@/lib/next-steps";
@@ -105,7 +106,7 @@ export async function ClientInsightCards({ user, clientId, query, status = "open
         {configured && canEdit && <GenerateSuggestionsButton clientId={clientId} query={query} hasExisting={!!latest} />}
       </div>
 
-      {!configured && <p className="text-sm text-text-2">The AI assistant is off, so new reviews can&apos;t be generated. To turn it on, add an Anthropic API key as <code className="rounded bg-surface-2 px-1">ANTHROPIC_API_KEY</code> in the server environment.{latest ? " Earlier reviews are shown below." : ""}</p>}
+      {!configured && <AiUnavailable admin={user.role === "AGENCY_ADMIN"} note={latest ? "Earlier reviews are shown below." : undefined} />}
 
       {shown && !isLatest && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-info-bg px-4 py-2.5 text-sm text-info-ink">

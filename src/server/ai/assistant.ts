@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
+import { AI_UNAVAILABLE, AI_UNAVAILABLE_DETAIL } from "@/lib/ai-status";
 import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
 
 // The AI assistant drafts text from report data. It never acts on ad
@@ -22,7 +23,20 @@ function getClient(): Anthropic {
 }
 
 /** An error whose message is safe and useful to show in the UI. */
-export class AiError extends Error {}
+/**
+ * An AI failure with a message that is safe to show anyone. `detail` holds the
+ * technical reason (missing or rejected key) for the server log; the screen
+ * says only "AI insights are currently unavailable."
+ */
+export class AiError extends Error {
+  readonly detail?: string;
+  constructor(message: string, detail?: string) {
+    super(message);
+    this.detail = detail;
+  }
+}
+
+const unavailable = (detail: string) => new AiError(AI_UNAVAILABLE, detail);
 
 const BASE_RULES = `You are an analyst at a digital marketing agency, working from the agency's reporting data: paid advertising and, when connected, the client's website analytics, organic search and keyword rankings.
 
@@ -45,8 +59,8 @@ Rules:
 
 /** Maps SDK errors to messages that are safe to show in the UI. */
 function toAiError(e: unknown): unknown {
-  if (e instanceof Anthropic.AuthenticationError) return new AiError("The Anthropic API key was rejected. Check ANTHROPIC_API_KEY.");
-  if (e instanceof Anthropic.PermissionDeniedError) return new AiError("The Anthropic API key doesn't have access to this model.");
+  if (e instanceof Anthropic.AuthenticationError) return unavailable("The Anthropic API key was rejected. Check ANTHROPIC_API_KEY.");
+  if (e instanceof Anthropic.PermissionDeniedError) return unavailable("The Anthropic API key doesn't have access to this model.");
   if (e instanceof Anthropic.RateLimitError) return new AiError("The AI service is busy or the usage limit was reached. Try again in a minute.");
   if (e instanceof Anthropic.APIConnectionError) return new AiError("Couldn't reach the AI service. Check the server's network access.");
   if (e instanceof Anthropic.APIError) return new AiError(`The AI service returned an error (${e.status ?? "unknown"}). Try again.`);
@@ -56,7 +70,7 @@ function toAiError(e: unknown): unknown {
 }
 
 async function generate<T extends z.ZodType>(schema: T, task: string, data: string, effort: "low" | "medium" | "high" = "medium"): Promise<z.infer<T>> {
-  if (!aiConfigured() && !client) throw new AiError("The AI assistant isn't set up. Add ANTHROPIC_API_KEY to the server environment.");
+  if (!aiConfigured() && !client) throw unavailable(AI_UNAVAILABLE_DETAIL);
   let res;
   try {
     res = await getClient().beta.messages.parse({
@@ -292,7 +306,7 @@ export interface QaTurn {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tools of any input shape
 export async function answerQuestion(data: string, question: string, history: QaTurn[], tools: BetaRunnableTool<any>[], opts: { periodLabel: string }): Promise<string> {
-  if (!aiConfigured() && !client) throw new AiError("The AI assistant isn't set up. Add ANTHROPIC_API_KEY to the server environment.");
+  if (!aiConfigured() && !client) throw unavailable(AI_UNAVAILABLE_DETAIL);
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   // Earlier questions in this session, so follow-ups ("and for Meta?") make sense.
   for (const t of history.slice(-4)) {

@@ -22,7 +22,10 @@ export async function briefMeAction(): Promise<BriefState> {
   try {
     return { briefing: await writeBriefing(user) };
   } catch (e) {
-    if (e instanceof AiError) return { error: e.message };
+    if (e instanceof AiError) {
+      if (e.detail) console.error("[briefing] AI unavailable:", e.detail);
+      return { error: e.message };
+    }
     console.error("[briefing] failed", e);
     return { error: "Couldn't write the briefing. Try again in a minute." };
   }

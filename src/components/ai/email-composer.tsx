@@ -1,5 +1,6 @@
 "use client";
 
+import { AiUnavailable } from "./ai-unavailable";
 import { useActionState, useState } from "react";
 import { Send, Sparkles } from "lucide-react";
 import { draftEmailAction, sendClientEmailAction } from "@/server/ai/actions";
@@ -11,7 +12,7 @@ import { PRESET_LABEL } from "@/lib/date-ranges";
 const textarea = "w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
 const RANGES = ["last_month", "mtd", "last_7", "last_30", "last_90"] as const;
 
-export function EmailComposer({ clientId, purposes, defaultTo, defaultRange, aiOn }: { clientId: string; purposes: Record<string, string>; defaultTo: string; defaultRange: string; aiOn: boolean }) {
+export function EmailComposer({ clientId, purposes, defaultTo, defaultRange, aiOn, admin = false }: { clientId: string; purposes: Record<string, string>; defaultTo: string; defaultRange: string; aiOn: boolean; admin?: boolean }) {
   const [draftState, draftAction, drafting] = useActionState(draftEmailAction.bind(null, clientId), undefined);
   const [sendState, sendAction, sending] = useActionState(sendClientEmailAction.bind(null, clientId), undefined);
   const draftForm = useFormSubmit(draftAction);
@@ -23,7 +24,7 @@ export function EmailComposer({ clientId, purposes, defaultTo, defaultRange, aiO
     <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
       <form {...draftForm} className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 self-start">
         <p className="text-sm font-medium">1. Draft with AI</p>
-        {!aiOn && <p className="text-xs text-warning-ink">The AI assistant is off (no ANTHROPIC_API_KEY). You can still write and send the email yourself.</p>}
+        {!aiOn && <AiUnavailable admin={admin} note="You can still write and send the email yourself." className="text-xs" />}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="purpose">What&apos;s it for?</Label>
           <Select id="purpose" name="purpose" defaultValue="monthly_update">

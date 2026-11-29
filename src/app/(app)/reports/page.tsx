@@ -168,7 +168,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-text-2">
                     <th scope="col" className="px-5 py-3 font-medium">Client</th>
-                    <th scope="col" className="px-4 py-3 font-medium">Report readiness</th>
+                    <th scope="col" className="px-4 py-3 font-medium">Report status</th>
                     <th scope="col" className="px-4 py-3 font-medium">Delivery</th>
                     <th scope="col" className="px-4 py-3 font-medium">Engagement</th>
                     <th scope="col" className="px-5 py-3"><span className="sr-only">Action</span></th>

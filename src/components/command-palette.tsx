@@ -16,6 +16,9 @@ export interface PaletteItem {
   searchOnly?: boolean;
 }
 
+/** Dispatch on window to open the visible palette (the phone More sheet's Search). */
+export const OPEN_SEARCH_EVENT = "mn:open-search";
+
 /**
  * App-wide search and client switcher. Opens with Cmd-K / Ctrl-K (or "/"
  * outside text fields) and from the sidebar button; type to filter clients
@@ -46,8 +49,16 @@ export function CommandPalette({ items, variant = "bar" }: { items: PaletteItem[
         setOpen(true);
       }
     };
+    const onOpen = () => {
+      if (trigger.current && trigger.current.offsetParent === null) return;
+      setOpen(true);
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
+    };
   }, []);
 
   useEffect(() => {
@@ -149,7 +160,7 @@ export function CommandPalette({ items, variant = "bar" }: { items: PaletteItem[
             <ul ref={list} id={listId} role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-1">
               {results.map((r, i) => (
                 <li
-                  key={r.href}
+                  key={`${r.href}|${r.label}`}
                   id={`${listId}-${i}`}
                   data-index={i}
                   role="option"

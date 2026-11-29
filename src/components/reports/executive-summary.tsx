@@ -124,7 +124,7 @@ function withSteps(s: ExecSummary, steps: string[] | undefined): ExecSummary {
  * never waits on the AI.
  */
 /** `clientFacing` (client logins, shared links): "What we're doing next" in agency voice replaces Recommendations. */
-export async function ExecutiveSummary({ rep, marker, copyable = false, compact = false, title = "Executive summary", actions, bare = false, clientFacing = false }: { rep: ClientReport; marker?: ReactNode; copyable?: boolean; compact?: boolean; title?: string; actions?: ReactNode; bare?: boolean; clientFacing?: boolean }) {
+export async function ExecutiveSummary({ rep, marker, copyable = false, compact = false, title = "Performance Summary", actions, bare = false, clientFacing = false }: { rep: ClientReport; marker?: ReactNode; copyable?: boolean; compact?: boolean; title?: string; actions?: ReactNode; bare?: boolean; clientFacing?: boolean }) {
   // Clients only ever read next steps a person approved; AI-drafted ones stay with the agency.
   const steps = clientFacing ? await clientNextStepLines(rep.client.id, rep.client.timezone) : undefined;
   // Clients only ever read AI-written text the agency approved; otherwise the automatic summary.

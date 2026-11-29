@@ -123,7 +123,7 @@ export function BulkLabelBar({ labels, action, returnQuery }: { labels: LabelInf
   // Nothing selected: the form stays (the row checkboxes belong to it) but shows nothing.
   if (!count) return <form id={BULK_FORM} action={action} hidden />;
   return (
-    <form id={BULK_FORM} action={action} aria-label="Label the selected clients" className="sticky bottom-4 z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-text/20 bg-surface px-3 py-2 text-sm shadow-lg">
+    <form id={BULK_FORM} action={action} aria-label="Label the selected clients" className="sticky bottom-[calc(var(--bottom-nav-h)+1rem)] z-20 mx-auto flex w-fit md:bottom-4 max-w-full flex-wrap items-center gap-2 rounded-xl border border-text/20 bg-surface px-3 py-2 text-sm shadow-lg">
       <input type="hidden" name="return" value={returnQuery} />
       <span className="font-medium">{count} selected</span>
       <Select name="label" required value={choice} onChange={(e) => setChoice(e.target.value)} className="w-full sm:w-48" aria-label="Label to add or remove" disabled={!count}>

@@ -13,6 +13,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { AuditScoreBody, AuditSummaryBody, type AuditTarget } from "./audit-widgets";
 import { AuditAutoRefresh, AuditIssueTable, AuditSettingsDrawer, AuditSettingsForm, ReanalyzeButton, RunAuditButton, StopCrawlButton } from "./site-audit-controls";
 import { SCORE_EXPLANATION } from "@/lib/site-audit/score";
+import { AiUnavailable } from "@/components/ai/ai-unavailable";
+import { AI_UNAVAILABLE } from "@/lib/ai-status";
 
 const when = (d: Date | null | undefined) => (d ? formatDate(d.toISOString().slice(0, 10), { month: "short", day: "numeric", year: "numeric" }) : "—");
 const fmtMs = (ms: number | null) => (ms === null ? "—" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);
@@ -140,7 +142,13 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
         <Card>
           <CardHeader><CardTitle>What the latest crawl found</CardTitle></CardHeader>
           <CardContent>
-            {view.aiSummary ? <AuditSummaryBody {...view.aiSummary} /> : <p className="text-sm text-text-3">AI summary not available: {latest.aiSummaryError}</p>}
+            {view.aiSummary ? (
+              <AuditSummaryBody {...view.aiSummary} />
+            ) : latest.aiSummaryError?.startsWith(AI_UNAVAILABLE) ? (
+              <AiUnavailable admin={isAdmin} detail={latest.aiSummaryError.slice(AI_UNAVAILABLE.length).trim() || undefined} />
+            ) : (
+              <p className="text-sm text-text-3">AI summary not available: {latest.aiSummaryError}</p>
+            )}
           </CardContent>
         </Card>
       )}

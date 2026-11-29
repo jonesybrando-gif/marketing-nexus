@@ -95,7 +95,7 @@ export function BudgetOverviewPanel({ o, monthLabel, rangeNote, offPace = 0, ext
     <section aria-label={`${monthLabel} budget`} className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <MetricCard size="md" label="Monthly budget" info={`The total budget set for ${monthLabel} across this client's accounts.`} value={o.budgetMinor === null ? "—" : money(o.budgetMinor)} change={<span className="text-text-3">{o.budgetMinor === null ? "No budget set" : monthLabel}</span>} />
-        <MetricCard size="md" label="Spent to date" info="Spend on budgeted accounts this month, as reported by the ad platforms." value={o.spentMinor === null ? "—" : money(o.spentMinor)} change={<span className="text-text-3">{o.spentMinor === null ? "No spend data yet" : o.asOf ? `Through ${formatDate(o.asOf)}${o.incomplete ? " · partial" : ""}` : o.incomplete ? "Partial" : ""}</span>} />
+        <MetricCard size="md" label="Spent so far" info="Spend on budgeted accounts this month, as reported by the ad platforms." value={o.spentMinor === null ? "—" : money(o.spentMinor)} change={<span className="text-text-3">{o.spentMinor === null ? "No spend data yet" : o.asOf ? `Through ${formatDate(o.asOf)}${o.incomplete ? " · partial" : ""}` : o.incomplete ? "Partial" : ""}</span>} />
         <MetricCard
           size="md"
           label="Remaining"

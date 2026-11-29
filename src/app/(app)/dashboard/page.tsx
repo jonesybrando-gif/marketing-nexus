@@ -154,7 +154,7 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
         <Banner tone="warning">Clients report in more than one currency ({mtd.currencies.join(", ")}). These figures cover {main} clients only; {mtd.otherCurrencyClients} {mtd.otherCurrencyClients === 1 ? "is" : "are"} left out rather than added without conversion.</Banner>
       )}
 
-      <BriefingCard initial={briefing} today={today} aiReady={aiConfigured()} clientLinks={Object.fromEntries(clients.map((c) => [c.client.name, `/clients/${c.client.id}`]))} />
+      <BriefingCard initial={briefing} today={today} aiReady={aiConfigured()} admin={user.role === "AGENCY_ADMIN"} clientLinks={Object.fromEntries(clients.map((c) => [c.client.name, `/clients/${c.client.id}`]))} />
 
       <ExceptionChips rows={queue} counts={{ over: counts.over, under: counts.under }} />
 

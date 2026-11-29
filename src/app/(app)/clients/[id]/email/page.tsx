@@ -22,7 +22,7 @@ export default async function ClientEmailPage({ params, searchParams }: { params
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Email {client.name}</h1>
         <p className="text-sm text-text-2">Draft an update from this client&apos;s report data, edit it, then send it from the app.</p>
       </div>
-      <EmailComposer clientId={id} purposes={EMAIL_PURPOSES} defaultTo={client.users.map((u) => u.email).join(", ")} defaultRange={template.defaultRange} aiOn={aiConfigured()} />
+      <EmailComposer clientId={id} purposes={EMAIL_PURPOSES} defaultTo={client.users.map((u) => u.email).join(", ")} defaultRange={template.defaultRange} aiOn={aiConfigured()} admin={user.role === "AGENCY_ADMIN"} />
     </div>
   );
 }

@@ -88,7 +88,7 @@ export default async function ClientReportBuilderPage({ params, searchParams }: 
           )}
         </CardHeader>
         <CardContent>
-          <TemplateForm key={reset ?? "form"} template={template} action={saveClientTemplateAction.bind(null, id)} draftSummary={aiConfigured() ? draftSummaryAction.bind(null, id) : undefined} sample={sample} />
+          <TemplateForm key={reset ?? "form"} template={template} action={saveClientTemplateAction.bind(null, id)} draftSummary={aiConfigured() ? draftSummaryAction.bind(null, id) : undefined} sample={sample} aiOn={aiConfigured()} admin={isAdmin} />
         </CardContent>
       </Card>
     </div>

@@ -288,7 +288,7 @@ export function ReportEditor({
         <button type="button" onClick={() => setAddOpen(true)} data-report-menu className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-border px-6 py-12 text-center hover:bg-surface">
           <Plus className="h-5 w-5 text-text-3" aria-hidden />
           <span className="text-sm font-medium">Add a section</span>
-          <span className="text-xs text-text-3">Paid Media, CallRail, SEO, Google Analytics or Budget Pacing.</span>
+          <span className="text-xs text-text-3">Advertising, Calls, SEO, Website Traffic or Budgets.</span>
         </button>
       )}
 

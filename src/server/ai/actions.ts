@@ -12,7 +12,10 @@ import { questionTools } from "./questions";
 import { PRESET_LABEL } from "@/lib/date-ranges";
 
 const fail = (e: unknown) => {
-  if (e instanceof AiError) return { error: e.message };
+  if (e instanceof AiError) {
+    if (e.detail) console.error("AI assistant unavailable:", e.detail);
+    return { error: e.message };
+  }
   console.error("AI assistant error", e);
   return { error: "Something went wrong while drafting. Try again." };
 };

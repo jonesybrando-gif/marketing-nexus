@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { prisma } from "@/server/db";
 import { aiConfigured, StoredSuggestionsSchema } from "@/server/ai/assistant";
+import { AiUnavailable } from "@/components/ai/ai-unavailable";
 import { insightFingerprint } from "@/lib/next-steps";
 import { dateToIso } from "@/lib/pacing/dates";
 import { formatDate, relativeTime } from "@/lib/time";
@@ -95,6 +96,7 @@ export function OpportunitiesList({
   ownerOptions,
   ownerName,
   filtered,
+  admin = false,
 }: {
   items: OpportunityItem[];
   /** Items before the status tab, after filters: for tab counts. */
@@ -107,11 +109,13 @@ export function OpportunitiesList({
   ownerOptions: (clientId: string) => [string, string][];
   ownerName: (id: string | null) => string;
   filtered: boolean;
+  /** Agency admins also see the technical reason when AI is unavailable. */
+  admin?: boolean;
 }) {
   if (!aiConfigured()) {
     return (
       <Card>
-        <p className="px-5 py-10 text-center text-sm text-text-2">The AI assistant is off. Add an Anthropic API key as <code className="rounded bg-surface-2 px-1">ANTHROPIC_API_KEY</code> in the server environment to turn it on.</p>
+        <AiUnavailable admin={admin} align="center" className="px-5 py-10" />
       </Card>
     );
   }
@@ -136,7 +140,7 @@ export function OpportunitiesList({
         <Card>
           <p className="flex items-center justify-center gap-2 px-5 py-12 text-center text-sm text-text-2">
             <Sparkles className="h-4 w-4 shrink-0 text-ai" aria-hidden />
-            {!anyReview ? "No reviews yet. Open a client's AI Insights tab and choose “Generate suggestions”." : filtered ? "No opportunities match these filters." : `Nothing ${tab.label.toLowerCase()}.`}
+            {!anyReview ? "No reviews yet. Open a client's Insights tab and choose “Generate suggestions”." : filtered ? "No suggestions match these filters." : `Nothing ${tab.label.toLowerCase()}.`}
           </p>
         </Card>
       ) : (
