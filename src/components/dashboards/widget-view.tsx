@@ -34,17 +34,19 @@ export interface WidgetViewProps {
   staff?: boolean;
   /** "grid": fill the grid cell on tablets and up, natural height on phones. "always": fill the parent (editor). */
   fill?: "grid" | "always";
+  /** Number tiles: draw the small trend line (default). Off for headline figures. */
+  sparkline?: boolean;
 }
 
 /** One widget as it appears on a dashboard: a card with its title and content. */
-export function WidgetView({ widget, data, currency, slots, staff = false, fill = "grid" }: WidgetViewProps) {
+export function WidgetView({ widget, data, currency, slots, staff = false, fill = "grid", sparkline = true }: WidgetViewProps) {
   const title = widgetTitle(widget);
   const fillCls = fill === "always" ? "h-full overflow-hidden" : "md:h-full";
   if ((widget.kind === "pacing" || widget.kind === "campaigns") && data?.kind === widget.kind) {
     const slot = slots?.[widget.kind];
     return <div className={cn("flex flex-col gap-3", fill === "always" ? "h-full overflow-hidden" : "md:h-full md:overflow-auto")}>{slot ?? <Placeholder text="Shown with the client's data." />}</div>;
   }
-  if (widget.kind === "kpi" && data?.kind === "kpi") return <KpiWidget title={title} data={data} currency={currency} fillCls={fillCls} hideChange={widget.hideChange} />;
+  if (widget.kind === "kpi" && data?.kind === "kpi") return <KpiWidget title={title} data={data} currency={currency} fillCls={fillCls} hideChange={widget.hideChange} sparkline={sparkline} />;
   const chart = widget.kind === "line" || widget.kind === "area" || widget.kind === "bar" || widget.kind === "pie";
   return (
     <section aria-label={title || "Note"} className={cn("flex min-w-0 flex-col rounded-xl border border-border bg-surface", chart && fill === "grid" && "h-72", fillCls, widget.kind === "text" && "border-transparent bg-transparent")}>
@@ -268,7 +270,7 @@ function FormLog({ rows, total, timeZone }: { rows: FormLogRow[]; total: number;
 /** Good news green, bad news red, neutral grey: decided per metric (lower cost per conversion is good). */
 const TONE_TEXT = { good: "text-good-ink", bad: "text-critical-ink", neutral: "text-text-2" } as const;
 
-function KpiWidget({ title, data, currency, fillCls, hideChange = false }: { title: string; data: Extract<WidgetData, { kind: "kpi" }>; currency: string; fillCls: string; hideChange?: boolean }) {
+function KpiWidget({ title, data, currency, fillCls, hideChange = false, sparkline = true }: { title: string; data: Extract<WidgetData, { kind: "kpi" }>; currency: string; fillCls: string; hideChange?: boolean; sparkline?: boolean }) {
   // Same wording as the report tiles: "Up 8% from 120 · better", "About the same as 120", "Too few to compare".
   const verdict = data.verdict ?? (data.tone === "good" ? "better" : data.tone === "bad" ? "worse" : data.metric.better === "neutral" ? "neutral" : "same");
   const words = changeWords(verdict, data.changePct, formatMetric(data.metric, data.previous, currency), data.metric.label);
@@ -284,13 +286,13 @@ function KpiWidget({ title, data, currency, fillCls, hideChange = false }: { tit
           <span className="text-text-3" title={data.notTracked ? "None of the included ad accounts report this, so there's nothing to show." : undefined}>{data.notTracked ? "Not tracked for this client" : data.value === null ? "Not reported" : data.hasComparison ? "No comparison data" : "No comparison"}</span>
         ) : (
           // Short label on the tile; the full wording ("Up 93% from 14 · better") on hover and for screen readers.
-          <span className={cn("truncate", verdict === "few" || verdict === "same" ? "text-text-3" : TONE_TEXT[data.tone ?? "neutral"])} title={words.text}>
+          <span className={cn("relative min-w-0 truncate", verdict === "few" || verdict === "same" ? "text-text-3" : TONE_TEXT[data.tone ?? "neutral"])} title={words.text}>
             <span aria-hidden>{shortChangeWords(verdict, data.changePct, data.vsLabel ?? "previous period")}</span>
             <span className="sr-only">{words.aria}</span>
           </span>
         )}
       </p>}
-      <FluidSparkline values={data.spark} />
+      {sparkline && <FluidSparkline values={data.spark} />}
     </section>
   );
 }

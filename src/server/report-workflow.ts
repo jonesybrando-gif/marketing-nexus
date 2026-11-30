@@ -8,7 +8,7 @@ import { visibleClientsWhere } from "./access";
 import { STALE_AFTER_MS } from "./pacing-service";
 import { StoredSuggestionsSchema } from "./ai/assistant";
 import { insightFingerprint, clientVisibleSteps } from "@/lib/next-steps";
-import { lastDelivery, type ReadinessFacts, type WorkflowFacts } from "@/lib/report-workflow";
+import { deliveredForPeriod, lastDelivery, type ReadinessFacts, type WorkflowFacts } from "@/lib/report-workflow";
 import type { SessionUser } from "@/lib/access";
 import { isAccountRetired } from "@/lib/account-health";
 import { describeSchedule } from "@/lib/report-schedule";
@@ -22,7 +22,7 @@ import { dateToIso, todayInTimeZone } from "@/lib/pacing/dates";
  */
 export async function loadWorkflowFacts(rep: ClientReport, now: Date = new Date()): Promise<WorkflowFacts> {
   const clientId = rep.client.id;
-  const [staffShown, clientShown, steps, schedule, links, logins, alerts, muted, review, statuses] = await Promise.all([
+  const [staffShown, clientShown, steps, schedule, links, logins, alerts, muted, review, statuses, seen] = await Promise.all([
     getExecutiveSummary(rep, { generate: false, now }),
     clientFacingSummary(rep),
     listNextSteps(clientId),
@@ -33,6 +33,7 @@ export async function loadWorkflowFacts(rep: ClientReport, now: Date = new Date(
     prisma.client.findUnique({ where: { id: clientId }, select: { mutedAlertTypes: true } }),
     prisma.aiInsight.findFirst({ where: { clientId, kind: "suggestions" }, orderBy: { createdAt: "desc" }, select: { content: true } }),
     prisma.insightStatus.findMany({ where: { clientId }, select: { fingerprint: true } }),
+    lastSeenAndEmailed(clientId, rep.client.name),
   ]);
   const mutedTypes = new Set((muted?.mutedAlertTypes as string[] | undefined) ?? []);
   // Same reading as the AI Insights cards: a finding with no status row is new (not reviewed).
@@ -50,8 +51,20 @@ export async function loadWorkflowFacts(rep: ClientReport, now: Date = new Date(
       unapprovedDraft: !!staffShown.insightId && !staffShown.approved,
     },
     nextSteps: { drafts: steps.filter((s) => s.status === "DRAFT").length, clientVisible: clientVisibleSteps(steps, rep.today).length },
-    delivery: { scheduled: !!schedule?.enabled, activeLinks: links, clientLogins: logins },
+    delivery: { scheduled: !!schedule?.enabled, activeLinks: links, clientLogins: logins, delivered: deliveredForPeriod({ periodTo: rep.range.to, ...seen }) },
   };
+}
+
+/** When the client last opened a live link or signed in, and the last report email for them (as on the Reports page). */
+async function lastSeenAndEmailed(clientId: string, name: string): Promise<{ lastViewed: Date | null; lastEmail: ReturnType<typeof lastDelivery> }> {
+  const c = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { agencyId: true, shareLinks: { where: { revokedAt: null, lastViewedAt: { not: null } }, select: { lastViewedAt: true }, orderBy: { lastViewedAt: "desc" }, take: 1 }, users: { where: { role: "CLIENT_USER", deactivatedAt: null, lastLoginAt: { not: null } }, select: { lastLoginAt: true }, orderBy: { lastLoginAt: "desc" }, take: 1 } },
+  });
+  if (!c) return { lastViewed: null, lastEmail: null };
+  const emails = await prisma.emailMessage.findMany({ where: { agencyId: c.agencyId, kind: "scheduled_report", subject: { startsWith: `${name} · ` } }, select: { subject: true, status: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 });
+  const lastViewed = [c.shareLinks[0]?.lastViewedAt, c.users[0]?.lastLoginAt].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+  return { lastViewed, lastEmail: lastDelivery(emails) };
 }
 
 export interface WorkspaceRow {

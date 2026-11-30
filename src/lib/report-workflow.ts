@@ -21,7 +21,7 @@ export interface WorkflowFacts {
     unapprovedDraft: boolean;
   };
   nextSteps: { drafts: number; clientVisible: number };
-  delivery: { scheduled: boolean; activeLinks: number; clientLogins: number };
+  delivery: { scheduled: boolean; activeLinks: number; clientLogins: number; /** The client has this period's report: its scheduled email was sent, or they opened a link or signed in, after the period ended. */ delivered?: boolean };
 }
 
 export interface WorkflowStep {
@@ -133,3 +133,105 @@ export function lastDelivery(rows: { status: "SENT" | "FAILED" | "NOT_CONFIGURED
   if (!r) return null;
   return { at: r.createdAt, status: r.status === "SENT" ? "sent" : r.status === "FAILED" ? "failed" : "not_delivered" };
 }
+
+// ---------------------------------------------------------------------------
+// Review → Approve → Share: the five steps above grouped into three stages for
+// the Report tab. Nothing is dropped or loosened: each stage is done only when
+// every step in it is done, and the same facts decide each step.
+//   Review  = Review findings (1) + Preview as client (4, no stored state)
+//   Approve = Edit summary (2) + Approve next steps (3)
+//   Share   = Send or schedule (5)
+// ---------------------------------------------------------------------------
+
+export type StageKey = "review" | "approve" | "share";
+export const STAGE_STEPS: Record<StageKey, StepKey[]> = { review: ["findings", "preview"], approve: ["summary", "nextSteps"], share: ["send"] };
+export const STAGE_LABEL: Record<StageKey, string> = { review: "Review", approve: "Approve", share: "Share" };
+
+export interface WorkflowStage {
+  key: StageKey;
+  label: string;
+  done: boolean;
+  /** The steps inside the stage, unchanged. */
+  steps: WorkflowStep[];
+  /** Short reason: the first step still to do, else the last step's detail. */
+  detail: string;
+}
+
+export function workflowStages(steps: WorkflowStep[]): WorkflowStage[] {
+  return (Object.keys(STAGE_STEPS) as StageKey[]).map((key) => {
+    const mine = STAGE_STEPS[key].map((k) => steps.find((s) => s.key === k)).filter((s): s is WorkflowStep => !!s);
+    const todo = mine.filter((s) => s.state === "todo");
+    return { key, label: STAGE_LABEL[key], done: todo.length === 0, steps: mine, detail: (todo[0] ?? mine.filter((s) => s.state !== "info").at(-1) ?? mine[0])?.detail ?? "" };
+  });
+}
+
+/** What the report is, in one word or two, for the Report tab header. */
+export type ReportStatus = "draft" | "ready_for_approval" | "approved" | "scheduled" | "delivered";
+export const REPORT_STATUS_LABEL: Record<ReportStatus, string> = {
+  draft: "Draft",
+  ready_for_approval: "Ready for approval",
+  approved: "Approved",
+  scheduled: "Scheduled",
+  delivered: "Delivered",
+};
+
+/**
+ * - draft: findings still to review (and not yet approved);
+ * - ready_for_approval: reviewed, the summary or next steps still need approval;
+ * - approved: approved, not delivered or scheduled yet (it may already be on a live link);
+ * - scheduled: approved, with a scheduled email that hasn't delivered this period yet;
+ * - delivered: approved and the client has this period's report (same rule as the Reports page).
+ */
+export function reportStatus(f: WorkflowFacts): ReportStatus {
+  const [review, approve] = workflowStages(workflowSteps(f));
+  if (!approve.done) return review.done ? "ready_for_approval" : "draft";
+  if (f.delivery.delivered) return "delivered";
+  return f.delivery.scheduled ? "scheduled" : "approved";
+}
+
+/** The one next action: the first step still to do, in stage order (Review, Approve, Share). Null when nothing is left. */
+export function nextWorkflowAction(steps: WorkflowStep[]): { step: StepKey; label: string } | null {
+  const order: StepKey[] = ["findings", "summary", "nextSteps", "send"];
+  const label: Record<StepKey, string> = { findings: "Review findings", summary: "Approve summary", nextSteps: "Approve next steps", preview: "Preview as client", send: "Share report" };
+  for (const k of order) if (steps.find((s) => s.key === k)?.state === "todo") return { step: k, label: label[k] };
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Reports page statuses: Needs setup, Needs review, Ready, Scheduled, Delivered.
+// The first four are reportReadiness unchanged; Delivered is a ready report the
+// client already has for this period (the scheduled email for it was sent, or
+// they opened a live link or signed in after the period ended).
+// ---------------------------------------------------------------------------
+
+export type ReportsStatus = "needs_setup" | "needs_review" | "ready" | "scheduled" | "delivered";
+export const REPORTS_STATUS_ORDER: ReportsStatus[] = ["needs_setup", "needs_review", "ready", "scheduled", "delivered"];
+export const REPORTS_STATUS_LABEL: Record<ReportsStatus, string> = { needs_setup: "Needs setup", needs_review: "Needs review", ready: "Ready", scheduled: "Scheduled", delivered: "Delivered" };
+
+export interface DeliveryFacts {
+  /** Last day of the period the report covers (YYYY-MM-DD). */
+  periodTo: string;
+  lastEmail: { at: Date; status: "sent" | "failed" | "not_delivered" } | null;
+  lastViewed: Date | null;
+}
+
+/** The client has the period's report: the scheduled email went out, or they opened it, after the period's last day. */
+export function deliveredForPeriod(d: DeliveryFacts): boolean {
+  // From midnight UTC after the period's last day, so a look during the period doesn't count.
+  const after = (x: Date | null | undefined) => !!x && x.getTime() >= Date.parse(`${d.periodTo}T00:00:00Z`) + 86_400_000;
+  return (d.lastEmail?.status === "sent" && after(d.lastEmail.at)) || after(d.lastViewed);
+}
+
+export function reportsStatus(f: ReadinessFacts, d: DeliveryFacts): ReportsStatus {
+  const r = reportReadiness(f);
+  if (r === "not_set_up") return "needs_setup";
+  if (r === "needs_review") return "needs_review";
+  return deliveredForPeriod(d) ? "delivered" : r;
+}
+
+/** ?status= on the Reports page; the old not_set_up key still works. */
+export const parseReportsFilter = (v: string | undefined): ReportsStatus | null =>
+  v === "not_set_up" ? "needs_setup" : (REPORTS_STATUS_ORDER as string[]).includes(v ?? "") ? (v as ReportsStatus) : null;
+
+/** The one next action per client on the Reports page. */
+export const REPORTS_NEXT_ACTION: Record<ReportsStatus, string> = { needs_setup: "Set up", needs_review: "Review", ready: "Open", scheduled: "Open", delivered: "Open" };

@@ -226,6 +226,8 @@ export async function renderClientReportPdf(
     executiveSummary?: ExecSummary;
     /** Client copies: the agency-approved next steps (clientNextStepLines). AI-drafted steps are never shown. */
     clientNextSteps?: string[];
+    /** "summary": the summary, budget and headline figures only (the client's Summary view). Default: the full report. */
+    view?: "summary" | "detailed";
   },
 ) {
   const { client, pacing, perf, cmpPerf, range, cmpRange, preset, history, template } = rep;
@@ -308,6 +310,15 @@ export async function renderClientReportPdf(
 
   if (on.pacing) drawBudgetCard(doc, rep);
   if (on.kpis) drawKpiTiles(doc, rep);
+
+  if (opts.view === "summary") {
+    // The Summary view: everything above, then stop. The detailed report has every chart and table.
+    doc.moveDown(0.6);
+    paragraph(doc, "This is the summary. Every chart, table and figure is in the detailed report.", { size: 8.5 });
+    const generatedAt = (opts.generatedAt ?? new Date()).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: client.timezone });
+    decoratePages(doc, brand, `${client.name} · generated ${generatedAt}${isDemo ? " · demo data" : ""}`, { firstPageHeader: false });
+    return toBuffer(doc);
+  }
 
   if (on.trends || on.kpis) {
     drawBand(doc, "Spend and results", "Day by day, and where the budget went");

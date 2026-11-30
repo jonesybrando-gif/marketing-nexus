@@ -31,7 +31,25 @@ export function AuditList({ rows }: { rows: AgencyAuditRow[] }) {
     </TH>
   );
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+    <>
+    {/* Phones: one row per client, worst first. */}
+    <ul className="divide-y divide-border rounded-xl border border-border bg-surface md:hidden">
+      {sorted.map((r) => {
+        const band = scoreBand(r.score);
+        return (
+          <li key={r.clientId}>
+            <Link href={`/clients/${r.clientId}?tab=audit`} className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 hover:bg-surface-2">
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{r.clientName}</span>
+                <span className="block text-xs text-text-3">{r.score === null ? "No crawl yet" : `${r.errors} error${r.errors === 1 ? "" : "s"}`} · last crawl {day(r.lastCrawl)}{r.status && STATUS_TEXT[r.status] ? ` · ${STATUS_TEXT[r.status]}` : ""}</span>
+              </span>
+              {r.score !== null && <span className="flex shrink-0 items-center gap-2"><span className="text-lg font-semibold tabular">{r.score}</span><Badge variant={band.tone === "neutral" ? "neutral" : band.tone}>{band.label}</Badge></span>}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+    <div className="overflow-x-auto rounded-xl border border-border bg-surface max-md:hidden">
       <Table>
         <THead>
           <tr>
@@ -70,5 +88,6 @@ export function AuditList({ rows }: { rows: AgencyAuditRow[] }) {
         </TBody>
       </Table>
     </div>
+    </>
   );
 }

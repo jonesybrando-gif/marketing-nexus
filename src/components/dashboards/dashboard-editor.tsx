@@ -176,7 +176,8 @@ export function DashboardEditor({ dashboardId, name: initialName, widgets: initi
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+      {/* Sticky, so Save, Cancel and Add widget stay in reach on a long dashboard. */}
+      <div className="sticky top-14 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-4 py-3 shadow-sm backdrop-blur md:top-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {heading ? (
             <p className="text-sm font-semibold">{heading}</p>

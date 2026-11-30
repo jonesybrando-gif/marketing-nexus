@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { sortByPosition } from "@/lib/dashboards/layout";
 import type { DashboardWidget, WidgetKind } from "@/lib/dashboards/types";
 import type { DashboardData } from "@/lib/dashboards/widget-data";
+import { widgetTitle } from "@/lib/dashboards/describe";
 import { WidgetView, type AdSlots } from "./widget-view";
 
 /** Height of one grid row in px (and the gap between rows/columns). Shared with the editor. */
@@ -63,16 +64,41 @@ export function withoutUntracked(widgets: DashboardWidget[], data: DashboardData
   };
 }
 
-export function DashboardGrid({ widgets: all, data, currency, slots, staff = false }: { widgets: DashboardWidget[]; data: DashboardData; currency: string; slots?: AdSlots; staff?: boolean }) {
-  const { widgets, hidden } = withoutUntracked(all, data);
-  if (widgets.length === 0) return null;
-  const view = (w: DashboardWidget) => <WidgetView widget={w} data={data[w.id]} currency={currency} slots={slots} staff={staff} />;
+/**
+ * Props beyond the data: `sparklines` (default on) draws the trend line in number tiles; `hideEmpty`
+ * drops widgets with nothing to show and names them on one line instead of a grid of empty cards.
+ */
+/** Drops widgets whose data is "empty" (and closes the rows they leave), returning their titles. */
+export function withoutEmpty(widgets: DashboardWidget[], data: DashboardData): { widgets: DashboardWidget[]; empty: string[] } {
+  const isEmpty = (w: DashboardWidget) => w.kind !== "text" && data[w.id]?.kind === "empty";
+  const gone = widgets.filter(isEmpty);
+  if (!gone.length) return { widgets, empty: [] };
+  const kept = widgets.filter((w) => !isEmpty(w));
+  const used = new Set<number>();
+  for (const w of kept) for (let r = w.y; r < w.y + w.h; r++) used.add(r);
+  const shift = (y: number) => { let n = 0; for (let r = 0; r < y; r++) if (!used.has(r)) n++; return n; };
+  return { widgets: kept.map((w) => ({ ...w, y: w.y - shift(w.y) })), empty: gone.map((w) => widgetTitle(w)).filter(Boolean) };
+}
+
+export function DashboardGrid({ widgets: all, data, currency, slots, staff = false, sparklines = true, hideEmpty = false }: { widgets: DashboardWidget[]; data: DashboardData; currency: string; slots?: AdSlots; staff?: boolean; sparklines?: boolean; hideEmpty?: boolean }) {
+  const shown = hideEmpty ? withoutEmpty(all, data) : { widgets: all, empty: [] as string[] };
+  const { widgets, hidden } = withoutUntracked(shown.widgets, data);
+  const emptyLine = shown.empty.length > 0 && (
+    <p className="rounded-lg border border-dashed border-border px-4 py-2 text-xs text-text-3">No data for this period: {shown.empty.join(", ")}.</p>
+  );
+  if (widgets.length === 0) return emptyLine || null;
+  const view = (w: DashboardWidget) => <WidgetView widget={w} data={data[w.id]} currency={currency} slots={slots} staff={staff} sparkline={sparklines} />;
   return (
     <div className="flex flex-col gap-3">
       {segmentLayout(widgets).map((seg) =>
         "flow" in seg ? (
           <div key={seg.flow.id} className={`flex min-w-0 flex-col md:max-h-[var(--gmax)] [&>*]:min-h-0 ${seg.flow.kind === "pacing" || seg.flow.kind === "campaigns" ? "" : "max-h-[36rem]"}`} style={{ "--gmax": `${seg.flow.h * ROW_PX + (seg.flow.h - 1) * GAP_PX}px` } as CSSProperties}>
             {view(seg.flow)}
+          </div>
+        ) : !sparklines && seg.grid.every((w) => w.kind === "kpi") ? (
+          // Number tiles without trend lines: natural height, two per row on phones, four from md.
+          <div key={seg.grid[0].id} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {sortByPosition(seg.grid).map((w) => <div key={w.id} className="min-w-0">{view(w)}</div>)}
           </div>
         ) : (
           <div key={seg.grid[0].id} className="flex flex-col gap-3 md:grid md:grid-cols-12 md:gap-3 md:[grid-auto-rows:64px]">
@@ -88,6 +114,7 @@ export function DashboardGrid({ widgets: all, data, currency, slots, staff = fal
           </div>
         ),
       )}
+      {emptyLine}
       {staff && hidden.length > 0 && (
         <p className="rounded-lg border border-dashed border-border px-4 py-2.5 text-xs text-text-2">
           Not shown: {hidden.join(", ")}. These accounts don&apos;t report them yet; add conversion values in the ad platform to unlock them.

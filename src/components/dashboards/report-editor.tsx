@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, BarChart3, ChevronDown, Hash, MoreHorizontal, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { MetricSource } from "@/lib/metrics-registry";
@@ -11,6 +11,8 @@ import { MAX_WIDGETS, parseWidgets } from "@/lib/dashboards/parse";
 import { newWidgetId, placeNew } from "@/lib/dashboards/layout";
 import { allWidgets, availableSectionTypes, MAX_SECTIONS, newSection, SECTION_TYPE, SECTION_TYPES, type ReportLayout, type ReportSection, type SectionType } from "@/lib/dashboards/report-sections";
 import { previewWidgetAction, type DashboardResult } from "@/server/dashboards/actions";
+import { setReportFirstViewAction } from "@/server/dashboards/report-actions";
+import { REPORT_VIEW_LABEL, REPORT_VIEWS, type ReportView } from "@/lib/report-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/components/ui/cn";
@@ -24,10 +26,21 @@ const TAB_OF: Record<SectionType, LibraryTab> = { google_ads: "ads", meta_ads: "
 
 type Target = { sectionId: string; kind: "kpi" | "line" } | null;
 
+/** Available sections, grouped by where their data comes from. */
+const SECTION_GROUPS: { label: string; types: SectionType[] }[] = [
+  { label: "Advertising", types: ["google_ads", "meta_ads", "microsoft_ads", "lsa", "ads", "pacing"] },
+  { label: "Calls", types: ["callrail"] },
+  { label: "Search and website health", types: ["seo", "site_audit"] },
+  { label: "Website traffic", types: ["ga4"] },
+];
+
 /**
- * Edit Report: the report's sections in order, each with its own widget grid
- * and an options menu (Add Metric, Add Chart, Move Up/Down, Remove Section).
- * Add Section, Save Changes, Cancel and Reset to Default sit at the top.
+ * Edit Report, a mode of its own: a sticky bar keeps Save and Cancel and the
+ * layout controls (Add Section grouped by data source, Reset to Default, which
+ * view clients open on) in reach however long the report is. Below, the
+ * report's content: the Performance Summary and its controls, then each
+ * section with its configuration (title, start collapsed, Options: Add Metric,
+ * Add Chart, Move Up/Down, Remove) and its drag-and-drop widget grid.
  * Nothing is saved until Save Changes; leaving with changes asks first.
  */
 export function ReportEditor({
@@ -42,6 +55,8 @@ export function ReportEditor({
   doneHref,
   saveAction,
   slotsByPlatform = {},
+  summary,
+  firstView: initialFirstView = "detailed",
 }: {
   layout: ReportLayout;
   defaults: ReportLayout;
@@ -55,6 +70,10 @@ export function ReportEditor({
   saveAction: (layout: ReportLayout) => Promise<DashboardResult>;
   /** Campaign tables limited to one platform, for Google Ads / Meta Ads… sections. */
   slotsByPlatform?: Partial<Record<PlatformKey, AdSlots>>;
+  /** The Performance Summary with its edit controls, shown above the sections. */
+  summary?: ReactNode;
+  /** Which view client logins, shared links and the PDF open on; saved with Save Changes. */
+  firstView?: ReportView;
 }) {
   const router = useRouter();
   const [layout, setLayout] = useState(initial);
@@ -69,7 +88,8 @@ export function ReportEditor({
   const [announce, setAnnounce] = useState("");
   const [pending, start] = useTransition();
   const leaving = useRef(false);
-  const dirty = useMemo(() => JSON.stringify(layout) !== JSON.stringify(initial), [layout, initial]);
+  const [firstView, setFirstView] = useState<ReportView>(initialFirstView);
+  const dirty = useMemo(() => JSON.stringify(layout) !== JSON.stringify(initial) || firstView !== initialFirstView, [layout, initial, firstView, initialFirstView]);
   const total = allWidgets(layout).length;
   const available = availableSectionTypes(linked);
   const initialWidgets = useMemo(() => allWidgets(initial), [initial]);
@@ -231,8 +251,14 @@ export function ReportEditor({
     start(async () => {
       setError(null);
       try {
-        const res = await saveAction(layout);
-        if (!res.ok) return setError(res.error);
+        if (firstView !== initialFirstView) {
+          const v = await setReportFirstViewAction(clientId, firstView);
+          if (!v.ok) return setError(v.error);
+        }
+        if (JSON.stringify(layout) !== JSON.stringify(initial)) {
+          const res = await saveAction(layout);
+          if (!res.ok) return setError(res.error);
+        }
         go(doneHref);
       } catch {
         setError("The report couldn't be saved. Check your connection and try again.");
@@ -244,44 +270,59 @@ export function ReportEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+      <div className="sticky top-[5.75rem] z-30 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-border bg-surface/95 px-4 py-2.5 shadow-sm backdrop-blur md:top-12">
         <div className="flex min-w-0 items-center gap-2">
-          <p className="text-sm font-semibold">Editing the Report</p>
+          <p className="text-sm font-semibold">Editing report</p>
           <span className="hidden text-xs text-text-3 sm:inline">
             {layout.sections.length} section{layout.sections.length === 1 ? "" : "s"} · {total}/{MAX_WIDGETS} widgets{dirty && " · unsaved changes"}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+          <Button type="button" variant="ghost" onClick={cancel} disabled={pending} className="max-sm:flex-1">Cancel</Button>
+          <Button type="button" onClick={save} disabled={pending || !dirty} className="max-sm:flex-1">{pending ? "Saving…" : "Save Changes"}</Button>
+        </div>
+        {/* Layout controls */}
+        <div className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-2">
           <div className="relative" data-report-menu>
-            <Button type="button" variant="outline" onClick={() => { setAddOpen((o) => !o); setConfirmDup(null); }} aria-expanded={addOpen} aria-haspopup="menu">
+            <Button type="button" variant="outline" size="sm" onClick={() => { setAddOpen((o) => !o); setConfirmDup(null); }} aria-expanded={addOpen} aria-haspopup="menu">
               <Plus className="h-4 w-4" aria-hidden /> Add Section
             </Button>
             {addOpen && (
-              <div role="menu" className="absolute right-0 z-40 mt-1 flex w-80 flex-col gap-0.5 rounded-lg border border-border bg-surface p-1.5 shadow-lg">
-                {SECTION_TYPES.map((d) => {
-                  const inReport = layout.sections.some((s) => s.type === d.type);
-                  const connected = available.includes(d.type);
-                  return (
-                    <button key={d.type} type="button" role="menuitem" onClick={() => addSection(d.type)} className="flex cursor-pointer flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-2">
-                      <span className="flex w-full items-center justify-between gap-2 text-sm font-medium">
-                        {d.title}
-                        <span className={cn("text-xs font-normal", confirmDup === d.type ? "text-brand-text" : "text-text-3")}>{confirmDup === d.type ? "Click again to add a second one" : inReport ? "Already in the report" : !connected ? "Not connected" : layout.removed.includes(d.type) ? "Removed · restore" : ""}</span>
-                      </span>
-                      <span className="text-xs text-text-3">{d.description}</span>
-                    </button>
-                  );
-                })}
+              <div role="menu" aria-label="Available sections" className="absolute left-0 z-40 mt-1 flex max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] flex-col gap-0.5 overflow-auto rounded-lg border border-border bg-surface p-1.5 shadow-lg">
+                {SECTION_GROUPS.map((g) => (
+                  <div key={g.label} role="group" aria-label={g.label} className="flex flex-col gap-0.5">
+                    <p className="px-2.5 pt-1.5 pb-0.5 text-[11px] font-semibold tracking-wide text-text-3 uppercase">{g.label}</p>
+                    {SECTION_TYPES.filter((d) => g.types.includes(d.type)).map((d) => {
+                      const inReport = layout.sections.some((x) => x.type === d.type);
+                      const connected = available.includes(d.type);
+                      return (
+                        <button key={d.type} type="button" role="menuitem" onClick={() => addSection(d.type)} className="flex cursor-pointer flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-2">
+                          <span className="flex w-full items-center justify-between gap-2 text-sm font-medium">
+                            {d.title}
+                            <span className={cn("text-xs font-normal", confirmDup === d.type ? "text-brand-text" : "text-text-3")}>{confirmDup === d.type ? "Click again to add a second one" : inReport ? "Already in the report" : !connected ? "Not connected" : layout.removed.includes(d.type) ? "Removed · restore" : ""}</span>
+                          </span>
+                          <span className="text-xs text-text-3">{d.description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             )}
           </div>
-          <Button type="button" variant="ghost" onClick={reset} disabled={pending}>
+          <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={pending}>
             <RotateCcw className="h-4 w-4" aria-hidden /> Reset to Default
           </Button>
-          <Button type="button" variant="ghost" onClick={cancel} disabled={pending}>Cancel</Button>
-          <Button type="button" onClick={save} disabled={pending || !dirty}>{pending ? "Saving…" : "Save Changes"}</Button>
+          <label className="ml-auto flex items-center gap-2 text-xs text-text-2">
+            Clients open on
+            <select value={firstView} onChange={(e) => setFirstView(e.target.value as ReportView)} className="h-8 rounded-md border border-border bg-surface px-2 text-sm text-text">
+              {REPORT_VIEWS.map((v) => <option key={v} value={v}>{REPORT_VIEW_LABEL[v]}</option>)}
+            </select>
+          </label>
         </div>
         {error && <p className="w-full text-sm text-critical-ink" role="alert">{error}</p>}
       </div>
+      {summary}
       <p className="text-xs text-text-3 md:hidden">Editing works best on a larger screen. On phones, widgets stack in order from top-left.</p>
 
       {layout.sections.length === 0 && (
@@ -341,7 +382,7 @@ export function ReportEditor({
         </section>
       ))}
       {layout.sections.length > 0 && (
-        <button type="button" data-report-menu onClick={() => { setAddOpen(true); setConfirmDup(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-text-2 hover:bg-surface hover:text-text">
+        <button type="button" data-report-menu onClick={() => { setAddOpen(true); setConfirmDup(null); }} className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-text-2 hover:bg-surface hover:text-text">
           <Plus className="h-4 w-4" aria-hidden /> Add Section
         </button>
       )}

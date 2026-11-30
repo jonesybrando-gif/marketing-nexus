@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { isoToDate, dateToIso, type IsoDate } from "@/lib/pacing/dates";
 import { METRIC_BY_KEY } from "@/lib/metrics-registry";
 import { aggregateMetric, type DailyValue } from "@/lib/metrics-registry/aggregate";
+import { summaryMetrics } from "../data-sources/dataforseo/core";
 
 // Read API for non-ad metrics stored in MetricDaily. Dashboards, reports and
 // the AI assistant use these; never query MetricDaily directly elsewhere.
@@ -21,15 +22,50 @@ function withDeps(keys: string[]): string[] {
 }
 
 async function totalsByDay(clientId: string, keys: string[], from: IsoDate, to: IsoDate): Promise<Record<string, DailyValue[]>> {
-  const rows = await prisma.metricDaily.groupBy({
-    by: ["metric", "date"],
-    where: { clientId, metric: { in: withDeps(keys) }, dimension: "", date: { gte: isoToDate(from), lte: isoToDate(to) } },
-    _sum: { value: true },
-  });
+  const wanted = withDeps(keys);
+  const [rows, rankDays] = await Promise.all([
+    prisma.metricDaily.groupBy({
+      by: ["metric", "date"],
+      where: { clientId, metric: { in: wanted }, dimension: "", date: { gte: isoToDate(from), lte: isoToDate(to) } },
+      _sum: { value: true },
+    }),
+    wanted.some((k) => k.startsWith("rank.")) ? rankSummariesFromChecks(clientId, from, to) : Promise.resolve(null),
+  ]);
   const out: Record<string, DailyValue[]> = {};
   for (const r of rows) (out[r.metric] ??= []).push({ date: dateToIso(r.date), value: r._sum.value ?? 0 });
+  if (rankDays) fillRankGaps(out, rankDays, new Set(wanted));
   for (const k of Object.keys(out)) out[k].sort((a, b) => (a.date < b.date ? -1 : 1));
   return out;
+}
+
+/**
+ * The daily rank.* summary rows, worked out from the keyword checks themselves
+ * (KeywordRank: what the SEO tab and the rankings table read). The rank sync
+ * writes the same rows to MetricDaily, but only for dates it collected in that
+ * run, so checks stored any other way (an import, a missed summary write, demo
+ * data) left the report's ranking tiles and trend saying "No data" while the
+ * SEO tab listed the keywords. Same formula as the sync (summaryMetrics).
+ */
+async function rankSummariesFromChecks(clientId: string, from: IsoDate, to: IsoDate): Promise<Map<IsoDate, { metric: string; value: number }[]>> {
+  const checks = await prisma.keywordRank.findMany({
+    where: { date: { gte: isoToDate(from), lte: isoToDate(to) }, keyword: { clientId, archivedAt: null, asset: { kind: "RANK_PROJECT" } } },
+    select: { date: true, position: true },
+  });
+  const byDate = new Map<IsoDate, { position: number | null }[]>();
+  for (const c of checks) {
+    const d = dateToIso(c.date);
+    byDate.set(d, [...(byDate.get(d) ?? []), { position: c.position }]);
+  }
+  return new Map([...byDate].map(([d, ranks]) => [d, summaryMetrics(d, ranks, ranks.length)]));
+}
+
+/** Adds the worked-out rank rows only for dates with no stored rank summary, so stored figures always win. */
+export function fillRankGaps(out: Record<string, DailyValue[]>, rankDays: Map<IsoDate, { metric: string; value: number }[]>, wanted: Set<string>) {
+  const stored = new Set(Object.entries(out).filter(([k]) => k.startsWith("rank.")).flatMap(([, v]) => v.map((x) => x.date)));
+  for (const [date, metrics] of rankDays) {
+    if (stored.has(date)) continue;
+    for (const m of metrics) if (wanted.has(m.metric)) (out[m.metric] ??= []).push({ date, value: m.value });
+  }
 }
 
 /** Range totals per metric (null = no data). */

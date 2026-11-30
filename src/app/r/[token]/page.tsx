@@ -15,6 +15,7 @@ import { ClientReportTab } from "@/components/dashboards/client-report-tab";
 import { DataFreshness } from "@/components/reports/report-sections";
 import { ClientFacingDashboards } from "@/components/dashboards/dashboard-section";
 import { sharedReportDashboards } from "@/server/dashboards/access";
+import { resolveReportView, type ReportView } from "@/lib/report-view";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,9 @@ export default async function SharedReportPage({ params, searchParams }: { param
   await recordShareView(link.id);
   const { client, preset, range, cmpRange, template } = rep;
   const isDemo = client.accounts.some((a) => a.isDemo);
+  // Opens on the client's first view (Summary or Detailed), like client logins and the PDF.
+  const view = resolveReportView(sp.view, client.reportFirstView);
+  const viewHref = (v: ReportView) => `/r/${token}?view=${v}`;
 
   return (
     <div className="min-h-screen" style={brandStyle(agency.brandColor)}>
@@ -80,7 +84,7 @@ export default async function SharedReportPage({ params, searchParams }: { param
           }
           below={<DataFreshness rep={rep} staff={false} />}
           actions={
-            <a href={`/r/${token}/pdf`} download className={buttonVariants({ variant: "outline" })}>
+            <a href={`/r/${token}/pdf?view=${view}`} download className={buttonVariants({ variant: "outline" })}>
               <Download className="h-4 w-4" aria-hidden /> Download PDF
             </a>
           }
@@ -88,8 +92,8 @@ export default async function SharedReportPage({ params, searchParams }: { param
         {agency.reportHeader && <p className="-mt-2 text-sm text-text-2">{agency.reportHeader}</p>}
         {/* Only the link client's client-visible dashboards, after the KPI and summary sections. */}
         {/* The same saved Report the agency edits and client logins see: the summary, then its sections. */}
-        <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={`/r/${token}`} query={{ line: sp.line }} editHref={`/r/${token}`} doneHref={`/r/${token}`} showAccountFilter={false} />
-        <ClientFacingDashboards dashboards={sharedReportDashboards(link.clientId)} rep={rep} staff={false} basePath={`/r/${token}`} query={{ line: sp.line }} />
+        <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={`/r/${token}`} query={{ line: sp.line }} editHref={`/r/${token}`} doneHref={`/r/${token}`} showAccountFilter={false} view={view} viewHref={viewHref} />
+        <ClientFacingDashboards dashboards={sharedReportDashboards(link.clientId)} rep={rep} staff={false} basePath={`/r/${token}`} query={{ line: sp.line }} view={view} />
         <footer className="border-t border-border pt-4 text-xs text-text-3">
           {agency.reportFooter && <p className="mb-1">{agency.reportFooter}</p>}
           <p>Figures are as reported by each ad platform; today&apos;s partial data is excluded.</p>
