@@ -1,14 +1,15 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId } from "react";
 import { saveCallRailKey } from "@/server/data-sources/callrail/actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 
 /** Paste a CallRail v3 API key: connects a new account, or replaces the key on `connectionId`. */
-export function CallRailKeyForm({ connectionId, submitLabel }: { connectionId?: string; submitLabel: string }) {
+export function CallRailKeyForm({ connectionId, submitLabel, onConnected }: { connectionId?: string; submitLabel: string; /** Called once the key is saved (e.g. a client's connect panel then lists companies). */ onConnected?: () => void }) {
   const [state, action, pending] = useActionState(saveCallRailKey, undefined);
+  useEffect(() => { if (state?.ok) onConnected?.(); }, [state, onConnected]);
   const form = useFormSubmit(action, state?.ok && state);
   const id = useId();
   return (

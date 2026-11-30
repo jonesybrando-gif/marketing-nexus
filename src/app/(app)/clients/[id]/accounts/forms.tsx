@@ -20,12 +20,13 @@ export interface PickRow {
   current: boolean;
 }
 
-export function AccountChoice({ clientId, connectionId, rows, google, defaultLsa }: { clientId: string; connectionId: string; rows: PickRow[]; google: boolean; defaultLsa: boolean }) {
+export function AccountChoice({ clientId, connectionId, rows, google, defaultLsa, back }: { clientId: string; connectionId: string; rows: PickRow[]; google: boolean; defaultLsa: boolean; /** The client tab to return to after linking (already checked as safe). */ back?: string | null }) {
   const [state, action, pending] = useActionState(linkClientAccountAction.bind(null, clientId, connectionId), undefined);
   const form = useFormSubmit(action);
   const [chosen, setChosen] = useState(rows.find((r) => r.current)?.externalId ?? (rows.length === 1 ? rows[0].externalId : ""));
   return (
     <form {...form} className="flex flex-col gap-4">
+      {back && <input type="hidden" name="back" value={back} />}
       <fieldset className="flex flex-col divide-y divide-border rounded-lg border border-border">
         <legend className="sr-only">Advertising account</legend>
         {rows.map((r) => (

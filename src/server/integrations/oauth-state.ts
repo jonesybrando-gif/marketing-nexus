@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
+import { safeClientReturn } from "@/lib/client-tabs";
 
 // CSRF protection for OAuth: the `state` parameter is a short-lived signed
 // token bound to the signed-in user and to a nonce kept in an HttpOnly cookie.
@@ -15,10 +16,12 @@ export const OAUTH_RETURNS = { onboarding: "/onboarding" } as const;
 export type OAuthReturn = keyof typeof OAUTH_RETURNS;
 export const isOAuthReturn = (v: unknown): v is OAuthReturn => typeof v === "string" && Object.hasOwn(OAUTH_RETURNS, v);
 
-export async function createOAuthState(userId: string, agencyId: string, platform: string, clientId?: string, ret?: OAuthReturn) {
+export async function createOAuthState(userId: string, agencyId: string, platform: string, clientId?: string, ret?: OAuthReturn, returnPath?: string | null) {
   const nonce = randomBytes(16).toString("base64url");
   // `cid`: the client record the connection was started from, if any. `ret`: where to land afterwards.
-  const state = await new SignJWT({ nonce, aid: agencyId, p: platform, ...(clientId ? { cid: clientId } : {}), ...(ret ? { ret } : {}) })
+  // `rp`: the client page (tab) a client-level setup started from; only a safe path for that same client.
+  const rp = clientId ? safeClientReturn(returnPath, clientId) : null;
+  const state = await new SignJWT({ nonce, aid: agencyId, p: platform, ...(clientId ? { cid: clientId } : {}), ...(ret ? { ret } : {}), ...(rp ? { rp } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
@@ -32,7 +35,9 @@ export async function verifyOAuthState(state: string, nonceCookie: string | unde
   if (!nonceCookie || payload.nonce !== nonceCookie) throw new Error("OAuth state does not match this browser session");
   if (payload.sub !== userId) throw new Error("OAuth flow was started by a different user");
   if (payload.p !== platform) throw new Error("OAuth state is for a different platform");
-  return { agencyId: String(payload.aid), clientId: typeof payload.cid === "string" ? payload.cid : null, ret: isOAuthReturn(payload.ret) ? payload.ret : null };
+  const clientId = typeof payload.cid === "string" ? payload.cid : null;
+  const returnPath = clientId ? safeClientReturn(payload.rp, clientId) : null;
+  return { agencyId: String(payload.aid), clientId, ret: isOAuthReturn(payload.ret) ? payload.ret : null, ...(returnPath ? { returnPath } : {}) } as { agencyId: string; clientId: string | null; ret: OAuthReturn | null; returnPath?: string };
 }
 
 /**
@@ -45,6 +50,21 @@ export async function peekOAuthReturn(state: string | null): Promise<OAuthReturn
   try {
     const { payload } = await jwtVerify(state, secret());
     return isOAuthReturn(payload.ret) ? payload.ret : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The client page a flow asked to return to, read from a validly signed state
+ * even when the flow failed, so errors land back on that client's tab. Only
+ * for choosing where to show an error; the path is re-checked as safe.
+ */
+export async function peekOAuthReturnPath(state: string | null): Promise<string | null> {
+  if (!state) return null;
+  try {
+    const { payload } = await jwtVerify(state, secret());
+    return typeof payload.cid === "string" ? safeClientReturn(payload.rp, payload.cid) : null;
   } catch {
     return null;
   }

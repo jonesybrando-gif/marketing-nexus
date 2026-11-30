@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { linkedSources } from "@/server/dashboards/sources";
 import type { Metadata } from "next";
-import { CalendarClock, ChevronLeft, ChevronRight, Eye, LayoutDashboard, MoreHorizontal, Plus, Settings, StickyNote, Download, FileSliders, FileText, Mail, Share2, Wallet } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Eye, Gauge, LayoutDashboard, MoreHorizontal, Plug, Plus, Settings, StickyNote, Download, FileSliders, FileText, Mail, Share2, Wallet } from "lucide-react";
 import { requireClientView, userCanEditClient, visibleClientsWhere } from "@/server/access";
 import { withRememberedRange } from "@/server/remembered-range";
 import { shortRangeLabel, withReportQuery } from "@/lib/client-nav";
@@ -46,39 +46,33 @@ import { DataFreshness, HistorySection, NoAccountsState } from "@/components/rep
 import { PaidMediaTab } from "@/components/reports/paid-media-tab";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { ClientLogo } from "@/components/client-logo";
-import { SeoTab } from "@/components/seo/seo-tab";
+import { SearchConsoleTab } from "@/components/seo/search-console-tab";
+import { KeywordRankingsTab } from "@/components/rankings/keyword-rankings-tab";
+import { CLIENT_TABS, STAFF_ONLY_VIEWS, isClientView, primaryActionFor, requestedView, tabOfView, type ClientTabKey, type ClientView, type PrimaryAction, type SetupPanel } from "@/lib/client-tabs";
+import { budgetSetupState } from "@/lib/budget-setup";
+import { SetupLink } from "@/components/client-setup/setup-panel";
+import { adminNames } from "@/components/client-setup/source-setup";
+import { GenerateInsightsButton } from "@/components/client-header/generate-insights-button";
+import { Banner } from "@/components/ui/banner";
+import { aiConfigured } from "@/server/ai/assistant";
+import { agencyDataForSeoConnection } from "@/server/data-sources/dataforseo/account";
 import { NextStepsSection } from "@/components/next-steps/next-steps-section";
 import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { CallRailTab } from "@/components/callrail/callrail-tab";
 import { SiteAuditTab } from "@/components/site-audit/site-audit-tab";
 import { ReportWorkflow } from "@/components/reports/report-workflow";
-import { SubNav } from "@/components/reports/sub-nav";
 import { ClientPreviewBanner } from "@/components/reports/client-preview-banner";
 import { sharedReportDashboards } from "@/server/dashboards/access";
 
 export const dynamic = "force-dynamic";
 
-// Report · Advertising · SEO · Website Traffic · Calls · Budgets · Insights (agency staff only).
-// Website Health (?tab=audit) lives inside SEO; Dashboards (?tab=dashboards) under Report; client Settings
-// (?tab=settings) opens from the Settings control in the header. Labels only (brief section 5): the tab keys
-// are unchanged, so old links and bookmarks still land in the right place.
-const TABS = [
-  { key: "report", label: "Report" },
-  { key: "paid", label: "Advertising" },
-  { key: "seo", label: "SEO" },
-  { key: "analytics", label: "Website Traffic" },
-  { key: "callrail", label: "Calls" },
-  { key: "budgets", label: "Budgets" },
-  { key: "insights", label: "Insights" },
-] as const;
-type TabKey = (typeof TABS)[number]["key"];
-/** Views reached from inside a tab or the header rather than the tab bar, and the tab they belong to. */
-const INNER: Record<string, TabKey | null> = { audit: "seo", dashboards: "report", settings: null };
-type View = TabKey | "audit" | "dashboards" | "settings";
-/** Agency-only views: client logins see the reporting tabs only. */
-const STAFF_ONLY: readonly string[] = ["insights", "settings", "dashboards"];
-/** Old tab names, so old links and bookmarks still land in the right place. */
-const LEGACY_TAB: Record<string, View> = { overview: "report", campaigns: "paid", trends: "paid", reports: "dashboards", setup: "settings" };
+// Report · Advertising · Google Analytics · Google Search Console · Keyword Rankings · Site Audits · Calls ·
+// Budgets · Insights (agency staff only). Dashboards (?tab=dashboards) sit under Report; client Settings
+// (?tab=settings) opens from the Settings control in the header. Old ?tab= values (seo, traffic, …) and the
+// old /rankings route map onto these (lib/client-tabs.ts), so links and bookmarks still land in the right place.
+const TABS = CLIENT_TABS;
+type TabKey = ClientTabKey;
+type View = ClientView;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -126,26 +120,28 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   };
   const { client, preset, compareMode, range, cmpRange, pacing } = rep;
   const isDemo = client.accounts.some((a) => a.isDemo);
-  const asked = (sp.tab ? LEGACY_TAB[sp.tab] ?? sp.tab : "report") as string;
-  // Client logins see only views for services that are actually connected, never a "not connected" page.
-  const linked = staff ? null : new Set(await linkedSources(id));
+  // What's linked for this client: client logins see only views for connected services (never a
+  // "not connected" page), and the old SEO tab opens on whichever of its parts the client has.
+  const linked = new Set(await linkedSources(id));
+  const asked = requestedView(sp.tab, { gsc: linked.has("gsc"), rank: linked.has("rank"), audit: linked.has("audit") });
   const CONNECTED: Partial<Record<string, (l: Set<string>) => boolean>> = {
     paid: () => client.accounts.length > 0,
-    seo: (l) => l.has("gsc") || l.has("rank") || l.has("audit"),
+    gsc: (l) => l.has("gsc"),
+    rankings: (l) => l.has("rank"),
     audit: (l) => l.has("audit"),
     analytics: (l) => l.has("ga4"),
     callrail: (l) => l.has("callrail"),
     budgets: () => pacing.rows.length > 0,
   };
-  const allowed = (v: string) => (TABS.some((t) => t.key === v) || v in INNER) && (staff || (!STAFF_ONLY.includes(v) && (CONNECTED[v]?.(linked!) ?? true)));
-  let view: View = allowed(asked) ? (asked as View) : "report";
-  // A client with Website Health but no search data: SEO opens on Website Health.
-  if (!staff && view === "seo" && !(linked!.has("gsc") || linked!.has("rank"))) view = "audit";
-  const tab: TabKey | null = view in INNER ? INNER[view] : (view as TabKey);
+  const allowed = (v: string) => isClientView(v) && (staff || (!STAFF_ONLY_VIEWS.includes(v) && (CONNECTED[v]?.(linked) ?? true)));
+  const view: View = allowed(asked) ? asked : "report";
+  const tab: TabKey | null = tabOfView(view);
   const visibleTabs = TABS.filter((t) => allowed(t.key));
   const usesRange = !["budgets", "settings", "audit"].includes(view);
   const base = `/clients/${id}`;
-  const DROP = ["tab", "line", "edit", "review", "preview", "view", "steps", "d"];
+  const DROP = ["tab", "line", "edit", "review", "preview", "view", "steps", "d", "setup", "error", "linked", "replaced", "calls"];
+  // ?setup=<panel>: open that tab's setup panel on arrival (e.g. back from Google's sign-in, or the header's action).
+  const setupOpen = (panel: SetupPanel) => staff && sp.setup === panel;
   const tabHref = (t: View, extra: Record<string, string> = {}) => {
     const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && !DROP.includes(k)) as [string, string][]);
     if (t !== "report") q.set("tab", t);
@@ -191,6 +187,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {
           heading: "Send",
           items: [
+            { href: keep(`${base}/share`), label: "Share", icon: <Share2 className="h-4 w-4" /> },
             { href: keep(`${base}/email`), label: "Email client", icon: <Mail className="h-4 w-4" /> },
             { href: keep(`${base}/share#schedule`), label: "Schedule email", icon: <CalendarClock className="h-4 w-4" /> },
           ],
@@ -210,22 +207,72 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Sync details go in an info tip; a freshness problem (disconnected, failing, stale, nothing linked) stays visible.
   const sync = syncSummary(rep);
   const syncTip = [pacing.client.managerName ? `Manager: ${pacing.client.managerName}.` : null, sync.text ? `${sync.text}.` : null].filter(Boolean).join(" ");
+  // The header's primary action follows the section on screen (brief: client refinement, section 12):
+  // a setup action only when the section needs it and this user may do it; otherwise Share. Share,
+  // Settings and More stay available beside it.
+  const admin = user.role === "AGENCY_ADMIN";
+  const [rankingsAvailable, insightsEmpty] = staff
+    ? await Promise.all([
+        view === "rankings" && canEdit ? agencyDataForSeoConnection(user.agencyId).then(Boolean) : Promise.resolve(false),
+        view === "insights" && canEdit && aiConfigured() ? prisma.aiInsight.count({ where: { clientId: id, kind: "suggestions" } }).then((n) => n === 0) : Promise.resolve(false),
+      ])
+    : [false, false];
+  const primaryFacts = {
+    admin,
+    canEdit,
+    callsLinked: linked.has("callrail"),
+    ga4Linked: linked.has("ga4"),
+    gscLinked: linked.has("gsc"),
+    budget: budgetSetupState([], pacing.rows).state,
+    auditConfigured: linked.has("audit"),
+    rankingsAvailable,
+    insightsEmpty,
+    reviewPending: false,
+  };
+  const primary: PrimaryAction = staff ? primaryActionFor(view, primaryFacts) : "share";
+  const askAdmin = staff && !admin && view === "paid" && client.accounts.length === 0 ? await adminNames(user.agencyId) : "";
+  // Beside a setup action Share is secondary (outline); on phones it then moves into More, so the row fits.
   const shareButton = (
-    <Link href={keep(`${base}/share`)} className={buttonVariants({ className: "max-md:min-h-11" })}>
-      <Share2 className="h-4 w-4" aria-hidden /> Share
+    <Link href={keep(`${base}/share`)} className={buttonVariants({ variant: primary === "share" ? "default" : "outline", className: cn("max-md:min-h-11", primary !== "share" && "max-md:hidden max-xl:px-3") })}>
+      <Share2 className="h-4 w-4" aria-hidden /> <span className={primary === "share" ? undefined : "max-xl:sr-only"}>Share</span>
     </Link>
   );
+  const setupHref = (t: TabKey, panel: SetupPanel) => tabHref(t, { setup: panel });
+  const primaryNode: ReactNode =
+    primary === "connect-callrail" ? <SetupLink panel="callrail" href={setupHref("callrail", "callrail")}><Plug className="h-4 w-4" aria-hidden /> Connect CallRail</SetupLink>
+    : primary === "connect-ga4" ? <SetupLink panel="ga4" href={setupHref("analytics", "ga4")}><Plug className="h-4 w-4" aria-hidden /> Connect Account</SetupLink>
+    : primary === "connect-gsc" ? <SetupLink panel="gsc" href={setupHref("gsc", "gsc")}><Plug className="h-4 w-4" aria-hidden /> Connect Account</SetupLink>
+    : primary === "set-budget" ? <SetupLink panel="budget" href={setupHref("budgets", "budget")}><Wallet className="h-4 w-4" aria-hidden /> Set budget</SetupLink>
+    : primary === "setup-audit" ? <SetupLink panel="audit" href={setupHref("audit", "audit")}><Gauge className="h-4 w-4" aria-hidden /> Set up site audit</SetupLink>
+    : primary === "add-keywords" ? <SetupLink panel="keywords" href={setupHref("rankings", "keywords")}><Plus className="h-4 w-4" aria-hidden /> Add keywords</SetupLink>
+    : primary === "generate-insights" ? <GenerateInsightsButton clientId={id} query={sp} />
+    : null;
+  // On the Report: "Review" while the summary has a draft waiting for approval (needs the report's facts,
+  // so it streams in; Share shows until then).
+  const reportPrimary = view === "report" && staff && canEdit && sp.edit !== "1" ? (
+    <Suspense fallback={shareButton}>
+      <WithFacts facts={loadFacts()}>
+        {(f) => (f.summary.unapprovedDraft && f.summary.shownToClient ? (
+          <>
+            <Link href={`${tabHref("report")}#report-summary`} className={buttonVariants({ className: "max-md:min-h-11" })}><CheckCircle2 className="h-4 w-4" aria-hidden /> Review</Link>
+            <Link href={keep(`${base}/share`)} className={buttonVariants({ variant: "outline", className: "max-md:hidden max-xl:px-3" })}><Share2 className="h-4 w-4" aria-hidden /> <span className="max-xl:sr-only">Share</span></Link>
+          </>
+        ) : shareButton)}
+      </WithFacts>
+    </Suspense>
+  ) : null;
+  const actions = reportPrimary ?? (primaryNode ? <>{primaryNode}{shareButton}</> : shareButton);
   const settingsButton = (
     <Link
       href={tabHref("settings")}
       aria-current={view === "settings" ? "page" : undefined}
-      className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: "max-md:min-h-11 max-md:min-w-11 max-md:px-3" })}
+      className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: cn("max-md:min-h-11 max-md:min-w-11 max-md:px-3", primary !== "share" && "max-xl:px-3") })}
     >
-      <Settings className="h-4 w-4" aria-hidden /> <span className="max-md:sr-only">Settings</span>
+      <Settings className="h-4 w-4" aria-hidden /> <span className={primary !== "share" ? "max-xl:sr-only" : "max-md:sr-only"}>Settings</span>
     </Link>
   );
 
-  // Row 1: who this is, its status, the primary action (Share), Settings and More. The same on every client tab.
+  // Row 1: who this is, its status, the section's primary action (Share unless a setup step comes first), Settings and More.
   const header = (
     <div className="flex flex-col gap-1.5">
       {staff && (
@@ -251,15 +298,15 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           </span>
         </div>
         <span className="flex shrink-0 items-center gap-2 max-md:hidden">
-          {shareButton}
+          {actions}
           {settingsButton}
           {secondary}
         </span>
       </div>
       {/* Phones: the date range and the actions share one row. */}
-      <div className="flex items-center gap-2 md:hidden">
-        {usesRange ? <div className="min-w-0 flex-1"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div> : <span className="flex-1" />}
-        {shareButton}
+      <div className="flex flex-wrap items-center gap-2 md:hidden">
+        {usesRange ? <div className={cn("min-w-0 flex-1", primary !== "share" && "basis-full")}><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div> : <span className="flex-1" />}
+        {actions}
         {settingsButton}
         {secondary}
       </div>
@@ -285,8 +332,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     </>
   );
 
+  // Nine sections: one row that scrolls sideways when it doesn't fit (tablets, phones), never wrapping or
+  // shrinking the labels; the current section is scrolled into view (ScrollActiveTab) and edge fades show
+  // there's more (scroll-cue).
   const tabNav = (
-    <nav className="sticky top-12 z-20 -mx-4 flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 scroll-cue backdrop-blur [--cue-bg:var(--background)] max-md:-mt-3 md:top-0 md:-mx-10 md:flex-wrap md:gap-x-0 md:px-6 lg:flex-nowrap lg:gap-x-1 lg:px-10" aria-label="Client sections">
+    <nav className="sticky top-12 z-20 -mx-4 flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 scroll-cue backdrop-blur [--cue-bg:var(--background)] max-md:-mt-3 md:top-0 md:-mx-10 md:gap-0 md:px-6 xl:gap-1 xl:px-10" aria-label="Client sections">
       {visibleTabs.map((t) => (
         <Link
           key={t.key}
@@ -294,7 +344,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           scroll={false}
           {...loadOnHover}
           aria-current={tab === t.key ? "page" : undefined}
-          className={`relative inline-flex min-h-11 items-center border-b-2 px-3 py-2 text-sm whitespace-nowrap md:px-2.5 lg:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring ${tab === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}
+          className={`relative inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 py-2 text-sm whitespace-nowrap md:px-2.5 xl:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring ${tab === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}
         >
           {t.label}
           {/* Takes no room, so the tabs fit at tablet widths. */}
@@ -305,17 +355,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     </nav>
   );
 
-  // SEO's two views: search performance and Website Health (the site audit), each shown when it applies.
-  const seoNav = tab === "seo" && (
-    <SubNav
-      label="SEO views"
-      items={[
-        ...(staff || linked!.has("gsc") || linked!.has("rank") ? [{ href: tabHref("seo"), label: "Search", current: view === "seo" }] : []),
-        ...(staff || linked!.has("audit") ? [{ href: tabHref("audit"), label: "Website Health", current: view === "audit" }] : []),
-      ]}
-    />
-  );
-
   // Staff: other dashboards for this client (view, create, edit), from the Report's toolbar.
   const dashboardsMenu = staff ? (
     <Suspense fallback={null}>
@@ -323,8 +362,23 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     </Suspense>
   ) : null;
 
+  // Back from a setup flow: what happened (an OAuth error, or accounts just linked), on the tab it started from.
+  const notices = (
+    <>
+      {staff && sp.error && (
+        <Banner tone="critical" role="alert">
+          Setup didn&apos;t finish: {sp.error.endsWith("_not_configured") ? "that platform can't be connected yet; it isn't set up on the server." : sp.error.slice(0, 300)}
+        </Banner>
+      )}
+      {staff && sp.linked && Number(sp.linked) > 0 && (
+        <Banner tone="info" role="status">Linked. About 13 months of history is importing in the background; refresh in a few minutes.{Number(sp.replaced) > 0 && " The previously linked account stopped syncing; its history is kept."}</Banner>
+      )}
+    </>
+  );
+
   const content = (
     <>
+      {notices}
       {staff && (
         <Suspense fallback={null}>
           {/* Critical alerts only, so they're never missed; the full list is in the Action Center. */}
@@ -383,7 +437,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       {view === "paid" && client.accounts.length === 0 && (
         <>
           <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-            <WithReport report={loadFull()}>{(rep) => <NoAccountsState rep={rep} staff={staff} />}</WithReport>
+            <WithReport report={loadFull()}>{(rep) => <NoAccountsState rep={rep} staff={staff} admin={admin} ask={staff && !admin ? askAdmin : undefined} />}</WithReport>
           </Suspense>
           {/* Notes on the data work without ad accounts too (SEO- or analytics-only clients). */}
           {staff && <Annotations clientId={id} agencyId={user.agencyId} defaultDate={rep.range.to} range={rep.range} card />}
@@ -406,24 +460,24 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </Suspense>
       )}
 
-      {seoNav}
+      {view === "gsc" && <SearchConsoleTab clientId={id} range={range} cmpRange={cmpRange} today={rep.today} compareMode={compareMode} staff={staff} user={user} clientName={client.name} setupOpen={setupOpen("gsc")} />}
 
-      {view === "seo" && <SeoTab clientId={id} range={range} cmpRange={cmpRange} canEdit={canEdit} settingsHref={tabHref("settings")} today={rep.today} compareMode={compareMode} staff={staff} />}
+      {view === "rankings" && <KeywordRankingsTab clientId={id} range={range} cmpRange={cmpRange} today={rep.today} compareMode={compareMode} staff={staff} canEdit={canEdit} user={user} addOpen={setupOpen("keywords")} />}
 
       {view === "audit" && (
         <Suspense fallback={<SectionSkeleton cards={2} tallFirst />}>
-          <SiteAuditTab clientId={id} agencyId={user.agencyId} canEdit={canEdit} isAdmin={user.role === "AGENCY_ADMIN"} staff={staff} />
+          <SiteAuditTab clientId={id} agencyId={user.agencyId} canEdit={canEdit} isAdmin={user.role === "AGENCY_ADMIN"} staff={staff} setupOpen={setupOpen("audit")} />
         </Suspense>
       )}
 
-      {view === "analytics" && <AnalyticsTab clientId={id} range={range} cmpRange={cmpRange} canEdit={canEdit} today={rep.today} compareMode={compareMode} staff={staff} />}
+      {view === "analytics" && <AnalyticsTab clientId={id} range={range} cmpRange={cmpRange} canEdit={canEdit} today={rep.today} compareMode={compareMode} staff={staff} user={user} clientName={client.name} setupOpen={setupOpen("ga4")} />}
 
-      {view === "callrail" && <CallRailTab clientId={id} currency={client.currency} today={rep.today} range={range} cmpRange={cmpRange} compareMode={compareMode} canEdit={canEdit} staff={staff} sub={sp.calls} subHref={(s) => tabHref("callrail", s === "overview" ? {} : { calls: s })} />}
+      {view === "callrail" && <CallRailTab clientId={id} currency={client.currency} today={rep.today} range={range} cmpRange={cmpRange} compareMode={compareMode} canEdit={canEdit} staff={staff} sub={sp.calls} subHref={(s) => tabHref("callrail", s === "overview" ? {} : { calls: s })} user={user} clientName={client.name} setupOpen={setupOpen("callrail")} />}
 
       {view === "budgets" && (
         <>
           <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-            <ClientBudgetTable clientId={id} user={user} canEdit={canEdit} range={range} />
+            <ClientBudgetTable clientId={id} user={user} canEdit={canEdit} range={range} setupOpen={setupOpen("budget")} />
           </Suspense>
           <CollapsibleSection storageKey="budget-history" title="View budget history" hint="Previous months" defaultOpen={false}>
             <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
@@ -431,8 +485,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             </Suspense>
           </CollapsibleSection>
           {staff && <Link href={keep(`${base}/budgets`)} className="flex min-h-10 flex-col gap-1 self-start rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
-            <span className="flex items-center gap-2 text-sm font-semibold"><Wallet className="h-4 w-4 text-text-2" aria-hidden /> Set up budgets</span>
-            <span className="text-xs text-text-3">Amounts, splits and pacing alerts.</span>
+            <span className="flex items-center gap-2 text-sm font-semibold"><Wallet className="h-4 w-4 text-text-2" aria-hidden /> Budget settings</span>
+            <span className="text-xs text-text-3">Splits, campaign budgets and pacing alerts.</span>
           </Link>}
         </>
       )}
@@ -469,7 +523,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             connections: "/integrations",
             campaigns: keep(`${base}/campaigns`),
             budgets: keep(`${base}/budgets`),
-            rankings: keep(`${base}/rankings`),
+            rankings: tabHref("rankings"),
             audit: tabHref("audit"),
             report: keep(`${base}/report`),
             dashboards: tabHref("dashboards"),
@@ -479,7 +533,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             portal: keep(`${base}/share#portal`),
             email: keep(`${base}/email`),
             manage: "/clients?view=manage",
-            tabs: { paid: tabHref("paid"), seo: tabHref("seo"), analytics: tabHref("analytics"), callrail: tabHref("callrail"), report: tabHref("report") },
+            tabs: { paid: tabHref("paid"), gsc: tabHref("gsc"), rankings: tabHref("rankings"), analytics: tabHref("analytics"), callrail: tabHref("callrail"), report: tabHref("report") },
           }}
         />
         </>

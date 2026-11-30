@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { InfoTip } from "@/components/ui/info-tip";
 
-/** Two everyday questions shown as examples; the rest stay one click away under More examples. Each is asked only when chosen. */
-const QUESTIONS = ["What changed this month?", "What should I tell the client?"];
-const MORE_QUESTIONS = ["How is this client performing?", "What should I investigate?"];
+/** Three suggested questions; every other prompt stays one click away under More. Each is asked only when chosen. */
+const QUESTIONS = ["Why did conversions change?", "What should I improve?", "What should I tell my client?"];
+const MORE_QUESTIONS = ["What changed this month?", "How is this client performing?", "What should I investigate?", "What should I tell the client?"];
 
 const EXAMPLES = [
   "What are the top performing headlines?",
@@ -66,7 +66,7 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 id="ask-heading" className="type-card-title flex items-center gap-1.5"><MessageSquare className="h-4 w-4 text-ai" aria-hidden /> Ask about this client</h3>
+      <h3 id="ask-heading" className="type-card-title flex items-center gap-1.5"><MessageSquare className="h-4 w-4 text-ai" aria-hidden /> Ask AI</h3>
       {turns.map((t, i) => (
         <div key={i} className="flex flex-col gap-2 rounded-lg border border-border p-3">
           <p className="text-sm font-medium">{t.question}</p>
@@ -80,7 +80,7 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(question); } }}
           rows={2}
           maxLength={500}
-          placeholder={turns.length ? "Ask a follow-up…" : "e.g. What changed this month?"}
+          placeholder={turns.length ? "Ask a follow-up…" : "Ask a question about this client's performance..."}
           className="w-full resize-y rounded-md border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           aria-label="Question for the AI assistant"
         />
@@ -95,7 +95,7 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
           <div className="flex flex-wrap gap-2">
             {QUESTIONS.map((q) => <Chip key={q} text={q} disabled={pending} onAsk={() => { setQuestion(q); ask(q); }} />)}
           </div>
-          <Disclosure summary="More examples">
+          <Disclosure summary="More" className="max-md:[&>button]:min-h-11">
             <div className="flex flex-wrap gap-2">
               {[...MORE_QUESTIONS, ...EXAMPLES].map((ex) => <Chip key={ex} text={ex} disabled={pending} onAsk={() => { setQuestion(ex); ask(ex); }} />)}
             </div>

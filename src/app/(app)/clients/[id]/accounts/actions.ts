@@ -11,6 +11,7 @@ import { withAccessToken } from "@/server/integrations/tokens";
 import { IntegrationError } from "@/server/integrations/errors";
 import { linkAccountToClient, removeStoppedAccount, stopTrackingAccount } from "@/server/client-accounts";
 import { syncAccount } from "@/server/sync/sync-account";
+import { safeClientReturn, withParam } from "@/lib/client-tabs";
 
 export type PickState = { error?: string } | undefined;
 
@@ -46,12 +47,16 @@ export async function linkClientAccountAction(clientId: string, connectionId: st
   });
   revalidatePath(`/clients/${clientId}`, "layout");
   revalidatePath("/dashboard");
+  // Started from one of this client's tabs (e.g. Advertising): return there. Only a safe path for this client.
+  const back = safeClientReturn(form.get("back"), clientId);
+  const backTab = back ? new URL(back, "http://x.invalid").searchParams.get("tab") : null;
   if (result.sharedWith.length) {
     // Shared account: its campaigns all start out left out, so send the admin
     // straight to choosing this client's campaigns.
     const notice = `Linked ${remote.name}, which is shared with ${result.sharedWith.join(", ")}. Every campaign starts out left out of this client's reports so nothing is counted twice. Add this client's campaigns below; they appear once the first sync finishes (refresh in a minute or two).`;
-    redirect(`/clients/${clientId}/campaigns?notice=${encodeURIComponent(notice)}`);
+    redirect(`/clients/${clientId}/campaigns?notice=${encodeURIComponent(notice)}${backTab ? `&tab=${backTab}` : ""}`);
   }
+  if (back) redirect(withParam(withParam(back, "linked", String(result.accountIds.length)), "replaced", String(result.replaced)));
   redirect(`/clients/${clientId}/accounts?linked=${result.accountIds.length}&replaced=${result.replaced}`);
 }
 

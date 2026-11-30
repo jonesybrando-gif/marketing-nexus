@@ -10,13 +10,16 @@ import type { RemoteAccount } from "@/server/integrations/types";
 import { PLATFORM_LABEL } from "@/lib/platforms";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AccountChoice, type PickRow } from "../forms";
+import { safeClientReturn } from "@/lib/client-tabs";
 
 export const dynamic = "force-dynamic";
 
 /** Choose which of a login's ad accounts belongs to this client. */
-export default async function PickClientAccountPage({ params, searchParams }: { params: Promise<{ id: string; slug: string }>; searchParams: Promise<{ connection?: string }> }) {
+export default async function PickClientAccountPage({ params, searchParams }: { params: Promise<{ id: string; slug: string }>; searchParams: Promise<{ connection?: string; back?: string }> }) {
   const { id, slug } = await params;
-  const { connection: connectionId } = await searchParams;
+  const { connection: connectionId, back: askedBack } = await searchParams;
+  // Started from one of this client's tabs: linking returns there.
+  const back = safeClientReturn(askedBack, id);
   const platform = platformForSlug(slug);
   if (!platform || !connectionId) notFound();
   const user = await requireAdmin();
@@ -58,7 +61,7 @@ export default async function PickClientAccountPage({ params, searchParams }: { 
   return (
     <div className="mx-auto flex max-w-[900px] flex-col gap-6">
       <div>
-        <Link href={`/clients/${id}/accounts`} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name} · Ad accounts</Link>
+        <Link href={back ?? `/clients/${id}/accounts`} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}{back ? "" : " · Ad accounts"}</Link>
         <h1 className="mt-1 type-page-title">Choose {client.name}&apos;s {PLATFORM_LABEL[platform]} account</h1>
         <p className="text-sm text-text-2">Accounts available to {connection.label}.</p>
       </div>
@@ -68,7 +71,7 @@ export default async function PickClientAccountPage({ params, searchParams }: { 
           {!error && rows.length === 0 && <CardDescription>This login has no advertising accounts. Try connecting with a different login.</CardDescription>}
         </CardHeader>
         <CardContent>
-          {error ? <p className="text-sm text-critical-ink" role="alert">{error}</p> : rows.length > 0 && <AccountChoice clientId={id} connectionId={connection.id} rows={rows} google={platform === "GOOGLE_ADS"} defaultLsa={hasLsa} />}
+          {error ? <p className="text-sm text-critical-ink" role="alert">{error}</p> : rows.length > 0 && <AccountChoice clientId={id} connectionId={connection.id} rows={rows} google={platform === "GOOGLE_ADS"} defaultLsa={hasLsa} back={back} />}
         </CardContent>
       </Card>
     </div>

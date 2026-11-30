@@ -11,7 +11,7 @@ import { cn } from "@/components/ui/cn";
 /**
  * The Report tab's AI Executive Summary: a permanent section above the
  * report's sections (not a widget): the takeaway and What happened / What
- * this means / What's next, open by default. The summary is rendered on the
+ * this means / What we're working on next, open by default. It is rendered on the
  * server and passed in.
  */
 export function AiSummarySection({ title, marker, actions, children }: { title: string; marker?: ReactNode; actions?: ReactNode; children: ReactNode }) {

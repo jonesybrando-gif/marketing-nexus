@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { createBudget, deleteBudget, reviseBudget, setBudgetRepeats, type FormState } from "./actions";
 import { isWholeMonth } from "@/lib/budget-rollover";
 import { addDays, monthBounds } from "@/lib/pacing/dates";
@@ -10,6 +10,9 @@ import { Button } from "@/components/ui/button";
 import { ConfirmForm } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { useFormSubmit } from "@/components/use-form-submit";
+import { useDrawerClose } from "@/components/ui/drawer";
+import { toast } from "@/components/ui/toast";
+import { cn } from "@/components/ui/cn";
 
 function Messages({ state }: { state: FormState }) {
   if (!state) return null;
@@ -40,10 +43,27 @@ const COMBINED = "__combined__";
  * server checks (createBudget) is unchanged; Advanced opens by itself if the
  * browser flags one of its fields.
  */
-export function NewBudgetForm({ clientId, accounts, campaigns, defaultStart, defaultEnd }: { clientId: string; accounts: Target[]; campaigns: Target[]; defaultStart: string; defaultEnd: string }) {
+export function NewBudgetForm({ clientId, accounts, campaigns, defaultStart, defaultEnd, defaultAccount, inPanel = false }: {
+  clientId: string;
+  accounts: Target[];
+  campaigns: Target[];
+  defaultStart: string;
+  defaultEnd: string;
+  /** The account to start on (e.g. the first one still without a budget); else the first account. */
+  defaultAccount?: string;
+  /** In a side panel (the client's Budgets tab): narrower layout, and once saved a toast and the panel closes. */
+  inPanel?: boolean;
+}) {
   const [state, action, pending] = useActionState(createBudget.bind(null, clientId), undefined);
   const form = useFormSubmit(action, state?.ok && state);
-  const [account, setAccount] = useState(accounts[0]?.id ?? COMBINED);
+  const close = useDrawerClose();
+  useEffect(() => {
+    if (inPanel && state?.ok) {
+      toast(state.ok);
+      close();
+    }
+  }, [inPanel, state, close]);
+  const [account, setAccount] = useState(defaultAccount && accounts.some((a) => a.id === defaultAccount) ? defaultAccount : accounts[0]?.id ?? COMBINED);
   const [campaignMode, setCampaignMode] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [distribution, setDistribution] = useState("EVEN");
@@ -56,8 +76,8 @@ export function NewBudgetForm({ clientId, accounts, campaigns, defaultStart, def
     <form {...form} onInvalidCapture={() => setAdvanced(true)} className="flex flex-col gap-4">
       <input type="hidden" name="scope" value={scope} />
       {scope === "ACCOUNT" && <input type="hidden" name="target" value={account} />}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-1.5 lg:col-span-2">
+      <div className={cn("grid gap-4 sm:grid-cols-2", !inPanel && "lg:grid-cols-4")}>
+        <div className={cn("flex flex-col gap-1.5", inPanel ? "sm:col-span-2" : "lg:col-span-2")}>
           <Label htmlFor="account">Advertising account</Label>
           <Select id="account" value={account} onChange={(e) => setAccount(e.target.value)} disabled={campaignMode} aria-describedby={campaignMode ? "account-note" : undefined}>
             {accounts.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -95,8 +115,8 @@ export function NewBudgetForm({ clientId, accounts, campaigns, defaultStart, def
       </div>
 
       <Disclosure summary="Advanced settings" hint={<span className="max-sm:hidden">Campaign, dates, distribution, pauses, forecast</span>} open={advanced} onOpenChange={setAdvanced}>
-        <div className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-4">
+        <div className={cn("grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2", !inPanel && "lg:grid-cols-4")}>
+          <div className={cn("flex flex-col gap-1.5 sm:col-span-2", !inPanel && "lg:col-span-4")}>
             <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-0">
               <input type="checkbox" checked={campaignMode} onChange={(e) => setCampaignMode(e.target.checked)} disabled={campaigns.length === 0} className="h-4 w-4 accent-[var(--brand)]" />
               Budget a single campaign

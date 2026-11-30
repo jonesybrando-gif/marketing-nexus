@@ -11,7 +11,11 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { DashboardGrid } from "@/components/dashboards/dashboard-grid";
 import { resolveWidgets } from "@/server/dashboards/data";
 import type { DashboardWidget } from "@/lib/dashboards/types";
-import { change, ChangeText, Figure, FigureRow, NotConnected, ResponsiveRows, Section } from "@/components/channel/parts";
+import { change, ChangeText, Figure, FigureRow, ResponsiveRows, Section } from "@/components/channel/parts";
+import type { SessionUser } from "@/lib/access";
+import { sourceEmptyKind } from "@/lib/source-state";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SourceSetupState } from "@/components/client-setup/source-setup";
 
 // The client's Analytics tab (Google Analytics 4): visits, website goals (key
 // events), where visits came from and which pages they landed on. Every
@@ -21,7 +25,7 @@ const n0 = (n: number | null | undefined) => (n == null ? "—" : formatNumber(n
 const short = (d: IsoDate) => formatDate(d, { month: "short", day: "numeric" });
 const rate = (goals: number | null | undefined, visits: number | null | undefined) => (goals != null && visits ? (goals / visits) * 100 : null);
 
-type AnalyticsTabProps = { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean; today?: IsoDate; compareMode?: CompareMode; staff?: boolean };
+type AnalyticsTabProps = { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean; today?: IsoDate; compareMode?: CompareMode; staff?: boolean; user: SessionUser; clientName: string; setupOpen?: boolean };
 
 export function AnalyticsTab(props: AnalyticsTabProps) {
   return (
@@ -31,16 +35,12 @@ export function AnalyticsTab(props: AnalyticsTabProps) {
   );
 }
 
-async function AnalyticsContent({ clientId, range, cmpRange, canEdit, today, compareMode = "previous_period", staff = true }: AnalyticsTabProps) {
-  const ga4 = await prisma.dataAsset.findFirst({ where: { clientId, kind: "GA4_PROPERTY" }, select: { name: true, dataCompleteThrough: true } });
-  if (!ga4) {
-    return (
-      <NotConnected
-        title="Google Analytics isn't connected for this client yet"
-        body="Connect the client's Google Analytics 4 property to see website visits, the goals visitors complete (form fills, calls, bookings…), where visits come from and which pages they land on."
-        actions={[{ href: "/integrations", label: canEdit ? "Connect Google Analytics" : "Open connections", primary: canEdit }]}
-      />
-    );
+async function AnalyticsContent({ clientId, range, cmpRange, today, compareMode = "previous_period", staff = true, user, clientName, setupOpen }: AnalyticsTabProps) {
+  const ga4 = await prisma.dataAsset.findFirst({ where: { clientId, kind: "GA4_PROPERTY" }, select: { name: true, status: true, lastError: true, lastSuccessfulSyncAt: true, dataCompleteThrough: true } });
+  // Not connected, first import, or stopped before any data: one state and one action (admins), never empty charts.
+  const empty = sourceEmptyKind(ga4 ? [ga4] : []);
+  if (!ga4 || empty) {
+    return <SourceSetupState kind="GA4_PROPERTY" state={empty ?? "not-connected"} clientId={clientId} clientName={clientName} user={user} setupOpen={setupOpen} error={ga4?.lastError} />;
   }
 
   const through = ga4.dataCompleteThrough ? dateToIso(ga4.dataCompleteThrough) : null;
@@ -50,7 +50,7 @@ async function AnalyticsContent({ clientId, range, cmpRange, canEdit, today, com
   // Same number of days as the current window, never past the comparison range's own end.
   const prev = cmpRange ? { from: cmpRange.from, to: minDate(addDays(cmpRange.from, days - 1), cmpRange.to) } : null;
   if (days < 1) {
-    return <NotConnected title="No complete Google Analytics days in this range yet" body={`The latest complete day is ${through ? short(through) : "not available yet"}. Choose a longer range, such as the last 30 days.`} actions={[]} />;
+    return <div className="card-frame"><EmptyState kind="insufficient-data" headingLevel={2} title="No complete days in this range yet" message={`Google Analytics has data through ${through ? short(through) : "an earlier day"}. Choose a longer date range.`} /></div>;
   }
   const keys = ["ga4.sessions", "ga4.keyEvents", "ga4.engagementRate", "ga4.newUsers"];
   // One trend with a metric switch.

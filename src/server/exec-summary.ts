@@ -26,7 +26,14 @@ const TTL_MS = 24 * 3600_000;
  */
 export type ExecSummary = ExecutiveSummaryContent & { source: "ai" | "auto" | "edited"; notes?: string; edited?: boolean };
 export const MAX_NOTES = 2000;
-/** Bumped when the stored shape changes, so older cached summaries are rewritten. 4 = the three questions, 5 = plus "By channel". */
+/** The supporting analysis's maximum length (characters). */
+export const MAX_ANALYSIS = 3000;
+/**
+ * Bumped when the stored shape changes, so older cached summaries are rewritten.
+ * 4 = the three questions, 5 = plus "By channel". The optional supporting
+ * analysis was added without a bump: it is optional, so nothing saved is
+ * rewritten or regenerated because of it.
+ */
 const VERSION = 5;
 /** Same shape as the current version (channels optional): still shown when edited or approved. */
 const COMPATIBLE = [4, 5];
@@ -76,7 +83,9 @@ function parseStored(c: StoredContent, rep: ClientReport, opts: { legacy?: boole
   if (c.compare !== compareKey(rep) || !s) return null;
   const steps = (v: unknown) => (strings(v) ? v.slice(0, MAX_STEPS) : []);
   if (COMPATIBLE.includes(c.v as number) && typeof s.takeaway === "string" && typeof s.happened === "string" && typeof s.meaning === "string") {
-    return { takeaway: s.takeaway, happened: s.happened, ...(channelList(s.channels) ? { channels: channelList(s.channels)! } : {}), meaning: s.meaning, recommendations: steps(s.recommendations), nextSteps: steps(s.nextSteps) };
+    // `analysis` (supporting analysis) is newer and optional: summaries saved without it read exactly as before.
+    const analysis = typeof s.analysis === "string" && s.analysis.trim() ? s.analysis.slice(0, MAX_ANALYSIS) : null;
+    return { takeaway: s.takeaway, happened: s.happened, ...(channelList(s.channels) ? { channels: channelList(s.channels)! } : {}), meaning: s.meaning, recommendations: steps(s.recommendations), nextSteps: steps(s.nextSteps), ...(analysis ? { analysis } : {}) };
   }
   if (opts.legacy && c.v === LEGACY_VERSION && typeof s.overview === "string" && strings(s.working) && strings(s.notWorking) && strings(s.recommendations)) {
     return fromLegacySummary({ overview: s.overview, working: s.working, notWorking: s.notWorking, recommendations: s.recommendations, nextSteps: strings(s.nextSteps) ? s.nextSteps : [] });
@@ -315,6 +324,7 @@ export function parseSummaryEdit(raw: unknown): { ok: true; summary: ExecutiveSu
     meaning: clip(r.meaning, 1500),
     recommendations: list(r.recommendations),
     nextSteps: list(r.nextSteps),
+    ...(clip(r.analysis, MAX_ANALYSIS) ? { analysis: clip(r.analysis, MAX_ANALYSIS) } : {}),
   };
   const notes = clip(r.notes, MAX_NOTES);
   if (!summary.takeaway && !summary.happened && !summary.meaning && !notes) return { ok: false, error: "The summary can't be empty." };

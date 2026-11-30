@@ -17,7 +17,7 @@ let clientId = "";
 let agencyId = "";
 let calls = 0;
 let fail = false;
-const AI_REPLY = { takeaway: "AI wrote this.", happened: "Leads rose.", meaning: "Search works.", recommendations: ["1. Move budget to Search.", "2. b", "3. c", "4. d"], nextSteps: ["- We'll move budget to Search."] };
+const AI_REPLY = { takeaway: "AI wrote this.", happened: "Leads rose.", meaning: "Search works.", recommendations: ["1. Move budget to Search.", "2. b", "3. c", "4. d"], nextSteps: ["- We'll move budget to Search."], analysis: " Search brought 12 of 20 leads. " };
 
 describe.skipIf(!hasDb)("executive summary (database)", () => {
   beforeAll(async () => {
@@ -55,7 +55,7 @@ describe.skipIf(!hasDb)("executive summary (database)", () => {
     const [a, b] = await Promise.all([getExecutiveSummary(rep, { generate: true }), getExecutiveSummary(rep, { generate: true })]);
     // List markers the model adds are stripped.
     // List markers the model adds are stripped, and there are never more than three steps.
-    expect(a).toEqual({ takeaway: "AI wrote this.", happened: "Leads rose.", meaning: "Search works.", recommendations: ["Move budget to Search.", "b", "c"], nextSteps: ["We'll move budget to Search."], source: "ai" });
+    expect(a).toEqual({ takeaway: "AI wrote this.", happened: "Leads rose.", meaning: "Search works.", recommendations: ["Move budget to Search.", "b", "c"], nextSteps: ["We'll move budget to Search."], analysis: "Search brought 12 of 20 leads.", source: "ai" });
     expect(b.takeaway).toBe("AI wrote this.");
     expect(calls).toBe(1); // concurrent viewers share one request
     expect(await getExecutiveSummary(rep, { generate: true })).toMatchObject({ ...a, approved: false }); // served from the cache
@@ -101,6 +101,32 @@ describe.skipIf(!hasDb)("executive summary (database)", () => {
     const shown = await clientFacingSummary(rep);
     expect(shown.takeaway).toBe("Approved wording.");
     expect(shown.source).toBe("ai");
+  });
+
+  it("reads summaries saved before and after the supporting analysis, and never rewrites approved ones", async () => {
+    const rep = await loadClientReport(clientId, { range: "custom", from: "2026-01-01", to: "2026-01-31", compare: "none" });
+    const user = await prisma.user.create({ data: { agencyId, email: `approver3-${Date.now()}@example.test`, name: "Approver", role: "AGENCY_ADMIN", passwordHash: "x" } });
+    const now = Date.now();
+    // Saved before this change: no "analysis". Approved, so clients read it exactly as approved.
+    const old = { v: 5, compare: "none", origin: "ai", summary: { takeaway: "Old wording.", happened: "H.", channels: [{ channel: "Google Ads", update: "G." }], meaning: "M.", recommendations: ["Review X."], nextSteps: ["We'll look at X."] }, approvedAt: new Date(now - 60_000).toISOString(), approvedById: user.id };
+    const oldRow = await prisma.aiInsight.create({ data: { clientId, kind: "exec_summary", model: "test", rangeFrom: rep.range.from, rangeTo: rep.range.to, createdById: user.id, createdAt: new Date(now - 120_000), content: old as Prisma.InputJsonValue } });
+    const shown = await clientFacingSummary(rep);
+    expect(shown).toMatchObject({ takeaway: "Old wording.", channels: [{ channel: "Google Ads", update: "G." }], nextSteps: ["We'll look at X."] });
+    expect(shown).not.toHaveProperty("analysis");
+    // Reading it changes nothing: approved summaries are never rewritten, and no AI call is made.
+    calls = 0;
+    await getExecutiveSummary(rep, { generate: false });
+    expect(calls).toBe(0);
+    expect((await prisma.aiInsight.findUniqueOrThrow({ where: { id: oldRow.id } })).content).toEqual(old);
+    // The new shape: the supporting analysis is read back (and capped), alongside everything else.
+    const fresh = { ...old, summary: { ...old.summary, takeaway: "New wording.", analysis: "Campaign detail.\n\nMore detail." }, approvedAt: new Date(now).toISOString() };
+    await prisma.aiInsight.create({ data: { clientId, kind: "exec_summary", model: "test", rangeFrom: rep.range.from, rangeTo: rep.range.to, createdById: user.id, createdAt: new Date(now), content: fresh as Prisma.InputJsonValue } });
+    expect(await clientFacingSummary(rep)).toMatchObject({ takeaway: "New wording.", analysis: "Campaign detail.\n\nMore detail." });
+    // A non-string analysis (corrupt or future shape) is ignored rather than breaking the summary.
+    await prisma.aiInsight.create({ data: { clientId, kind: "exec_summary", model: "test", rangeFrom: rep.range.from, rangeTo: rep.range.to, createdById: user.id, createdAt: new Date(now + 1000), content: { ...fresh, summary: { ...fresh.summary, takeaway: "Odd.", analysis: 42 } } as Prisma.InputJsonValue } });
+    const odd = await clientFacingSummary(rep);
+    expect(odd.takeaway).toBe("Odd.");
+    expect(odd).not.toHaveProperty("analysis");
   });
 
   it("rewrites an AI summary when a data source is linked or finishes importing, keeping edited text", async () => {

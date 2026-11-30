@@ -73,3 +73,26 @@ describe("new since last review", () => {
     expect(droppedSinceLastReview(latest, null)).toEqual([]);
   });
 });
+
+describe("recommendation links (Insights: one next action each)", () => {
+  it("links each recommendation to the reporting section it concerns", async () => {
+    const { recommendationLink } = await import("../insight-cards");
+    expect(recommendationLink({ category: "budget", sources: ["Google Ads", "Budgets"] })).toEqual({ target: { tab: "budgets" }, label: "Review budget" });
+    expect(recommendationLink({ category: "performance", sources: ["Google Ads"] })).toEqual({ target: { tab: "paid" }, label: "Review campaigns" });
+    expect(recommendationLink({ category: "tracking", sources: ["Google Ads"] })).toEqual({ target: { tab: "paid" }, label: "Review conversions" });
+    expect(recommendationLink({ category: "tracking", sources: ["Google Analytics"] })).toEqual({ target: { tab: "analytics" }, label: "Review Google Analytics" });
+    expect(recommendationLink({ category: "performance", sources: ["Keyword rankings"] })).toEqual({ target: { tab: "rankings" }, label: "Review rankings" });
+    expect(recommendationLink({ category: "performance", sources: ["Search Console"] })).toEqual({ target: { tab: "gsc" }, label: "Review Search Console" });
+    expect(recommendationLink({ category: "tracking", sources: ["CallRail", "Google Ads"] })).toEqual({ target: { tab: "callrail" }, label: "Review calls" });
+    expect(recommendationLink({ category: "data", sources: ["Microsoft Ads"] })).toEqual({ target: { tab: "settings" }, label: "Check connections" });
+    // Older suggestions without sources still get an action.
+    expect(recommendationLink({ category: "performance", sources: [] }).target).toEqual({ tab: "paid" });
+  });
+
+  it("explains a recommendation in one sentence", async () => {
+    const { oneLine } = await import("../insight-cards");
+    expect(oneLine({ observation: "Weekend leads cost $96. Weekdays cost $66.", whyItMatters: "x", action: "a" })).toBe("Weekend leads cost $96.");
+    expect(oneLine({ observation: null, whyItMatters: "It is the cheapest source of leads", action: "a" })).toBe("It is the cheapest source of leads");
+    expect(oneLine({ observation: null, whyItMatters: null, action: "a" })).toBe("");
+  });
+});

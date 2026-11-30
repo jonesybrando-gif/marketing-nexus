@@ -67,7 +67,7 @@ export async function saveRankProject(clientId: string, _prev: RankFormState, fo
         data: { clientId, kind: "RANK_PROJECT", externalId: domain, name: `Rankings: ${domain}`, connectionId: connection.id, settings: next },
       });
   if (existing && existing.externalId !== domain) await setProjectDomain(asset.id, domain);
-  revalidatePath(`/clients/${clientId}/rankings`);
+  revalidatePath(`/clients/${clientId}`, "layout"); // the Keyword Rankings tab (and the old /rankings route)
   return { ok: existing ? "Saved. The defaults apply to keywords you add from now on." : "Rank tracking is set up. Now add keywords." };
 }
 
@@ -91,7 +91,7 @@ export async function addKeywords(clientId: string, prev: RankFormState, form: F
   const device = readDevice(form.get("device"));
   const r = await addTrackedItems(asset, keywords, loc, devicesFor(device));
   if (r.added + r.revived) syncSoon(asset.id);
-  revalidatePath(`/clients/${clientId}/rankings`);
+  revalidatePath(`/clients/${clientId}`, "layout"); // the Keyword Rankings tab (and the old /rankings route)
   const ok = addMessage(r, loc.name);
   return r.added + r.revived === 0 && r.skipped ? { errors: [ok] } : { ok, n: (prev?.n ?? 0) + 1 };
 }
@@ -110,7 +110,7 @@ export async function addSuggestion(clientId: string, keyword: string, locationC
   const settings = (asset.settings ?? {}) as { device?: unknown };
   const r = await addTrackedItems(asset, [k], loc, devicesFor(readDevice(settings.device as string)));
   if (r.added + r.revived) syncSoon(asset.id);
-  revalidatePath(`/clients/${clientId}/rankings`);
+  revalidatePath(`/clients/${clientId}`, "layout"); // the Keyword Rankings tab (and the old /rankings route)
   return r.skipped && !(r.added + r.revived) ? { errors: [addMessage(r, loc.name)] } : { ok: `Added “${k}” in ${loc.name}.` };
 }
 
@@ -165,7 +165,7 @@ export async function bulkKeywordAction(clientId: string, _prev: RankFormState, 
     default:
       return { errors: ["Unknown action."] };
   }
-  revalidatePath(`/clients/${clientId}/rankings`);
+  revalidatePath(`/clients/${clientId}`, "layout"); // the Keyword Rankings tab (and the old /rankings route)
   return { ok };
 }
 
@@ -176,5 +176,5 @@ export async function setRankProjectPaused(clientId: string, paused: boolean): P
   if (!asset) return;
   await prisma.dataAsset.update({ where: { id: asset.id }, data: { status: paused ? "DISCONNECTED" : "ACTIVE" } });
   if (!paused) syncSoon(asset.id);
-  revalidatePath(`/clients/${clientId}/rankings`);
+  revalidatePath(`/clients/${clientId}`, "layout"); // the Keyword Rankings tab (and the old /rankings route)
 }

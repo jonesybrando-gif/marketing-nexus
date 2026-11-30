@@ -4,6 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
 import { AI_UNAVAILABLE, AI_UNAVAILABLE_DETAIL } from "@/lib/ai-status";
 import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
+import { clientEmailTask, execSummaryTask, reportSummaryTask, systemPrompt, type Audience } from "./prompts";
 
 // The AI assistant drafts text from report data. It never acts on ad
 // platforms; everything it writes is shown to a person to review first.
@@ -38,25 +39,6 @@ export class AiError extends Error {
 
 const unavailable = (detail: string) => new AiError(AI_UNAVAILABLE, detail);
 
-const BASE_RULES = `You are an analyst at a digital marketing agency, working from the agency's reporting data: paid advertising and, when connected, the client's website analytics, organic search and keyword rankings.
-
-Rules:
-- Use only the figures in the DATA block. Never invent numbers, benchmarks, industry averages, or causes. If something can't be judged from the data, say what's missing instead of guessing.
-- Quote figures exactly as written in the data; don't recompute them.
-- Conversions are platform-reported; don't present them as verified sales.
-- "not reported" means the platforms didn't report it, not that it was zero.
-- If the data is marked as demo data, say so plainly wherever results are described.
-- Nobody has changed anything in the ad platforms. Never claim that a change was made; recommend changes for a person to make.
-- The reader may be a business owner with no advertising knowledge. Write plain English: no acronyms (write "cost per click", not CPC; "return on ad spend", not ROAS) and no jargon; when you mention a metric, explain it in a few words the first time (the DATA block has plain definitions under "What the metrics mean").
-- Lead with results (the "Results" section of the DATA block: leads, calls, sales, bookings or clicks, and what each cost), then spend, then everything else.
-- Don't claim causes you can't see in the data. Use "may" for possible causes ("this may point to the landing page"), and never state a cause as fact.
-- Never invent figures, comparisons or explanations. Say "too few to compare" when the data marks a change that way, and don't call a change good or bad when the data says it is normal variation or still being counted.
-- Return on ad spend is the sales value the ad platforms credited to the ads for every 1 spent; it is not profit. Say so when you mention it.
-- When website, organic search or ranking data is present, connect it to the ad results where the figures support it (for example, more paid clicks but fewer website goals, or organic clicks falling while rankings drop). Say which data each point comes from. Never add ad conversions to website goals; they overlap.
-- Keep three things distinct: what the data shows (an observation, with its figures), what may explain it (always "may", never stated as fact), and what to do next.
-- Write plain text without Markdown headings, tables or bold.
-- Write dates like "Oct 19" (add the year only when it isn't obvious), never as 2026-10-19. Write counts of conversions as whole numbers unless there are fewer than 10.`;
-
 /** Maps SDK errors to messages that are safe to show in the UI. */
 function toAiError(e: unknown): unknown {
   if (e instanceof Anthropic.AuthenticationError) return unavailable("The Anthropic API key was rejected. Check ANTHROPIC_API_KEY.");
@@ -69,7 +51,11 @@ function toAiError(e: unknown): unknown {
   return e;
 }
 
-async function generate<T extends z.ZodType>(schema: T, task: string, data: string, effort: "low" | "medium" | "high" = "medium"): Promise<z.infer<T>> {
+/**
+ * One structured AI call. `audience` picks the writing instructions: "client" for
+ * text a client may read once the agency approves it, "internal" for staff.
+ */
+async function generate<T extends z.ZodType>(schema: T, task: string, data: string, audience: Audience, effort: "low" | "medium" | "high" = "medium"): Promise<z.infer<T>> {
   if (!aiConfigured() && !client) throw unavailable(AI_UNAVAILABLE_DETAIL);
   let res;
   try {
@@ -78,7 +64,7 @@ async function generate<T extends z.ZodType>(schema: T, task: string, data: stri
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      system: BASE_RULES,
+      system: systemPrompt(audience),
       output_config: { effort, format: betaZodOutputFormat(schema) },
       messages: [{ role: "user", content: `<DATA>\n${data}\n</DATA>\n\n${task}` }],
     });
@@ -150,6 +136,7 @@ Each recommendation is an evidence card that keeps facts, possibilities and advi
 - "sources": which data each card uses. "limitations": what the data can't tell here. Name any source the data says is not connected when it would change the conclusion, flag stale or estimated figures and small samples, and when a card rests on ad conversions, note that they are platform-reported, not verified sales or qualified leads.
 Skip anything the data doesn't support. If nothing needs attention, return one low-priority suggestion saying so.`,
     data,
+    "internal",
     "high",
   );
   return { suggestions: out.suggestions.slice(0, 6) };
@@ -160,68 +147,48 @@ Skip anything the data doesn't support. If nothing needs attention, return one l
 const SummarySchema = z.object({ summary: z.string() });
 
 export async function draftReportSummary(data: string, opts: { agencyName: string }): Promise<string> {
-  const out = await generate(
-    SummarySchema,
-    `Write the written summary that opens this client's performance report, from ${opts.agencyName} to the client.
-80 to 150 words, two short paragraphs, friendly and plain-spoken. Lead with the results (leads, calls, sales, bookings or clicks, and what each cost) versus the comparison period, then budget pacing, then one or two things the agency will do next ("We'll…"). Never say anything has already been done. No jargon or abbreviations.`,
-    data,
-  );
+  const out = await generate(SummarySchema, reportSummaryTask(opts), data, "client");
   return out.summary.trim();
 }
 
 // --- Executive summary ------------------------------------------------------
 
-const ExecSummarySchema = z.object({
-  takeaway: z.string().describe("One or two sentences: the single most important takeaway, shown while the summary is collapsed"),
-  happened: z.string().describe("What happened? 2 to 4 sentences, 40 to 70 words, overall"),
-  channels: z.array(z.object({ channel: z.string(), update: z.string() })).optional().describe("By channel: one short update per listed traffic source, in the listed order, named exactly as listed"),
-  meaning: z.string().describe("What does this mean? 2 to 4 sentences, 40 to 70 words, plain English"),
-  recommendations: z.array(z.string()).describe("What should we do next? At most three specific actions, most important first, each with why it matters"),
-  nextSteps: z.array(z.string()).describe("The same actions rewritten as what the agency will do next, in the agency's voice, e.g. \"We'll move…\""),
+export const ExecSummarySchema = z.object({
+  takeaway: z.string().describe("The opening executive summary: at most two short sentences with the most important point"),
+  happened: z.string().describe("What happened: 40 to 60 words, overall"),
+  channels: z.array(z.object({ channel: z.string(), update: z.string() })).optional().describe("By channel (supporting analysis): one short update per listed traffic source, in the listed order, named exactly as listed"),
+  meaning: z.string().describe("What this means: 30 to 50 words, plain English, in the agency's voice"),
+  recommendations: z.array(z.string()).describe("Internal, for the account manager only: at most three direct actions with their evidence, most important first"),
+  nextSteps: z.array(z.string()).describe("What we're working on next, for the client: at most three proposals in the agency's voice, each starting \"We'll\"; never claims work is done"),
+  analysis: z.string().describe("Supporting analysis: 60 to 180 words of campaign-level detail and data limitations, in short paragraphs"),
 });
-export type ExecSummaryDraft = z.infer<typeof ExecSummarySchema>;
+/** What the AI returns; `analysis` and `channels` are left out when empty. */
+export type ExecSummaryDraft = Omit<z.infer<typeof ExecSummarySchema>, "analysis"> & { analysis?: string };
 
 /**
- * The report's AI Executive Summary: three questions (What happened? What
- * does this mean? What should we do next?) plus a one-line takeaway for the
- * collapsed view, written for a business owner rather than a marketer.
+ * The report's Performance Summary, written as the agency to its client: a
+ * short opening, What happened, What this means and What we're working on
+ * next, plus the supporting analysis (campaign detail, shown on request) and
+ * the internal recommendations (agency only). One call, as before.
  */
 export async function draftExecutiveSummary(data: string, opts: { agencyName: string; days: number; channels?: string[] }): Promise<ExecSummaryDraft> {
   const channels = opts.channels ?? [];
-  const out = await generate(
-    ExecSummarySchema,
-    `Write the executive summary at the top of this client's report, from ${opts.agencyName} to the business owner, for exactly the reporting period in the data. Write like a knowledgeable marketing advisor explaining results to a client in a meeting: conversational, plain English, focused on what it means for the business. The whole summary (happened + meaning + steps) should be about 150 to 250 words, aiming for around 180, and readable in a minute${channels.length ? ", plus about 25 to 40 words for each channel update" : ""}.
-
-takeaway: one or two sentences with the single most important point (for example "You got 42 leads this month, 8 more than last month, and each one cost less."). It is shown on its own while the summary is collapsed, so the sections below must NOT repeat it word for word.
-
-happened ("What happened?"): 2 to 4 sentences, 40 to 70 words. The most important results and what was spent, compared with the previous period, and whether things improved, declined or held steady. Only the most meaningful numbers, in this order of importance: sales, bookings or appointments when tracked; qualified leads and enquiries; phone calls and form submissions; cost per lead or customer; ad spend and budget; website visits; other ad and search figures only when they explain an outcome.
-
-meaning ("What does this mean?"): 2 to 4 sentences, 40 to 70 words. Interpret the results: is marketing becoming more or less effective, are leads getting more or less expensive, what is producing the best results, and any real concern or opportunity. Translate metrics into consequences (not "CTR fell 17% and CPC rose 12%" but "Fewer people are clicking your ads and each visit costs more, which can make leads more expensive").
-
-channels ("By channel"): ${
-      channels.length
-        ? `exactly one entry for each of these traffic sources, in this order, with "channel" set to the name exactly as written: ${channels.map((c) => `"${c}"`).join(", ")}. Each "update" is one or two plain sentences (25 to 40 words) on what happened in that channel this period and what it means, using that channel's own figures from the data (for ad platforms: spend, results and what each cost, against the previous period; for phone calls: calls, first-time callers and missed calls; for organic search and rankings: search clicks and how positions moved; for website traffic: visits and website goals). If a channel has no figures or too little data, say so plainly in its update. Don't repeat the overall figures from "happened"; this is where the channel detail goes.`
-        : "return an empty list."
-    }
-
-recommendations ("What should we do next?"): at most three, most important first, each one or two short sentences saying what to do and why it matters, backed by the data (for example "Move more of the budget to the Emergency Repairs campaign, which brings in leads for about half the cost of the others."). Never generic advice like "continue optimizing campaigns". If nothing needs to change, give a single item saying so and why, rather than inventing actions.
-
-nextSteps: the same items, in the same order, as what ${opts.agencyName} will do next ("We'll move…", "We'll check…"), one sentence each, with no internal detail.
-
-Combine every source in the data (each ad platform, phone calls, website, organic search, budget) into one explanation of overall marketing performance; don't summarize each platform separately. For example, if ad clicks rose but tracked calls fell, say that more people visited without more of them calling.
-
-Plain language: avoid jargon. Say "people who clicked" or "click rate" rather than CTR, "cost per click" rather than CPC, "cost per lead" or "cost per result" rather than CPA, "sales credited to the ads for each dollar spent (not profit)" rather than ROAS, "times the ads were shown" rather than impressions, and avoid "attribution", "impression share", "optimization". Call results by what is actually tracked (leads, calls, bookings, sales, or "results" when the data doesn't say); never call every conversion a lead or a sale.
-
-Accuracy: use only figures in the data. State confirmed findings plainly and mark possible explanations with "may" or "possibly"; the agency's dated notes can be a possible cause when dates line up. Missing or "not reported" figures are unknown, never zero; when something important is missing (call tracking not connected, revenue not tracked, results still being counted, too little data for a trend) say so simply, for example "We can see how many enquiries the ads produced, but not yet how many became paying customers." Never add calls, ad conversions and website goals together; they can count the same customer. Never say or imply the agency already changed anything. No greetings or sign-off; list items are plain text with no leading bullet or number.`,
-    data,
-    "medium",
-  );
+  const out = await generate(ExecSummarySchema, execSummaryTask({ agencyName: opts.agencyName, channels }), data, "client", "medium");
   const clean = (xs: string[]) => xs.map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, "").trim()).filter(Boolean).slice(0, 3);
   // Keep only the listed channels, in the listed order.
   const byName = new Map((out.channels ?? []).map((c) => [c.channel.trim().toLowerCase(), c.update.trim()]));
   const channelUpdates = channels.map((c) => ({ channel: c, update: byName.get(c.toLowerCase()) ?? "" })).filter((c) => c.update);
-  // No channel updates: leave `channels` out, as a summary read back from the cache does, so both look the same.
-  return { takeaway: out.takeaway.trim(), happened: out.happened.trim(), ...(channelUpdates.length ? { channels: channelUpdates } : {}), meaning: out.meaning.trim(), recommendations: clean(out.recommendations), nextSteps: clean(out.nextSteps ?? []) };
+  const analysis = (out.analysis ?? "").trim();
+  // No channel updates or analysis: leave them out, as a summary read back from the cache does, so both look the same.
+  return {
+    takeaway: out.takeaway.trim(),
+    happened: out.happened.trim(),
+    ...(channelUpdates.length ? { channels: channelUpdates } : {}),
+    meaning: out.meaning.trim(),
+    recommendations: clean(out.recommendations),
+    nextSteps: clean(out.nextSteps ?? []),
+    ...(analysis ? { analysis } : {}),
+  };
 }
 
 // --- Agency briefing (Home "Brief me") ---------------------------------------
@@ -253,6 +220,7 @@ budgetRisk: the biggest month-end over- or under-spend risks with their forecast
 
 Use only what is in the data. Results are each platform's own conversion counts, not verified sales or leads. If the data says demo data, say so in the headline. No greetings, no sign-off, plain text without bullets or numbering inside items.`,
     data,
+    "internal",
     "low",
   );
   const clean = (x: string) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, "").trim();
@@ -281,14 +249,7 @@ export async function draftClientEmail(
   data: string,
   opts: { purpose: EmailPurpose; notes: string; senderName: string; agencyName: string; recipientName: string | null },
 ): Promise<EmailDraft> {
-  const out = await generate(
-    EmailSchema,
-    `Draft an email from ${opts.senderName} at ${opts.agencyName} to the client${opts.recipientName ? ` (${opts.recipientName})` : ""}.
-Purpose: ${EMAIL_PURPOSES[opts.purpose]}.
-${opts.notes.trim() ? `Notes from ${opts.senderName} (follow them; they take priority over your own emphasis, but don't state figures that aren't in the data):\n<NOTES>\n${opts.notes.trim()}\n</NOTES>\n` : ""}
-Keep it under 200 words, warm and professional, with short paragraphs and at most one short list. Use only figures from the data. End with a clear next step and sign off as ${opts.senderName}. Return a subject line and a plain-text body.`,
-    data,
-  );
+  const out = await generate(EmailSchema, clientEmailTask({ ...opts, purpose: EMAIL_PURPOSES[opts.purpose] }), data, "client");
   return { subject: out.subject.trim().slice(0, 200), body: out.body.trim() };
 }
 
@@ -322,7 +283,7 @@ export async function answerQuestion(data: string, question: string, history: Qa
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       system: [
-        { type: "text", text: BASE_RULES },
+        { type: "text", text: systemPrompt("internal") },
         {
           type: "text",
           text: `You answer an account manager's specific questions about one client's advertising for ${opts.periodLabel}.
@@ -373,6 +334,7 @@ In "fixes", pick the 3 to 5 fixes that would help most: errors before warnings, 
 In "regressions", list issues marked new or worse; leave it empty on a first crawl or when nothing got worse.
 Never claim anything has been fixed except issues the data marks as fixed.`,
     data,
+    "internal",
     "medium",
   );
   return { overview: out.overview.trim(), fixes: out.fixes.slice(0, 5), regressions: out.regressions.slice(0, 6) };
