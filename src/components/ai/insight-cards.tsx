@@ -1,15 +1,19 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, BarChart3, ChevronDown, Database, History, Info, Lightbulb, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowRight, BarChart3, Database, History, Info, Lightbulb, TrendingUp } from "lucide-react";
 import { prisma } from "@/server/db";
 import { aiConfigured, StoredSuggestionsSchema } from "@/server/ai/assistant";
 import { AiUnavailable } from "./ai-unavailable";
 import { userCanEditClient } from "@/server/access";
 import type { SessionUser } from "@/lib/access";
 import { insightFingerprint } from "@/lib/next-steps";
-import { droppedSinceLastReview, newSinceLastReview, toInsightCard, type InsightCard } from "@/lib/insight-cards";
+import { droppedSinceLastReview, newSinceLastReview, oneLine, recommendationLink, toInsightCard, type InsightCard } from "@/lib/insight-cards";
+import { reportQuery } from "@/lib/client-nav";
 import { formatDate, relativeTime } from "@/lib/time";
 import { Card } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Dot } from "@/components/status-dot";
 import { RecommendationActions } from "./recommendation-actions";
 import { GenerateSuggestionsButton } from "./generate-button";
@@ -27,6 +31,8 @@ const TABS = [
 const STATE_LABEL: Record<string, string> = { NEW: "Not reviewed", REVIEWED: "Reviewed", PLANNED: "Planned", DONE: "Completed", DISMISSED: "Dismissed" };
 /** How many earlier reviews the "Previous reviews" list offers. */
 const HISTORY = 12;
+/** Recommendations shown before "Show all". */
+const FIRST = 3;
 
 type Review = { id: string; createdAt: Date; rangeFrom: string; rangeTo: string; cards: InsightCard[] };
 
@@ -84,26 +90,32 @@ export async function ClientInsightCards({ user, clientId, query, status = "open
     return s ? `${base}&${s}` : base;
   };
 
+  // No review yet: the Insights panel shows its one "Generate insights" action instead of an empty section.
+  if (!reviews.length) return null;
+
+  // Each recommendation's one action opens the reporting section it concerns, for the same dates.
+  const rq = reportQuery(query, { tab: false });
+  const actionHref = (c: InsightCard) => {
+    const { target } = recommendationLink(c);
+    if ("page" in target) return `/clients/${clientId}/${target.page}${rq ? `?${rq}` : ""}`;
+    return `/clients/${clientId}?tab=${target.tab}${rq ? `&${rq}` : ""}`;
+  };
+  const card = (c: (typeof items)[number]) => <RecommendationCard card={c} isNew={c.isNew} state={c.state} reason={c.reason} clientId={clientId} canEdit={canEdit} href={actionHref(c)} />;
+
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="ai-suggestions-heading">
+    <section className="flex flex-col gap-3" aria-labelledby="ai-suggestions-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h4 id="ai-suggestions-heading" className="flex items-center gap-1.5 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-ai" aria-hidden /> Suggested Improvements
-          </h4>
-          <p className="max-w-[80ch] text-xs text-text-3">
-            {latest ? (
-              <>
-                Latest review {relativeTime(latest.createdAt.toISOString()).toLowerCase()}, from data for {formatDate(latest.rangeFrom)} – {formatDate(latest.rangeTo)}
-                {newCount > 0 && isLatest && <> · <span className="font-medium text-text-2">{newCount} new since the previous review</span></>}
-                . Drafted by AI from stored data: check before acting. Nothing has been changed in any ad account.
-              </>
-            ) : (
-              "Recommendations drafted by AI from this client's data, each with the figures it rests on."
-            )}
-          </p>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 id="ai-suggestions-heading" className="type-card-title">Recommended actions</h3>
+          {latest && (
+            <p className="flex flex-wrap items-center gap-x-1 text-xs text-text-3">
+              Updated {relativeTime(latest.createdAt.toISOString()).toLowerCase()} · {formatDate(latest.rangeFrom)} – {formatDate(latest.rangeTo)}
+              {newCount > 0 && isLatest && <> · <span className="font-medium text-text-2">{newCount} new</span></>}
+              <InfoTip label="About these recommendations" text="Drafted by AI from stored data for your team: check before acting. Nothing has been changed in any ad account." />
+            </p>
+          )}
         </div>
-        {configured && canEdit && <GenerateSuggestionsButton clientId={clientId} query={query} hasExisting={!!latest} />}
+        {configured && canEdit && latest && <GenerateSuggestionsButton clientId={clientId} query={query} hasExisting />}
       </div>
 
       {!configured && <AiUnavailable admin={user.role === "AGENCY_ADMIN"} note={latest ? "Earlier reviews are shown below." : undefined} />}
@@ -118,31 +130,28 @@ export async function ClientInsightCards({ user, clientId, query, status = "open
       {shown && (
         <nav aria-label="Recommendation status" className="flex gap-1 overflow-x-auto border-b border-border">
           {TABS.map((t) => (
-            <Link key={t.key} href={href({ status: t.key })} scroll={false} aria-current={tab.key === t.key ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap ${tab.key === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}>
-              {t.label} <span className="tabular text-text-3">{counts[t.key]}</span>
+            <Link key={t.key} href={href({ status: t.key })} scroll={false} aria-current={tab.key === t.key ? "page" : undefined} className={`-mb-px inline-flex min-h-11 items-center border-b-2 px-3 text-sm whitespace-nowrap md:min-h-9 ${tab.key === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}>
+              {t.label} <span className="ml-1 tabular text-text-3">{counts[t.key]}</span>
             </Link>
           ))}
         </nav>
       )}
 
-      {!shown ? (
-        configured && (
-          <Card>
-            <p className="flex items-center justify-center gap-2 px-5 py-12 text-center text-sm text-text-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-ai" aria-hidden /> No review yet. Choose “Generate suggestions” to review the selected period.
-            </p>
-          </Card>
-        )
-      ) : items.length === 0 ? (
-        <Card><p className="px-5 py-10 text-center text-sm text-text-2">Nothing {tab.label.toLowerCase()} in this review.</p></Card>
+      {!shown ? null : items.length === 0 ? (
+        <p className="py-4 text-sm text-text-2">Nothing {tab.label.toLowerCase()} in this review.</p>
       ) : (
-        <ol className="flex flex-col gap-3">
-          {items.map((c) => (
-            <li key={c.key}>
-              <InsightCardView card={c} isNew={c.isNew} state={c.state} reason={c.reason} clientId={clientId} canEdit={canEdit} />
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol className="flex flex-col gap-3">
+            {items.slice(0, FIRST).map((c) => <li key={c.key}>{card(c)}</li>)}
+          </ol>
+          {items.length > FIRST && (
+            <Disclosure summary={`Show all ${items.length}`} className="max-md:[&>button]:min-h-11">
+              <ol start={FIRST + 1} className="flex flex-col gap-3">
+                {items.slice(FIRST).map((c) => <li key={c.key}>{card(c)}</li>)}
+              </ol>
+            </Disclosure>
+          )}
+        </>
       )}
 
       {dropped.length > 0 && tab.key === "open" && (
@@ -183,102 +192,103 @@ function Label({ icon: Icon, children }: { icon: typeof Info; children: ReactNod
 }
 
 /**
- * One suggestion. Closed, it answers "what should I improve?": priority, the
- * headline, a short explanation and the next action. Opening it shows the
- * evidence, possible explanations, estimated impact, limitations and the
- * controls (plan, mark reviewed, dismiss). Facts stay apart from possibilities.
+ * One recommendation, short by default (brief s.5): its headline, priority
+ * where it matters, one sentence and one action that opens the relevant
+ * reporting section. "Evidence and details" holds the recommended next step,
+ * why it matters, supporting data, sources, possible explanations, estimated
+ * impact, limitations and the controls (plan, mark reviewed, dismiss).
  */
-function InsightCardView({ card: c, isNew, state, reason, clientId, canEdit }: { card: InsightCard; isNew: boolean; state: string; reason: string | null; clientId: string; canEdit: boolean }) {
-  const explanation = c.observation ?? c.whyItMatters;
+function RecommendationCard({ card: c, isNew, state, reason, clientId, canEdit, href }: { card: InsightCard; isNew: boolean; state: string; reason: string | null; clientId: string; canEdit: boolean; href: string }) {
+  const line = oneLine(c) || c.action;
+  const link = recommendationLink(c);
   return (
-    <Card className="overflow-hidden">
-      <details className="group">
-        <summary className="flex cursor-pointer list-none flex-col gap-2 px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring">
-          <span className="flex flex-wrap items-center gap-2">
+    <Card className="flex flex-col gap-2 px-4 py-3 md:px-5 md:py-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <h4 className="type-card-title min-w-0 text-text">{c.title}</h4>
+        <span className="flex items-center gap-1.5">
+          {c.priority !== "low" && (
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${PILL[c.priority]}`}>
               <Dot tone={TONE[c.priority]} /> <span className="capitalize">{c.priority}</span><span className="sr-only"> priority</span>
             </span>
-            {isNew && <span className="rounded-full bg-ai-bg px-2 py-0.5 text-xs font-semibold text-ai ring-1 ring-border" title="Not in the previous review">New</span>}
-            <span className="text-xs text-text-3">{CATEGORY[c.category]}</span>
-            <span className="ml-auto flex items-center gap-2 text-xs text-text-3">
-              {STATE_LABEL[state] ?? state}
-              <span className="inline-flex items-center gap-1 font-medium text-brand-text">
-                <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-                <span className="group-open:hidden">Evidence and details</span>
-                <span className="hidden group-open:inline">Hide details</span>
-              </span>
-            </span>
-          </span>
-          <span className="type-card-title text-text">{c.title}</span>
-          {explanation && <span className="max-w-[90ch] text-sm text-text-2">{explanation}</span>}
-          <span className="flex max-w-[90ch] gap-1.5 text-sm text-text">
-            <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-text-3" aria-hidden />
-            <span><span className="font-semibold">{c.legacy ? "Recommendation" : "Next action"}:</span> {c.action}</span>
-          </span>
-        </summary>
-
-        <div className="grid gap-4 border-t border-border px-5 py-4 lg:grid-cols-2">
-          {/* Observed: only what the stored data shows. */}
-          <div className="flex flex-col gap-3" aria-label="What the data shows">
-            {c.observation && c.whyItMatters && (
+          )}
+          {isNew && <span className="rounded-full bg-ai-bg px-2 py-0.5 text-xs font-semibold text-ai ring-1 ring-border" title="Not in the previous review">New</span>}
+        </span>
+      </div>
+      {line && <p className="max-w-[90ch] text-sm text-text-2">{line}</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 [&>div>div]:basis-full">
+        <Link href={href} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:min-h-11" })}>
+          {link.label} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
+        <Disclosure summary="Evidence and details" className="contents max-md:[&>button]:min-h-11">
+          <div className="grid gap-4 border-t border-border pt-3 lg:grid-cols-2">
+            <div className="flex flex-col gap-3 lg:col-span-2">
               <div>
-                <Label icon={Info}>Why it matters</Label>
-                <p className="mt-1 text-sm leading-relaxed text-text">{c.whyItMatters}</p>
+                <Label icon={ArrowRight}>{c.legacy ? "Recommendation" : "Recommended next step"}</Label>
+                <p className="mt-1 max-w-[90ch] text-sm leading-relaxed text-text">{c.action}</p>
               </div>
-            )}
-            {c.figures.length > 0 && (
-              <div className="rounded-lg bg-surface-2 px-4 py-3">
-                <Label icon={BarChart3}>Supporting data</Label>
-                <ul className="mt-1.5 flex flex-col gap-1 text-sm text-text-2">
-                  {c.figures.map((f, i) => <li key={i} className="flex gap-2 tabular"><span aria-hidden className="text-text-3">·</span><span>{f}</span></li>)}
-                </ul>
-              </div>
-            )}
-            {c.sources.length > 0 && (
-              <div>
-                <Label icon={Database}>Data sources</Label>
-                <p className="mt-1 flex flex-wrap gap-1.5">
-                  {c.sources.map((s) => <span key={s} className="rounded-md border border-border px-2 py-0.5 text-xs text-text-2">{s}</span>)}
-                </p>
-              </div>
-            )}
-          </div>
+            </div>
+            {/* Observed: only what the stored data shows. */}
+            <div className="flex flex-col gap-3" aria-label="What the data shows">
+              {c.observation && c.whyItMatters && (
+                <div>
+                  <Label icon={Info}>Why it matters</Label>
+                  <p className="mt-1 text-sm leading-relaxed text-text">{c.whyItMatters}</p>
+                </div>
+              )}
+              {c.figures.length > 0 && (
+                <div className="rounded-lg bg-surface-2 px-4 py-3">
+                  <Label icon={BarChart3}>Supporting data</Label>
+                  <ul className="mt-1.5 flex flex-col gap-1 text-sm text-text-2">
+                    {c.figures.map((f, i) => <li key={i} className="flex gap-2 tabular"><span aria-hidden className="text-text-3">·</span><span>{f}</span></li>)}
+                  </ul>
+                </div>
+              )}
+              {c.sources.length > 0 && (
+                <div>
+                  <Label icon={Database}>Data sources</Label>
+                  <p className="mt-1 flex flex-wrap gap-1.5">
+                    {c.sources.map((s) => <span key={s} className="rounded-md border border-border px-2 py-0.5 text-xs text-text-2">{s}</span>)}
+                  </p>
+                </div>
+              )}
+            </div>
 
-          {/* Hypotheses and the estimate, visibly apart from the facts. */}
-          <div className="flex flex-col gap-3">
-            {c.explanations.length > 0 && (
-              <div className="rounded-lg border border-dashed border-border px-4 py-3">
-                <Label icon={Lightbulb}>Possible explanations · not confirmed</Label>
-                <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm text-text-2">
-                  {c.explanations.map((e, i) => <li key={i}>{e}</li>)}
-                </ul>
-              </div>
-            )}
-            {c.impact && (
-              <div className="rounded-lg bg-good-bg px-4 py-3 text-good-ink">
-                <Label icon={TrendingUp}>Estimated impact · estimate, agency only</Label>
-                <p className="mt-1 text-sm">{c.impact}</p>
-              </div>
-            )}
-          </div>
+            {/* Hypotheses and the estimate, visibly apart from the facts. */}
+            <div className="flex flex-col gap-3">
+              {c.explanations.length > 0 && (
+                <div className="rounded-lg border border-dashed border-border px-4 py-3">
+                  <Label icon={Lightbulb}>Possible explanations · not confirmed</Label>
+                  <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm text-text-2">
+                    {c.explanations.map((e, i) => <li key={i}>{e}</li>)}
+                  </ul>
+                </div>
+              )}
+              {c.impact && (
+                <div className="rounded-lg bg-good-bg px-4 py-3 text-good-ink">
+                  <Label icon={TrendingUp}>Estimated impact · estimate, agency only</Label>
+                  <p className="mt-1 text-sm">{c.impact}</p>
+                </div>
+              )}
+            </div>
 
-          <div className="flex flex-col gap-1 rounded-lg bg-surface-2/60 px-4 py-3 lg:col-span-2">
-            <Label icon={Info}>Data limitations</Label>
-            <ul className="flex flex-col gap-0.5 text-xs text-text-2">
-              {c.limitations.map((l, i) => <li key={i}>{l}</li>)}
-              {/* Always true, so always said, whatever the AI wrote. */}
-              {!c.limitations.some((l) => /verified|qualified/i.test(l)) && <li>Conversions are reported by the ad platforms; they aren&apos;t verified sales or qualified leads.</li>}
-              {c.legacy && <li>Saved before suggestions listed sources and limitations. Generate suggestions again for the full breakdown.</li>}
-            </ul>
-          </div>
+            <div className="flex flex-col gap-1 rounded-lg bg-surface-2/60 px-4 py-3 lg:col-span-2">
+              <Label icon={Info}>Data limitations</Label>
+              <ul className="flex flex-col gap-0.5 text-xs text-text-2">
+                {c.limitations.map((l, i) => <li key={i}>{l}</li>)}
+                {/* Always true, so always said, whatever the AI wrote. */}
+                {!c.limitations.some((l) => /verified|qualified/i.test(l)) && <li>Conversions are reported by the ad platforms; they aren&apos;t verified sales or qualified leads.</li>}
+                {c.legacy && <li>Saved before suggestions listed sources and limitations. Generate insights again for the full breakdown.</li>}
+              </ul>
+            </div>
 
-          {reason && <p className="text-xs text-text-3 lg:col-span-2">Dismissed: {reason}</p>}
-          <div className="flex flex-col gap-2 lg:col-span-2">
-            <p className="text-xs text-text-3">For your team to decide and carry out. Nothing has been changed in the ad account.</p>
-            {canEdit ? <RecommendationActions clientId={clientId} title={c.title} status={state} /> : <span className="text-xs text-text-3">Only the client&apos;s team can act on this.</span>}
+            {reason && <p className="text-xs text-text-3 lg:col-span-2">Dismissed: {reason}</p>}
+            <div className="flex flex-col gap-2 lg:col-span-2">
+              <p className="text-xs text-text-3">{CATEGORY[c.category]} · {STATE_LABEL[state] ?? state}. For your team to decide and carry out; nothing has been changed in the ad account.</p>
+              {canEdit ? <RecommendationActions clientId={clientId} title={c.title} status={state} /> : <span className="text-xs text-text-3">Only the client&apos;s team can act on this.</span>}
+            </div>
           </div>
-        </div>
-      </details>
+        </Disclosure>
+      </div>
     </Card>
   );
 }

@@ -44,12 +44,29 @@ export interface ExecutiveSummaryContent {
   meaning: string;
   /** What should we do next? For the agency: at most three, most important first. Internal views only. */
   recommendations: string[];
-  /** The same in agency voice ("We'll…") for client-facing copies; may be empty (then hidden). */
+  /** What we're working on next: the agency's proposals in its own voice ("We'll…"), for client-facing copies; may be empty (then hidden). */
   nextSteps: string[];
+  /**
+   * Supporting analysis: the campaign-level detail behind the summary, shown
+   * behind "View supporting analysis" (and printed in PDFs). Summaries saved
+   * before it existed don't have it.
+   */
+  analysis?: string;
 }
 
 export const MAX_STEPS = 3;
-export const SUMMARY_TITLES = { notes: "Updates from our team", channels: "By channel", happened: "What happened", meaning: "What this means", next: "What's next" } as const;
+export const SUMMARY_TITLES = {
+  notes: "Updates from our team",
+  channels: "By channel",
+  happened: "What Happened",
+  meaning: "What This Means",
+  /** Client-facing next steps, in the agency's voice. */
+  next: "What We're Working On Next",
+  /** The agency's own recommendations (internal copies only). */
+  recommendations: "Recommendations",
+  analysis: "Supporting analysis",
+  viewAnalysis: "View supporting analysis",
+} as const;
 
 /** A summary with the agency's own notes (shown under the takeaway). */
 export type SummaryWithNotes = ExecutiveSummaryContent & { notes?: string };
@@ -142,7 +159,12 @@ export function autoChannelUpdates(i: AiContextInput): ChannelUpdate[] {
 export function autoExecutiveSummary(i: AiContextInput): ExecutiveSummaryContent {
   const { working, notWorking, recommendations, nextSteps } = analyzePerformance(i);
   const paras = autoOverview(i).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  const [takeaway, rest] = splitFirstSentence(paras[0] ?? "");
+  // Demo data: the disclaimer stays with the opening, which still says what happened.
+  const DEMO = "These figures are illustrative demo data.";
+  const first = paras[0] ?? "";
+  const demo = first.startsWith(DEMO) && first.length > DEMO.length;
+  const [lead, rest] = splitFirstSentence(demo ? first.slice(DEMO.length) : first);
+  const takeaway = demo ? `${DEMO} ${lead}` : lead;
   const findings = [notWorking[0], working[0]].filter((x): x is string => !!x);
   return {
     takeaway,
@@ -263,23 +285,37 @@ export interface SummarySection {
 }
 
 /**
- * The expanded summary: What happened?, What does this mean?, What should we
- * do next?. Client-facing copies show the agency's approved "What we're
- * doing next" steps instead of recommendations (the section is left out when
- * there are none). The takeaway isn't part of it, so nothing is said twice.
+ * The summary's three sections: What Happened, What This Means and What We're
+ * Working On Next. Client-facing copies list the agency's next steps in its own
+ * voice (callers pass only the steps a person approved; the section is left out
+ * when there are none); internal copies list the agency's recommendations
+ * instead. The takeaway isn't part of it, so nothing is said twice, and the
+ * channel detail is supporting analysis (see `supportingAnalysis`).
  */
 export function summaryOutline(s: ExecutiveSummaryContent, clientFacing: boolean): SummarySection[] {
-  const steps = (clientFacing ? s.nextSteps : s.recommendations).slice(0, MAX_STEPS);
+  const steps = (clientFacing ? s.nextSteps : s.recommendations).map((x) => x.trim()).filter(Boolean).slice(0, MAX_STEPS);
   const out: SummarySection[] = [];
   if (s.happened.trim()) out.push({ title: SUMMARY_TITLES.happened, text: s.happened.trim(), items: [], numbered: false });
-  const channels = (s.channels ?? []).filter((c) => c.channel.trim() && c.update.trim());
-  if (channels.length) out.push({ title: SUMMARY_TITLES.channels, labelled: channels.map((c) => ({ label: c.channel.trim(), text: c.update.trim() })), items: [], numbered: false });
   if (s.meaning.trim()) out.push({ title: SUMMARY_TITLES.meaning, text: s.meaning.trim(), items: [], numbered: false });
-  if (steps.length) out.push({ title: SUMMARY_TITLES.next, items: steps, numbered: true });
+  if (steps.length) out.push({ title: clientFacing ? SUMMARY_TITLES.next : SUMMARY_TITLES.recommendations, items: steps, numbered: !clientFacing });
   return out;
 }
 
-/** Plain text for pasting into any email client: the takeaway as the opening line, then the three sections. */
+/** The supporting analysis: its paragraphs and the "By channel" updates, or null when there is neither. */
+export function supportingAnalysis(s: ExecutiveSummaryContent): { paragraphs: string[]; channels: { label: string; text: string }[] } | null {
+  const paragraphs = (s.analysis ?? "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const channels = (s.channels ?? []).filter((c) => c.channel.trim() && c.update.trim()).map((c) => ({ label: c.channel.trim(), text: c.update.trim() }));
+  return paragraphs.length || channels.length ? { paragraphs, channels } : null;
+}
+
+/** Words in a piece of summary text (for length checks). */
+export const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
+
+/**
+ * Plain text for pasting into any email client: the takeaway as the opening
+ * line, then the three sections. The supporting analysis stays in the report
+ * (and its PDF), so the email reads in under a minute.
+ */
 export function summaryAsText(s: SummaryWithNotes, heading: string, opts: { clientFacing?: boolean } = {}): string {
   const out = [heading, "", s.takeaway.trim(), ""];
   if (s.notes?.trim()) out.push(SUMMARY_TITLES.notes, s.notes.trim(), "");
@@ -287,7 +323,7 @@ export function summaryAsText(s: SummaryWithNotes, heading: string, opts: { clie
     out.push(sec.title);
     if (sec.text) out.push(sec.text);
     for (const l of sec.labelled ?? []) out.push(`${l.label}: ${l.text}`);
-    out.push(...sec.items.map((x, i) => `${i + 1}. ${x}`), "");
+    out.push(...sec.items.map((x, i) => (sec.numbered ? `${i + 1}. ${x}` : `- ${x}`)), "");
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -306,7 +342,8 @@ export function summaryAsHtml(s: SummaryWithNotes, heading: string, opts: { clie
     parts.push(`<p style="${h}">${esc(sec.title)}</p>`);
     if (sec.text) parts.push(`<p style="${p}">${esc(sec.text)}</p>`);
     for (const l of sec.labelled ?? []) parts.push(`<p style="${p}"><strong>${esc(l.label)}:</strong> ${esc(l.text)}</p>`);
-    if (sec.items.length) parts.push(`<ol style="margin:0 0 12px;padding-left:22px;">${sec.items.map((x) => `<li style="${li}">${esc(x)}</li>`).join("")}</ol>`);
+    const list = sec.numbered ? "ol" : "ul";
+    if (sec.items.length) parts.push(`<${list} style="margin:0 0 12px;padding-left:22px;">${sec.items.map((x) => `<li style="${li}">${esc(x)}</li>`).join("")}</${list}>`);
   }
   return `<div>${parts.join("")}</div>`;
 }

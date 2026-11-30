@@ -140,7 +140,7 @@ export function OpportunitiesList({
         <Card>
           <p className="flex items-center justify-center gap-2 px-5 py-12 text-center text-sm text-text-2">
             <Sparkles className="h-4 w-4 shrink-0 text-ai" aria-hidden />
-            {!anyReview ? "No reviews yet. Open a client's Insights tab and choose “Generate suggestions”." : filtered ? "No suggestions match these filters." : `Nothing ${tab.label.toLowerCase()}.`}
+            {!anyReview ? "No reviews yet. Open a client's Insights tab and choose “Generate insights”." : filtered ? "No suggestions match these filters." : `Nothing ${tab.label.toLowerCase()}.`}
           </p>
         </Card>
       ) : (

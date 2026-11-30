@@ -54,7 +54,7 @@ export function ReportViewSwitch({ view, hrefFor }: { view: ReportView; hrefFor:
  * Website Traffic, Budgets…), each a grid of the shared widgets. Two views of
  * the same saved report:
  *  - Summary: 3 or 4 headline figures, the summary (What happened / What this
- *    means / What's next, open), each section as one line that opens to its
+ *    means / What we're working on next, open), each section as one line that opens to its
  *    full charts and tables, then View detailed report;
  *  - Detailed: every section open (as the report's saved layout says), with
  *    empty widgets folded into one line.
