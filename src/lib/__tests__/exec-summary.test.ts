@@ -59,18 +59,18 @@ describe("three-question summary", () => {
   it("outlines What happened?, What does this mean? and at most three next steps, without the takeaway", async () => {
     const { summaryOutline } = await import("../exec-summary");
     const out = summaryOutline(s, false);
-    expect(out.map((x) => x.title)).toEqual(["What happened?", "What does this mean?", "What should we do next?"]);
+    expect(out.map((x) => x.title)).toEqual(["What happened", "What this means", "What's next"]);
     expect(out[2].items).toEqual(["Move budget.", "Fix tracking.", "Test a new ad."]);
     expect(JSON.stringify(out)).not.toContain("42 leads");
     // Clients see the agency's approved steps, or no steps section at all.
     expect(summaryOutline(s, true)[2].items).toEqual(["We'll move budget."]);
-    expect(summaryOutline({ ...s, nextSteps: [] }, true).map((x) => x.title)).not.toContain("What should we do next?");
+    expect(summaryOutline({ ...s, nextSteps: [] }, true).map((x) => x.title)).not.toContain("What's next");
   });
 
   it("formats text and HTML for email with the takeaway once", async () => {
     const { summaryAsText, summaryAsHtml } = await import("../exec-summary");
     const text = summaryAsText(s, "ABC: summary");
-    expect(text.startsWith("ABC: summary\n\nYou got 42 leads, 8 more than last month.\n\nWhat happened?")).toBe(true);
+    expect(text.startsWith("ABC: summary\n\nYou got 42 leads, 8 more than last month.\n\nWhat happened\n")).toBe(true);
     expect(text.match(/42 leads/g)).toHaveLength(1);
     const html = summaryAsHtml(s, "ABC: summary");
     expect(html).toContain("&lt;about the same&gt; &amp;");
@@ -104,7 +104,21 @@ describe("by channel", () => {
     expect(ch[1].update).toContain("12 leads");
     expect(ch[2].update).toBe("No figures were reported for this period yet.");
     const s = { takeaway: "T.", happened: "H.", channels: ch.slice(0, 1), meaning: "M.", recommendations: [], nextSteps: [] };
-    expect(summaryOutline(s, false).map((x) => x.title)).toEqual(["What happened?", "By channel", "What does this mean?"]);
+    expect(summaryOutline(s, false).map((x) => x.title)).toEqual(["What happened", "By channel", "What this means"]);
     expect(summaryAsText(s, "Head")).toContain("By channel\nGoogle Ads: $3,000 spent");
+  });
+});
+
+describe("summary approval state (agency views)", () => {
+  it("is approved only for a saved summary someone approved", async () => {
+    const { summaryApprovalState, SUMMARY_APPROVAL_LABEL } = await import("../exec-summary");
+    expect(summaryApprovalState({ source: "ai", insightId: "x", approved: true })).toBe("approved");
+    expect(summaryApprovalState({ source: "ai", insightId: "x", approved: false })).toBe("draft");
+    expect(summaryApprovalState({ source: "edited", insightId: "x" })).toBe("draft");
+    // The automatic summary is built from the figures: nothing to approve.
+    expect(summaryApprovalState({ source: "auto" })).toBe("automatic");
+    // Being written: never presented as approved, even if an id were present.
+    expect(summaryApprovalState({ source: "auto", pending: true, insightId: "x", approved: true })).toBe("writing");
+    expect(SUMMARY_APPROVAL_LABEL.draft).toMatch(/not shown to clients/);
   });
 });

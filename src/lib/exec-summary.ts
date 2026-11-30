@@ -49,7 +49,7 @@ export interface ExecutiveSummaryContent {
 }
 
 export const MAX_STEPS = 3;
-export const SUMMARY_TITLES = { notes: "Updates from our team", channels: "By channel", happened: "What happened?", meaning: "What does this mean?", next: "What should we do next?" } as const;
+export const SUMMARY_TITLES = { notes: "Updates from our team", channels: "By channel", happened: "What happened", meaning: "What this means", next: "What's next" } as const;
 
 /** A summary with the agency's own notes (shown under the takeaway). */
 export type SummaryWithNotes = ExecutiveSummaryContent & { notes?: string };
@@ -226,6 +226,28 @@ export function autoOverview(i: AiContextInput): string {
   }
   return [demo + p1.filter(Boolean).join(" "), p2.join(" ")].filter((x) => x.trim()).join("\n\n");
 }
+
+// --- Approval state (agency views) ---------------------------------------------
+
+export type SummaryApprovalState = "approved" | "draft" | "automatic" | "writing";
+
+/**
+ * Where the summary the agency is looking at stands. Only "approved" text
+ * written or edited by AI reaches clients; a draft never does (clients get an
+ * earlier approved summary for the period, or the automatic one).
+ */
+export function summaryApprovalState(s: { source: "ai" | "auto" | "edited"; approved?: boolean; pending?: boolean; insightId?: string | null }): SummaryApprovalState {
+  if (s.pending) return "writing";
+  if (!s.insightId) return "automatic";
+  return s.approved ? "approved" : "draft";
+}
+
+export const SUMMARY_APPROVAL_LABEL: Record<SummaryApprovalState, string> = {
+  approved: "Approved for clients",
+  draft: "Draft · not shown to clients",
+  automatic: "Automatic",
+  writing: "AI draft on its way",
+};
 
 // --- Sections and email-ready copies ----------------------------------------
 

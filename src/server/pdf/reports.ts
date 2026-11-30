@@ -248,8 +248,11 @@ export async function renderClientReportPdf(
     demo: isDemo,
   });
 
+  // The same order as the report page: the key figures, then what they mean (the summary), then the details.
+  if (on.kpis) drawKpiTiles(doc, rep);
+
   if (on.executive && opts.executiveSummary) {
-    sectionTitle(doc, "This period in brief");
+    sectionTitle(doc, "Performance Summary");
     // The client's copy lists only next steps a person approved, never the AI's drafts.
     const es = opts.internal ? opts.executiveSummary : { ...opts.executiveSummary, nextSteps: opts.clientNextSteps ?? [] };
     if (es.takeaway.trim()) {
@@ -309,7 +312,6 @@ export async function renderClientReportPdf(
   }
 
   if (on.pacing) drawBudgetCard(doc, rep);
-  if (on.kpis) drawKpiTiles(doc, rep);
 
   if (opts.view === "summary") {
     // The Summary view: everything above, then stop. The detailed report has every chart and table.

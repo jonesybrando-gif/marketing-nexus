@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, BarChart3, Database, History, Info, Lightbulb, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowRight, BarChart3, ChevronDown, Database, History, Info, Lightbulb, Sparkles, TrendingUp } from "lucide-react";
 import { prisma } from "@/server/db";
 import { aiConfigured, StoredSuggestionsSchema } from "@/server/ai/assistant";
 import { AiUnavailable } from "./ai-unavailable";
@@ -88,9 +88,9 @@ export async function ClientInsightCards({ user, clientId, query, status = "open
     <section className="flex flex-col gap-4" aria-labelledby="ai-suggestions-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h3 id="ai-suggestions-heading" className="flex items-center gap-1.5 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-brand-text" aria-hidden /> Suggestions <span className="font-normal text-text-3">· only your team sees these</span>
-          </h3>
+          <h4 id="ai-suggestions-heading" className="flex items-center gap-1.5 text-sm font-semibold">
+            <Sparkles className="h-4 w-4 text-ai" aria-hidden /> Suggested Improvements
+          </h4>
           <p className="max-w-[80ch] text-xs text-text-3">
             {latest ? (
               <>
@@ -182,39 +182,45 @@ function Label({ icon: Icon, children }: { icon: typeof Info; children: ReactNod
   );
 }
 
-/** One evidence card. Facts (left) are kept apart from possibilities and the recommendation (right). */
+/**
+ * One suggestion. Closed, it answers "what should I improve?": priority, the
+ * headline, a short explanation and the next action. Opening it shows the
+ * evidence, possible explanations, estimated impact, limitations and the
+ * controls (plan, mark reviewed, dismiss). Facts stay apart from possibilities.
+ */
 function InsightCardView({ card: c, isNew, state, reason, clientId, canEdit }: { card: InsightCard; isNew: boolean; state: string; reason: string | null; clientId: string; canEdit: boolean }) {
-  const open = state === "NEW" || state === "REVIEWED";
+  const explanation = c.observation ?? c.whyItMatters;
   return (
     <Card className="overflow-hidden">
-      <details className="group" open={(open && c.priority === "high") || undefined}>
+      <details className="group">
         <summary className="flex cursor-pointer list-none flex-col gap-2 px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring">
           <span className="flex flex-wrap items-center gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${PILL[c.priority]}`}>
               <Dot tone={TONE[c.priority]} /> <span className="capitalize">{c.priority}</span><span className="sr-only"> priority</span>
             </span>
-            {isNew && <span className="rounded-full bg-ai-bg px-2 py-0.5 text-xs font-semibold text-ai" title="Not in the previous review">New</span>}
+            {isNew && <span className="rounded-full bg-ai-bg px-2 py-0.5 text-xs font-semibold text-ai ring-1 ring-border" title="Not in the previous review">New</span>}
             <span className="text-xs text-text-3">{CATEGORY[c.category]}</span>
             <span className="ml-auto flex items-center gap-2 text-xs text-text-3">
               {STATE_LABEL[state] ?? state}
-              <span className="font-medium text-brand-text group-open:hidden">Show evidence</span>
-              <span className="hidden font-medium text-brand-text group-open:inline">Hide</span>
+              <span className="inline-flex items-center gap-1 font-medium text-brand-text">
+                <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+                <span className="group-open:hidden">Evidence and details</span>
+                <span className="hidden group-open:inline">Hide details</span>
+              </span>
             </span>
           </span>
-          <span className="text-[15px] font-semibold text-text">{c.title}</span>
-          <span className={`max-w-[90ch] text-sm text-text-2 ${c.observation ? "group-open:hidden" : ""}`}>{c.observation ?? c.action}</span>
+          <span className="type-card-title text-text">{c.title}</span>
+          {explanation && <span className="max-w-[90ch] text-sm text-text-2">{explanation}</span>}
+          <span className="flex max-w-[90ch] gap-1.5 text-sm text-text">
+            <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-text-3" aria-hidden />
+            <span><span className="font-semibold">{c.legacy ? "Recommendation" : "Next action"}:</span> {c.action}</span>
+          </span>
         </summary>
 
         <div className="grid gap-4 border-t border-border px-5 py-4 lg:grid-cols-2">
           {/* Observed: only what the stored data shows. */}
           <div className="flex flex-col gap-3" aria-label="What the data shows">
-            {c.observation && (
-              <div>
-                <Label icon={BarChart3}>What we observed</Label>
-                <p className="mt-1 text-sm leading-relaxed text-text">{c.observation}</p>
-              </div>
-            )}
-            {c.whyItMatters && (
+            {c.observation && c.whyItMatters && (
               <div>
                 <Label icon={Info}>Why it matters</Label>
                 <p className="mt-1 text-sm leading-relaxed text-text">{c.whyItMatters}</p>
@@ -238,7 +244,7 @@ function InsightCardView({ card: c, isNew, state, reason, clientId, canEdit }: {
             )}
           </div>
 
-          {/* Hypotheses and the recommendation, visibly apart from the facts. */}
+          {/* Hypotheses and the estimate, visibly apart from the facts. */}
           <div className="flex flex-col gap-3">
             {c.explanations.length > 0 && (
               <div className="rounded-lg border border-dashed border-border px-4 py-3">
@@ -248,11 +254,6 @@ function InsightCardView({ card: c, isNew, state, reason, clientId, canEdit }: {
                 </ul>
               </div>
             )}
-            <div className="rounded-lg border-l-2 border-brand bg-surface-2 px-4 py-3">
-              <Label icon={ArrowRight}>{c.legacy ? "Recommendation" : "Recommended next action"}</Label>
-              <p className="mt-1 text-sm leading-relaxed text-text">{c.action}</p>
-              <p className="mt-1 text-xs text-text-3">For your team to decide and carry out. Nothing has been changed in the ad account.</p>
-            </div>
             {c.impact && (
               <div className="rounded-lg bg-good-bg px-4 py-3 text-good-ink">
                 <Label icon={TrendingUp}>Estimated impact · estimate, agency only</Label>
@@ -272,7 +273,8 @@ function InsightCardView({ card: c, isNew, state, reason, clientId, canEdit }: {
           </div>
 
           {reason && <p className="text-xs text-text-3 lg:col-span-2">Dismissed: {reason}</p>}
-          <div className="lg:col-span-2">
+          <div className="flex flex-col gap-2 lg:col-span-2">
+            <p className="text-xs text-text-3">For your team to decide and carry out. Nothing has been changed in the ad account.</p>
             {canEdit ? <RecommendationActions clientId={clientId} title={c.title} status={state} /> : <span className="text-xs text-text-3">Only the client&apos;s team can act on this.</span>}
           </div>
         </div>
