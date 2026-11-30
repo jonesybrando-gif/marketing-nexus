@@ -1,3 +1,4 @@
+import { ScrollActiveTab } from "@/components/ui/scroll-active-tab";
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { linkedSources } from "@/server/dashboards/sources";
@@ -276,6 +277,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <LinkPending className="absolute top-1/2 right-0 -translate-y-1/2" />
         </Link>
       ))}
+      <ScrollActiveTab />
     </nav>
   );
 
