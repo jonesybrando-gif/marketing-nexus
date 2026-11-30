@@ -8,6 +8,7 @@ import { integrationStatus, SLUG_FOR_PLATFORM } from "@/server/integrations/regi
 import { PLATFORM_LABEL } from "@/lib/platforms";
 import { formatCustomerId } from "@/server/integrations/google-ads/gaql";
 import { relativeTime } from "@/lib/time";
+import { accountDisplayStatus } from "@/lib/account-health";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
@@ -44,6 +45,8 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
     prisma.adAccount.findMany({ where: { clientId: id, status: "DISCONNECTED", isDemo: false }, select: { id: true, name: true, platform: true, externalId: true, lastSuccessfulSyncAt: true }, orderBy: { name: "asc" } }),
   ]);
   const status = Object.fromEntries(integrationStatus().map((i) => [i.platform, i]));
+  const badge = (a: (typeof accounts)[number]) => STATUS[accountDisplayStatus(a.status, a.connection?.status)] ?? STATUS.ACTIVE;
+  const hasProblem = (p: Platform) => accounts.some((a) => a.platform === p && badge(a).variant !== "good");
 
   return (
     <div className="mx-auto flex max-w-[1000px] flex-col gap-6">
@@ -57,7 +60,8 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
           Linked. About 13 months of history is importing in the background; refresh in a few minutes.{Number(sp.replaced) > 0 && " The previously linked account stopped syncing; its history is kept."}
         </p>
       )}
-      {SECTIONS.map((s) => {
+      {/* A platform with an account that needs attention comes first, so "Reconnect" lands on it. */}
+      {[...SECTIONS].sort((x, y) => Number(hasProblem(y.platform)) - Number(hasProblem(x.platform))).map((s) => {
         const linked = accounts.filter((a) => a.platform === s.platform);
         const info = status[s.via];
         const ready = info && info.state !== "awaiting_credentials" && info.state !== "not_implemented";
@@ -74,7 +78,7 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
               ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                   {linked.map((a) => {
-                    const st = a.isDemo ? null : STATUS[a.connection?.status ?? a.status] ?? STATUS.ACTIVE;
+                    const st = badge(a);
                     return (
                       <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                         <span className="flex min-w-0 flex-col gap-0.5">
@@ -85,7 +89,8 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
                           </span>
                         </span>
                         <span className="flex items-center gap-2">
-                          {a.isDemo ? <Badge variant="info">Demo data</Badge> : st && <Badge variant={st.variant}>{st.label}</Badge>}
+                          {a.isDemo && <Badge variant="info">Demo data</Badge>}
+                          {(!a.isDemo || st.variant !== "good") && <Badge variant={st.variant}>{st.label}</Badge>}
                           {admin && !a.isDemo && <StopTrackingButton action={stopTrackingAction.bind(null, id, a.id)} />}
                         </span>
                       </li>

@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { InfoTip } from "@/components/ui/info-tip";
 
-/** The four everyday questions (brief section 19), asked only when chosen. */
-const QUESTIONS = ["What changed this month?", "How is this client performing?", "What should I investigate?", "What should I tell the client?"];
+/** Two everyday questions shown as examples; the rest stay one click away under More examples. Each is asked only when chosen. */
+const QUESTIONS = ["What changed this month?", "What should I tell the client?"];
+const MORE_QUESTIONS = ["How is this client performing?", "What should I investigate?"];
 
 const EXAMPLES = [
   "What are the top performing headlines?",
@@ -64,8 +65,8 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
   };
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="ask-heading">
-      <h3 id="ask-heading" className="flex items-center gap-1.5 text-sm font-semibold"><MessageSquare className="h-4 w-4 text-brand-text" aria-hidden /> Ask about this client</h3>
+    <div className="flex flex-col gap-3">
+      <h3 id="ask-heading" className="type-card-title flex items-center gap-1.5"><MessageSquare className="h-4 w-4 text-ai" aria-hidden /> Ask about this client</h3>
       {turns.map((t, i) => (
         <div key={i} className="flex flex-col gap-2 rounded-lg border border-border p-3">
           <p className="text-sm font-medium">{t.question}</p>
@@ -96,7 +97,7 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
           </div>
           <Disclosure summary="More examples">
             <div className="flex flex-wrap gap-2">
-              {EXAMPLES.map((ex) => <Chip key={ex} text={ex} disabled={pending} onAsk={() => { setQuestion(ex); ask(ex); }} />)}
+              {[...MORE_QUESTIONS, ...EXAMPLES].map((ex) => <Chip key={ex} text={ex} disabled={pending} onAsk={() => { setQuestion(ex); ask(ex); }} />)}
             </div>
           </Disclosure>
         </div>
@@ -105,6 +106,6 @@ export function AskPanel({ clientId, query }: { clientId: string; query: Record<
         Uses this page&apos;s date range. Check before acting.
         <InfoTip label="Answers" text="For ads, headlines, keywords and search terms the assistant reads live data from Google Ads and Meta (read-only). Only your team sees answers." />
       </p>
-    </section>
+    </div>
   );
 }

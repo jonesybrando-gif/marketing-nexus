@@ -62,7 +62,7 @@ export async function ReportWorkflow({ rep, hrefs, facts: given }: { rep: Client
       <ol className="mt-2 grid grid-cols-3 gap-1" aria-label="Review, approve, share">
         {stages.map((st, i) => (
           <li key={st.key}>
-            <Link href={stageHref(st)} scroll={false} className="flex min-h-11 items-center gap-2 rounded-lg px-1.5 py-1.5 sm:gap-2.5 sm:px-2 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+            <Link href={stageHref(st)} scroll={false} className="flex min-h-11 items-center gap-2 rounded-lg px-1.5 py-1.5 sm:gap-2.5 sm:px-2 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
               <span
                 aria-hidden
                 className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold", st.done ? "bg-good-bg text-good-ink" : "border border-brand text-brand-text")}

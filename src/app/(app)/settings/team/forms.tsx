@@ -5,6 +5,7 @@ import { cancelInvitation, inviteUser, sendAccessLink, setUserActive, updateUser
 import { ClientMultiSelect } from "./client-multi-select";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
+import { useConfirm, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { ROLE_LABEL } from "@/lib/team-policy";
 import type { Role } from "@/lib/access";
@@ -106,8 +107,11 @@ export function UserActions({ userId, active, invited, cancelable = false, isSel
   const [state, setState] = useState<TeamState>(undefined);
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<TeamState>) => start(async () => setState(await fn()));
+  const { confirm, dialog } = useConfirm();
+  const ask = (opts: ConfirmOptions, fn: () => Promise<TeamState>) => void confirm(opts).then((ok) => ok && run(fn));
   return (
     <div className="flex flex-col gap-2">
+      {dialog}
       <div className="flex flex-wrap gap-2">
         {active && (
           <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => run(() => sendAccessLink(userId))}>
@@ -121,7 +125,7 @@ export function UserActions({ userId, active, invited, cancelable = false, isSel
             size="sm"
             className="text-critical-ink"
             disabled={pending}
-            onClick={() => confirm("Cancel this invitation? Their invite link stops working and they are removed from the team.") && run(() => cancelInvitation(userId))}
+            onClick={() => ask({ title: "Cancel this invitation?", message: "Their invite link stops working and they are removed from the team.", confirmLabel: "Cancel invitation", tone: "destructive" }, () => cancelInvitation(userId))}
           >
             Cancel invitation
           </Button>
@@ -135,7 +139,7 @@ export function UserActions({ userId, active, invited, cancelable = false, isSel
               size="sm"
               className="text-critical-ink"
               disabled={pending}
-              onClick={() => confirm("Deactivate this user? They are signed out immediately and can't sign in until reactivated.") && run(() => setUserActive(userId, false))}
+              onClick={() => ask({ title: "Deactivate this user?", message: "They are signed out immediately and can't sign in until reactivated.", confirmLabel: "Deactivate", tone: "destructive" }, () => setUserActive(userId, false))}
             >
               Deactivate
             </Button>

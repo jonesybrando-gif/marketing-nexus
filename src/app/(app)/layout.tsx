@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/ui/toast";
 import { openAlertIssueCount } from "@/server/alerts";
 import { brandStyle } from "@/lib/brand-color";
 import Link from "next/link";
@@ -84,7 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <form action={logout}>
       <button
         title={compact ? "Sign out" : undefined}
-        className={`inline-flex min-h-10 w-full cursor-pointer items-center gap-1.5 rounded-md text-sm text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${compact ? "justify-center px-0" : "px-3"}`}
+        className={`inline-flex min-h-10 w-full cursor-pointer items-center gap-1.5 rounded-md text-sm text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${compact ? "justify-center px-0" : "px-3"}`}
       >
         <LogOut className="h-4 w-4" aria-hidden /> <span className={compact ? "sr-only" : undefined}>Sign out</span>
       </button>
@@ -92,7 +93,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
   const account = (
     <div className="flex flex-col">
-      <Link href="/account" className="flex min-h-10 flex-col justify-center rounded-md px-3 py-1 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+      <Link href="/account" className="flex min-h-10 flex-col justify-center rounded-md px-3 py-1 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
         <span className="truncate text-sm font-medium">{user.name}</span>
         <span className="truncate text-xs text-text-3">{user.role.replace("_", " ").toLowerCase()}</span>
       </Link>
@@ -103,7 +104,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const initials = user.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
   const accountCompact = (
     <div className="flex flex-col items-stretch">
-      <Link href="/account" title={`${user.name} (your account)`} className="flex min-h-10 items-center justify-center rounded-md hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+      <Link href="/account" title={`${user.name} (your account)`} className="flex min-h-10 items-center justify-center rounded-md hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
         <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold text-text-2">{initials}</span>
         <span className="sr-only">Your account: {user.name}</span>
       </Link>
@@ -111,7 +112,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     </div>
   );
 
-  // Client logins: a full-width reporting portal. No agency sidebar or tools; the agency's
+  // Client logins: a full-width reporting portal, in the agency's colour (brandStyle). No agency sidebar or tools; the agency's
   // branding in the header (the reporting provider), the client's own logo on its dashboard.
   // Access is enforced on the server as well (requireAgencyStaff / requireClientView).
   if (!staff) {
@@ -122,11 +123,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Suspense>
         <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 md:px-10">
-            <Link href={user.clientId ? `/clients/${user.clientId}` : "/"} className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+            <Link href={user.clientId ? `/clients/${user.clientId}` : "/"} className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
               {brand}
             </Link>
             <div className="ml-auto flex items-center gap-1">
-              <Link href="/account" className="hidden min-h-10 items-center rounded-md px-3 text-sm text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 sm:inline-flex">
+              <Link href="/account" className="hidden min-h-10 items-center rounded-md px-3 text-sm text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring sm:inline-flex">
                 {user.name}
               </Link>
               {signOut(false)}
@@ -134,12 +135,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </header>
         <main className="min-w-0 px-4 py-6 md:px-10 md:py-8">{children}</main>
+        <Toaster />
       </div>
     );
   }
 
+  // Staff workspace: always the Marketing Nexus palette (globals.css), whatever the agency's colour.
+  // The agency's colour and logo apply to what clients see: the client-login branch above, share links
+  // (src/app/r), PDFs and emails, and "Preview as client" (clients/[id]/page.tsx).
   return (
-    <div className="min-h-screen md:flex" style={brandStyle(agency.brandColor)}>
+    <div className="min-h-screen md:flex">
       <Suspense fallback={null}>
         <NavigationProgress />
       </Suspense>
@@ -159,6 +164,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {/* One content width for every agency page, so pages don't jump when you switch. */}
         <div className="mx-auto w-full max-w-[1400px]">{children}</div>
       </main>
+      <Toaster />
     </div>
   );
 }

@@ -52,15 +52,15 @@ export function CollapsibleSection({
       return !o;
     });
   return (
-    <section aria-label={title} className="rounded-xl border border-border bg-surface">
+    <section aria-label={title} className="card-frame">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
         <button type="button" onClick={toggle} aria-expanded={open} aria-controls={id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
           {icon}
           <span className="flex min-w-0 flex-col">
-            <span className="text-sm font-semibold">{title}</span>
+            <span className="type-card-title">{title}</span>
             {hint && !open && <span className="truncate text-xs text-text-3">{hint}</span>}
           </span>
-          <ChevronDown className={cn("h-4 w-4 shrink-0 text-text-3 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} aria-hidden />
+          <ChevronDown className={cn("h-4 w-4 shrink-0 text-text-2 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} aria-hidden />
         </button>
         {marker}
         {open && actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}

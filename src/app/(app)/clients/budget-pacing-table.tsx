@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Download } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Download } from "lucide-react";
 import { loadOnHover } from "@/lib/link-hover";
 import { formatMoney, parseMoneyToMinor } from "@/lib/money";
 import { formatDate } from "@/lib/time";
@@ -16,9 +16,11 @@ import { cn } from "@/components/ui/cn";
 import { saveMonthlyBudget } from "./budget-pacing-actions";
 import { compareAdjustments, recommendAdjustment, type Adjustment } from "@/lib/pacing/daily-budget";
 import { budgetOverview } from "@/lib/pacing/overview";
-import { PLAIN_BUDGET_LABEL, PLAIN_BUDGET_RANK, plainBudgetStatus, type PlainBudgetStatus } from "@/lib/pacing/plain-status";
-import { BudgetOverviewPanel, ForecastBar } from "@/components/budgets/budget-overview";
+import { PLAIN_BUDGET_LABEL, PLAIN_BUDGET_RANK, budgetSentence, needsAdjustment, plainBudgetStatus, type PlainBudgetStatus, type PlainStatus } from "@/lib/pacing/plain-status";
+import { BudgetOverviewPanel, ForecastBar, StatusSentence } from "@/components/budgets/budget-overview";
+import { BudgetFacts } from "@/components/budgets/budget-facts";
 import { StatusLabel } from "@/components/ui/status-label";
+import { FilterDrawer } from "@/components/ui/filter-drawer";
 
 const FILTER_LABEL: Record<PlatformKey, string> = { ...PLATFORM_LABEL, GOOGLE_LSA: "Google Local Services Ads" };
 const DOT: Record<SimpleTone, string> = { red: "bg-critical", amber: "bg-dot-watch", green: "bg-good", gray: "bg-transparent ring-1 ring-inset ring-text-3/60" };
@@ -196,8 +198,8 @@ export function BudgetPacingTable({
           extraNotes={overview?.notes}
           offPace={rows.filter((r) => r.budgetMinor !== null && ["OVERSPENDING", "UNDERSPENDING", "OVER_BUDGET"].includes(info(r).status)).length}
           remainingDays={rows.find((r) => r.budgetMinor !== null)?.remainingDays ?? null}
-          // One budget: its daily-spend recommendation, for the people who can act on it (never client logins).
-          recommendedDailyMinor={(() => {
+          // One budget: what it takes per day to reach it, for the people who can act on it (never client logins).
+          neededDailyMinor={(() => {
             const budgeted = rows.filter((r) => r.budgetMinor !== null);
             if (budgeted.length !== 1 || !editable[budgeted[0].clientId]) return null;
             const a = adjustment(budgeted[0]);
@@ -208,17 +210,28 @@ export function BudgetPacingTable({
       {!single && (
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" placeholder="Search clients" value={q} onChange={(e) => setQ(e.target.value)} className="h-11 min-w-0 flex-1 max-sm:order-1 max-sm:basis-[calc(100%-3.25rem)] sm:h-9 sm:w-56 sm:flex-none" aria-label="Search clients" />
-        <Select value={platform} onChange={(e) => setPlatform(e.target.value as PlatformKey | "")} className="h-11 min-w-0 flex-1 basis-[40%] max-sm:order-3 sm:h-9 sm:w-56 sm:flex-none sm:basis-auto" aria-label="Platform">
-          <option value="">All Platforms</option>
-          {PLATFORMS.map((p) => <option key={p} value={p}>{FILTER_LABEL[p]}</option>)}
-        </Select>
-        {labels.length > 0 && (
-          <Select value={label} onChange={(e) => setLabel(e.target.value)} className="h-11 min-w-0 flex-1 basis-[40%] max-sm:order-3 sm:h-9 sm:w-44 sm:flex-none sm:basis-auto" aria-label="Label">
-            <option value="">All Labels</option>
-            {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            <option value="none">No label</option>
-          </Select>
-        )}
+        {/* Secondary filters in the shared drawer; search, month and export stay in view. */}
+        <FilterDrawer activeCount={(platform ? 1 : 0) + (label ? 1 : 0)} onReset={() => { setPlatform(""); setLabel(""); }} className="max-sm:order-3 max-sm:flex-1">
+          <div className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="type-small font-medium text-text">Platform</span>
+              <Select value={platform} onChange={(e) => setPlatform(e.target.value as PlatformKey | "")} className="h-11 md:h-9">
+                <option value="">All platforms</option>
+                {PLATFORMS.map((p) => <option key={p} value={p}>{FILTER_LABEL[p]}</option>)}
+              </Select>
+            </label>
+            {labels.length > 0 && (
+              <label className="flex flex-col gap-1.5">
+                <span className="type-small font-medium text-text">Label</span>
+                <Select value={label} onChange={(e) => setLabel(e.target.value)} className="h-11 md:h-9">
+                  <option value="">All labels</option>
+                  {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  <option value="none">No label</option>
+                </Select>
+              </label>
+            )}
+          </div>
+        </FilterDrawer>
         <Select
           value={month.key}
           onChange={(e) => startNav(() => router.push(`/budget-pacing?month=${e.target.value}`))}
@@ -273,9 +286,9 @@ export function BudgetPacingTable({
               {single ? header("platform", "Account") : header("client", "Client")}
               {!single && header("platform", "Platform")}
               {header("budget", "Monthly budget", true, "Budget")}
-              {header("used", single ? "Spent so far" : "Budget used", true, single ? "Spent" : "Used")}
+              {header("used", single ? "Spent so far" : "Budget used", true, "Spent")}
               {header("left", single ? "Remaining" : "Budget left", true, "Left")}
-              {single ? header("status", "Status") : header("adjust", "Needs adjustment")}
+              {single ? header("status", "Status") : header("adjust", "Needs adjustment", false, "Per day")}
               {!single && <th scope="col" className="w-11 max-sm:hidden"><span className="sr-only">Details</span></th>}
             </tr>
           </thead>
@@ -287,30 +300,33 @@ export function BudgetPacingTable({
               const parts = single ? platformSpend[r.key] ?? [] : [];
               const open = openKeys.has(r.key);
               const detailId = `budget-detail-${r.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+              // Rows that need attention get a severity edge (red: already over; amber: expected off budget).
+              const edge = single ? null : ps.status === "over" ? "critical" : ps.status === "expected_over" || ps.status === "expected_under" ? "watch" : null;
               return (
                 <Fragment key={r.key}>
-                <tr className={cn("hover:bg-surface-2/60", open && "bg-surface-2/40", !single && GRID_ROW)}>
-                  <td className={cn("py-2.5 pl-3 pr-1.5 sm:pl-5 sm:pr-3", !single && "max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:pb-1")}>
+                <tr className={cn("hover:bg-surface-2/60", open && "bg-surface-2/40", !single && GRID_ROW, edge === "critical" && "max-sm:edge-critical", edge === "watch" && "max-sm:edge-watch")}>
+                  <td className={cn("py-2.5 pl-3 pr-1.5 sm:pl-5 sm:pr-3", !single && "max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:pb-1", edge === "critical" && "sm:edge-critical", edge === "watch" && "sm:edge-watch")}>
                     <div className="min-w-0">
                       {single ? (
                         <>
-                          <span className="block truncate font-medium text-text" title={accountText(r)}>{accountText(r)}</span>
-                          {accountText(r) !== platformText(r) && <span className="block truncate text-xs text-text-3">{platformText(r)}</span>}
-                          <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel></span>
+                          {/* Phones: names and statuses wrap instead of being cut off in the narrow first column. */}
+                          <span className="block font-medium break-words text-text sm:truncate" title={accountText(r)}>{accountText(r)}</span>
+                          {accountText(r) !== platformText(r) && <span className="block text-xs break-words text-text-3 sm:truncate">{platformText(r)}</span>}
+                          <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs whitespace-normal [&>span]:whitespace-normal">{ps.label}</StatusLabel></span>
                         </>
                       ) : (
                         <>
-                          <Link {...loadOnHover} href={`/clients/${r.clientId}?tab=budgets`} className="block truncate font-medium text-text hover:underline max-sm:text-[15px]" title={r.clientName}>{r.clientName}<span className="font-normal text-text-3 md:hidden"> · {platformText(r)}</span></Link>
+                          <Link {...loadOnHover} href={`/clients/${r.clientId}?tab=budgets`} className="block truncate font-semibold text-text hover:underline max-sm:text-[15px]" title={r.clientName}>{r.clientName}<span className="font-normal text-text-3 md:hidden"> · {platformText(r)}</span></Link>
                           <StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel>
                         </>
                       )}
                     </div>
                   </td>
                   {!single && <td className="hidden truncate px-3 py-2.5 whitespace-nowrap text-text-2 md:table-cell" title={platformText(r)}>{platformText(r)}</td>}
-                  <td className={cn("px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3", !single && CELL(1))}>
+                  <td className={cn("px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3", !single && CELL(0))}>
                     <BudgetCell row={r} month={month.key} canEdit={!!editable[r.clientId]} onSaved={onSaved} />
                   </td>
-                  <td className={cn("px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3", !single && CELL(2))}>
+                  <td className={cn("px-1.5 py-2.5 text-right whitespace-nowrap sm:px-3", !single && CELL(1))}>
                     <span className="inline-flex items-center justify-end gap-1.5">
                       {r.warning && (
                         <Tip text={r.warning} align="end">
@@ -322,11 +338,13 @@ export function BudgetPacingTable({
                       {r.spendMinor === null ? <span className="text-text-3" title="No spend data">—</span> : <span title={r.asOf ? `Through ${formatDate(r.asOf)}` : undefined}>{money(r)(r.spendMinor)}</span>}
                     </span>
                     <MiniPace budgetMinor={r.budgetMinor} spendMinor={r.spendMinor} elapsedFraction={r.elapsedFraction} tone={toneOf(ps.status)} />
+                    {/* Phones: the monthly budget (still editable) under what has been spent. */}
+                    {!single && <span className="mt-1 block text-xs text-text-3 sm:hidden">{r.budgetMinor !== null && "of "}<BudgetCell row={r} month={month.key} canEdit={!!editable[r.clientId]} onSaved={onSaved} /></span>}
                   </td>
-                  <td className={cn("py-2.5 pl-1.5 pr-3 text-right font-semibold whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text", !single && CELL(3))}>
+                  <td className={cn("py-2.5 pl-1.5 pr-3 text-right font-semibold whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text", !single && CELL(2))}>
                     {left === null ? <span className="font-normal text-text-3">—</span> : formatSignedMoney(left, money(r))}
                   </td>
-                  <td className={cn("hidden py-2.5 pr-5 pl-3 sm:table-cell", single ? "break-words" : "whitespace-nowrap")}>
+                  <td className={cn("hidden py-2.5 pr-5 pl-3 sm:table-cell", single ? "break-words" : "whitespace-nowrap max-sm:col-start-3 max-sm:row-start-2 max-sm:block max-sm:px-1.5 max-sm:pt-0")}>
                     {single ? (
                       <span className="flex flex-col items-start gap-1">
                         <StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel>
@@ -334,13 +352,14 @@ export function BudgetPacingTable({
                         {adj.kind !== "NONE" && editable[r.clientId] && <AdjustmentCell row={r} adj={adj} />}
                       </span>
                     ) : (
-                      <AdjustmentCell row={r} adj={adj} />
+                      <AdjustmentCell row={r} adj={adj} quiet={!needsAdjustment(ps.status)} />
                     )}
                   </td>
                   {!single && (
                     <td className="py-1 pr-1 text-right max-sm:col-start-4 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center">
                       <button
                         type="button"
+                        id={`${detailId}-toggle`}
                         onClick={() => toggleRow(r.key)}
                         aria-expanded={open}
                         aria-controls={detailId}
@@ -355,7 +374,7 @@ export function BudgetPacingTable({
                 {!single && (
                   <tr id={detailId} hidden={!open} className="bg-surface-2/40 max-sm:[&:not([hidden])]:block">
                     <td colSpan={7} className="px-3 pt-1 pb-4 max-sm:block sm:px-5">
-                      {open && <RowDetails row={r} adj={adj} status={ps.detail} />}
+                      {open && <RowDetails row={r} adj={adj} status={ps} onHide={() => { toggleRow(r.key); document.getElementById(`${detailId}-toggle`)?.focus(); }} />}
                     </td>
                   </tr>
                 )}
@@ -396,20 +415,22 @@ export function BudgetPacingTable({
           )}
         </table>
       </div>
-      {!single && <p className="type-small text-text-3">Marketing Nexus recommends; it doesn&apos;t change your ad accounts.</p>}
+      {/* Said once for the page, not in every row's details. */}
+      {!single && <p className="type-small text-text-3">Guidance only: Marketing Nexus doesn&apos;t change your ad accounts, and platforms can spend above the daily budget on some days.</p>}
     </div>
   );
 }
 
-/** Phones: each agency row becomes a small grid (name and status on top, budget / used / left below, details button at the side). */
+/** Phones: each agency row becomes a small grid (name, platform and status on top; spent (of budget) / left / needed per day below; details button at the side). */
 const GRID_ROW = "max-sm:grid max-sm:grid-cols-[1fr_1fr_1fr_2.75rem] max-sm:items-start";
-const CELL = (col: 1 | 2 | 3) => cn("max-sm:row-start-2 max-sm:pt-0 max-sm:text-left", col === 1 ? "max-sm:col-start-1 max-sm:pl-3" : col === 2 ? "max-sm:col-start-2" : "max-sm:col-start-3");
-/** Phones: the header keeps only Budget / Used / Left, over the second line of each row (sorting still works). */
+const CELL = (col: 0 | 1 | 2) => (col === 0 ? "max-sm:hidden" : cn("max-sm:row-start-2 max-sm:pt-0 max-sm:text-left", col === 1 ? "max-sm:col-start-1 max-sm:pl-3" : "max-sm:col-start-2"));
+/** Phones: the header keeps only Spent / Left / Per day, over the second line of each row (sorting still works). */
 const MOBILE_HEAD: Partial<Record<SortKey, string>> = {
   client: "max-sm:hidden",
-  budget: "max-sm:col-start-1 max-sm:row-start-1 max-sm:py-1.5 max-sm:pl-3 max-sm:text-left",
-  used: "max-sm:col-start-2 max-sm:row-start-1 max-sm:py-1.5 max-sm:text-left",
-  left: "max-sm:col-start-3 max-sm:row-start-1 max-sm:py-1.5 max-sm:text-left",
+  budget: "max-sm:hidden",
+  used: "max-sm:col-start-1 max-sm:row-start-1 max-sm:py-1.5 max-sm:pl-3 max-sm:text-left",
+  left: "max-sm:col-start-2 max-sm:row-start-1 max-sm:py-1.5 max-sm:text-left",
+  adjust: "max-sm:col-start-3 max-sm:row-start-1 max-sm:block max-sm:py-1.5 max-sm:text-left",
 };
 
 /** Bar and dot colour for a plain status (status words always sit beside it). */
@@ -418,46 +439,50 @@ function toneOf(st: PlainBudgetStatus): SimpleTone {
 }
 
 /**
- * A budget row's details: the month-end forecast and its difference, the
- * recommended and current daily spend, a bar of actual against projected
- * spend, and links to the client's budget history and campaign budgets. Every
- * figure comes from the pacing engine and the daily-budget recommendation.
+ * A budget row's details: the six key figures (actual, then forecast, with
+ * Needed per day prominent when the budget needs adjusting), one plain
+ * sentence from those figures, a bar of actual against projected spend, the
+ * daily-budget facts and links. Every figure comes from the pacing engine and
+ * the daily-budget recommendation.
  */
-function RowDetails({ row: r, adj, status }: { row: SimpleRow; adj: Adjustment; status: string }) {
+function RowDetails({ row: r, adj, status, onHide }: { row: SimpleRow; adj: Adjustment; status: PlainStatus; onHide: () => void }) {
   const m = money(r);
   const v = r.projectedVarianceMinor ?? null;
   // Forecast = budget + forecast difference (the engine's projected spend, restated).
   const forecast = r.budgetMinor !== null && v !== null ? r.budgetMinor + v : null;
   const ended = adj.kind.startsWith("ENDED");
-  const facts: [string, ReactNode][] = [
-    ["Month-end forecast", forecast === null ? "—" : <>{m(forecast)} <span className="text-xs font-normal text-text-3">estimate</span></>],
-    ["Forecast difference", v === null ? "—" : v === 0 ? "On budget" : <span className={v > 0 ? "text-critical-ink" : "text-warning-ink"}>{formatSignedMoney(v, m)} {v > 0 ? "over" : "under"}</span>],
-    ["Recommended daily spend", ended || adj.neededDailyMinor === null ? "—" : adj.neededDailyMinor <= 0 ? <span className="text-critical-ink">Budget used up</span> : `${m(adj.neededDailyMinor)}/day`],
-    ["Current daily spend", r.recentDailySpendMinor === null ? "—" : <>{m(r.recentDailySpendMinor)}/day <span className="text-xs font-normal text-text-3">last 7 days</span></>],
+  const needed = ended ? null : adj.neededDailyMinor;
+  const more: [string, ReactNode][] = [
+    ["Actual daily spend", r.recentDailySpendMinor === null ? "—" : <>{m(r.recentDailySpendMinor)}/day <span className="text-xs font-normal text-text-3">last 7 days</span></>],
   ];
-  if (!ended && adj.recommendedDailyMinor !== null) facts.push(["Recommended daily budget", m(adj.recommendedDailyMinor)]);
-  if (!ended && r.daily?.minor != null) facts.push(["Current daily budget", m(r.daily.minor)]);
-  if (!ended && r.remainingDays !== null) facts.push(["Days remaining", `${r.remainingDays} incl. today`]);
+  // Shown only when the recommendation engine itself recommends a daily budget.
+  if (!ended && adj.recommendedDailyMinor !== null) more.push(["Recommended daily budget", m(adj.recommendedDailyMinor)]);
+  if (!ended && r.daily?.minor != null) more.push(["Current daily budget", m(r.daily.minor)]);
+  if (!ended && r.remainingDays !== null) more.push(["Days remaining", `${r.remainingDays} incl. today`]);
   return (
     <div className="flex flex-col gap-3 pt-2">
-      <p className="type-small text-text-2">{status}</p>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-        {facts.map(([k, val]) => (
-          <div key={k} className="min-w-0">
-            <dt className="text-xs text-text-3">{k}</dt>
-            <dd className="font-semibold text-text">{val}</dd>
-          </div>
-        ))}
-      </dl>
+      <StatusSentence tone={status.tone} detail={status.detail} sentence={budgetSentence(status, { budgetMinor: r.budgetMinor, spendMinor: r.spendMinor, projectedVarianceMinor: ended ? null : v, neededDailyMinor: needsAdjustment(status.status) ? needed : null }, m)} />
+      <BudgetFacts size="compact" money={m} budgetMinor={r.budgetMinor} spentMinor={r.spendMinor} projectedMinor={ended ? null : forecast} varianceMinor={ended ? null : v} neededDailyMinor={needed} status={status} spentNote={r.asOf ? `Through ${formatDate(r.asOf, { month: "short", day: "numeric" })}` : undefined} />
       {r.budgetMinor !== null && r.budgetMinor > 0 && r.spendMinor !== null && (
         <ForecastBar currency={r.currency} budgetMinor={r.budgetMinor} spentMinor={r.spendMinor} projectedMinor={forecast} elapsedFraction={r.elapsedFraction} />
       )}
+      <dl className="flex flex-wrap gap-x-6 gap-y-1 type-small">
+        {more.map(([k, val]) => (
+          <div key={k} className="flex min-w-0 gap-1.5">
+            <dt className="text-text-2">{k}:</dt>
+            <dd className="font-medium text-text tabular">{val}</dd>
+          </div>
+        ))}
+      </dl>
       {(adj.note || r.warning) && <p className="text-xs text-text-3">{[adj.note, r.warning].filter(Boolean).join(" ")}</p>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-small">
+        <Link href={`/clients/${r.clientId}/budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget details</Link>
         <Link href={`/clients/${r.clientId}?tab=budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget history</Link>
-        <Link href={`/clients/${r.clientId}/budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Campaign budgets and settings</Link>
-        <span className="text-xs text-text-3">Guidance only; platforms can spend above the daily budget on some days.</span>
       </div>
+      {/* Same as the Action Center: close long details from the bottom, focus goes back to the row's toggle. */}
+      <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-11 self-start text-text-2 md:min-h-8" onClick={onHide}>
+        <ChevronUp className="h-4 w-4" aria-hidden /> Hide details
+      </Button>
     </div>
   );
 }
@@ -480,11 +505,11 @@ function SubRow({ label, depth, budgetMinor, spendMinor, elapsedFraction, remain
   return (
     <tr className={cn(campaign && "text-[13px]")}>
       <td className="py-2 pl-3 pr-1.5 sm:pl-5 sm:pr-3">
-        <span className={cn("flex min-w-0 items-center gap-2", depth === 1 ? "pl-6" : "pl-12")}>
+        <span className={cn("flex min-w-0 items-center gap-2", depth === 1 ? "pl-1 sm:pl-6" : "pl-3 sm:pl-12")}>
           <span aria-hidden className="text-text-3">↳</span>
           <span className="min-w-0">
-            <span className={cn("block truncate", campaign ? "text-text-2" : "text-text")} title={label}>{campaign && <span className="text-text-3">Campaign · </span>}{label}</span>
-            {budgetMinor !== null && <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel></span>}
+            <span className={cn("block break-words sm:truncate", campaign ? "text-text-2" : "text-text")} title={label}>{campaign && <span className="text-text-3">Campaign · </span>}{label}</span>
+            {budgetMinor !== null && <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs whitespace-normal [&>span]:whitespace-normal">{ps.label}</StatusLabel></span>}
           </span>
         </span>
       </td>
@@ -630,7 +655,7 @@ function MiniPace({ budgetMinor, spendMinor, elapsedFraction, tone }: { budgetMi
 }
 
 /** "$96/day" (what lands on budget) with the % change underneath; details on hover, keyboard focus or click. */
-function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
+function AdjustmentCell({ row, adj, quiet = false }: { row: SimpleRow; adj: Adjustment; /** On track or nothing to judge: the figure is shown, but quietly. */ quiet?: boolean }) {
   if (adj.kind === "NONE") return <span className="text-text-3" title={adj.note ?? undefined}>—</span>;
   const m = money(row);
   const recent = row.spendToDateMinor !== null && row.spendMinor !== null ? row.spendToDateMinor - row.spendMinor : 0;
@@ -641,7 +666,7 @@ function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
       {!ended && <span>Current daily budget: {row.daily?.minor != null ? m(row.daily.minor) : "unavailable"}</span>}
       {!ended && adj.recommendedDailyMinor !== null && <span>Recommended daily budget: {m(adj.recommendedDailyMinor)}</span>}
       {!ended && row.recentDailySpendMinor !== null && <span>Actual daily spend (last 7 days): {m(row.recentDailySpendMinor)}</span>}
-      {!ended && adj.neededDailyMinor !== null && <span>Required daily spend to finish on budget: {m(adj.neededDailyMinor)}</span>}
+      {!ended && adj.neededDailyMinor !== null && <span>Needed per day to reach the budget: {m(adj.neededDailyMinor)}</span>}
       {!ended && adj.pct !== null && Math.abs(adj.pct) > FEASIBLE_PCT && <span className="font-medium">That&apos;s a very large change from recent spend. Check the budget is still right before changing spend.</span>}
       {adj.remainingMinor !== null && <span>Remaining monthly budget: {formatSignedMoney(adj.remainingMinor, m)}</span>}
       {!ended && row.remainingDays !== null && <span>Days remaining: {row.remainingDays} (incl. today)</span>}
@@ -649,7 +674,6 @@ function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
       {!ended && recent > 0 && <span className="opacity-80">Includes {m(recent)} spent since the last complete day.</span>}
       {adj.note && <span className="opacity-80">{adj.note}</span>}
       {row.warning && <span className="opacity-80">{row.warning}</span>}
-      {!ended && <span className="opacity-60">Guidance only; platforms can spend above the daily budget on some days.</span>}
     </span>
   );
   return (
@@ -658,13 +682,18 @@ function AdjustmentCell({ row, adj }: { row: SimpleRow; adj: Adjustment }) {
         {/* Lead with the action: the daily spend that lands on budget. The % change is secondary. */}
         {!ended && adj.neededDailyMinor !== null && adj.neededDailyMinor > 0 ? (
           <>
-            <span className="text-[13px] font-semibold text-text">{m(adj.neededDailyMinor)}<span className="font-normal text-text-3">/day</span></span>
-            <span className={cn("inline-flex items-center gap-1 text-xs font-medium", ADJ_TEXT[adj.tone])}>
-              <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", ADJ_DOT[adj.tone])} />
-              {adj.pct !== null && Math.abs(adj.pct) > FEASIBLE_PCT
-                ? `Review: ${adj.pct > 0 ? "▲" : "▼"} ${Math.abs(adj.pct) > 999 ? "999+" : Math.abs(adj.pct)}% vs recent`
-                : adj.pct !== null ? `${adj.pct > 0 ? "▲" : adj.pct < 0 ? "▼" : ""} ${Math.abs(adj.pct)}% vs recent` : adj.label}
-            </span>
+            <span className={cn("text-[13px] font-semibold", quiet ? "text-text-2" : "text-text")}>{m(adj.neededDailyMinor)}<span className="font-normal text-text-3">/day</span></span>
+            {adj.pct !== null ? (
+              <span className={cn("inline-flex items-center gap-1 text-xs font-medium", quiet ? "text-text-3" : ADJ_TEXT[adj.tone])}>
+                <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", quiet ? ADJ_DOT.gray : ADJ_DOT[adj.tone])} />
+                {Math.abs(adj.pct) > FEASIBLE_PCT
+                  ? `Review: ${adj.pct > 0 ? "▲" : "▼"} ${Math.abs(adj.pct) > 999 ? "999+" : Math.abs(adj.pct)}% vs recent`
+                  : `${adj.pct > 0 ? "▲" : adj.pct < 0 ? "▼" : ""} ${Math.abs(adj.pct)}% vs recent`}
+              </span>
+            ) : (
+              // No daily budget to compare with (the engine's "Needs Review"): say what the figure is; the reason is in the tooltip.
+              <span className="text-xs text-text-3">to reach budget</span>
+            )}
           </>
         ) : (
           <span className={cn("inline-flex items-center gap-1.5 text-[13px] font-medium", ADJ_TEXT[adj.tone])}>

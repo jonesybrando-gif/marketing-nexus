@@ -10,7 +10,7 @@
 
 import { forecastOffBudget } from "../portfolio";
 import type { StatusTone } from "@/components/ui/status-label";
-import type { SimpleStatusInfo } from "./simple";
+import { classifySimplePacing, type SimpleStatusInfo } from "./simple";
 
 export type PlainBudgetStatus = "over" | "expected_over" | "expected_under" | "ended_under" | "on_track" | "no_budget" | "unavailable";
 
@@ -82,20 +82,25 @@ export function plainBudgetStatus(row: PlainStatusInput, pace: SimpleStatusInfo,
 
 /**
  * One plain-English sentence for a budget's detail, built only from figures
- * already shown beside it: "Expected to finish $350 under budget. Review the
- * recommended daily spend." The second sentence appears only when a
- * recommended daily spend is shown.
+ * already shown beside it: "Expected to finish $751 under budget. Spend about
+ * $601 a day to finish closer to your monthly budget." The second sentence
+ * appears only when a positive needed-per-day figure is shown beside it
+ * (remaining budget ÷ days left, from the existing calculations).
  */
-export function budgetSentence(s: PlainStatus, o: { budgetMinor: number | null; spendMinor: number | null; projectedVarianceMinor?: number | null; hasRecommendation: boolean }, money: (absMinor: number) => string): string {
-  const review = o.hasRecommendation ? " Review the recommended daily spend." : "";
+export function budgetSentence(s: PlainStatus, o: { budgetMinor: number | null; spendMinor: number | null; projectedVarianceMinor?: number | null; neededDailyMinor?: number | null }, money: (absMinor: number) => string): string {
+  const needed = o.neededDailyMinor != null && o.neededDailyMinor > 0 ? o.neededDailyMinor : null;
   const v = o.projectedVarianceMinor;
   switch (s.status) {
     case "over":
-      return `Already ${money(o.spendMinor! - o.budgetMinor!)} over budget.${review}`;
-    case "expected_over":
-      return v != null && v > 0 ? `Expected to finish ${money(v)} over budget.${review}` : `Spending is ahead of pace.${review}`;
-    case "expected_under":
-      return v != null && v < 0 ? `Expected to finish ${money(-v)} under budget.${review}` : `Spending is behind pace.${review}`;
+      return `Already ${money(o.spendMinor! - o.budgetMinor!)} over budget.`;
+    case "expected_over": {
+      const tail = needed !== null ? ` Spend about ${money(needed)} a day to stay within your monthly budget.` : "";
+      return v != null && v > 0 ? `Expected to finish ${money(v)} over budget.${tail}` : `Spending is ahead of pace.${tail}`;
+    }
+    case "expected_under": {
+      const tail = needed !== null ? ` Spend about ${money(needed)} a day to finish closer to your monthly budget.` : "";
+      return v != null && v < 0 ? `Expected to finish ${money(-v)} under budget.${tail}` : `Spending is behind pace.${tail}`;
+    }
     case "ended_under":
       return o.budgetMinor !== null && o.spendMinor !== null ? `Finished ${money(o.budgetMinor - o.spendMinor)} under budget.` : "Finished under budget.";
     case "on_track":
@@ -105,4 +110,46 @@ export function budgetSentence(s: PlainStatus, o: { budgetMinor: number | null; 
     default:
       return "Not enough data to judge pacing yet.";
   }
+}
+
+/** The parts of a pacing engine result (lib/pacing/engine PacingResult) the plain status needs. */
+export interface EngineResultForStatus {
+  budgetMinor: number;
+  actualToDateMinor: number;
+  projectedVarianceMinor: number;
+  phase: "NOT_STARTED" | "ACTIVE" | "ENDED" | string;
+  totalDays: number;
+  elapsedDays: number;
+  remainingDays: number;
+}
+
+/**
+ * The plain status of one engine result, exactly as a client's Budgets page
+ * judges it: pace so far from classifySimplePacing, the month-end forecast only
+ * while the period is running, no remaining days once it has ended.
+ * Shared by the client Budgets page and the Clients list so both say the same.
+ */
+export function plainStatusOfResult(r: EngineResultForStatus, money: (absMinor: number) => string): PlainStatus {
+  const started = r.phase !== "NOT_STARTED";
+  const spend = started ? r.actualToDateMinor : null;
+  const pace = classifySimplePacing({ budgetMinor: r.budgetMinor, spendMinor: spend, elapsedFraction: r.totalDays ? Math.min(1, r.elapsedDays / r.totalDays) : null }, money);
+  const variance = r.phase === "ACTIVE" ? r.projectedVarianceMinor : null;
+  return plainBudgetStatus({ budgetMinor: r.budgetMinor, spendMinor: spend, projectedVarianceMinor: variance, remainingDays: r.phase === "ENDED" ? null : r.remainingDays }, pace, money);
+}
+
+/** Whether a status asks for a change in daily spend (the Needed per day figure is then shown prominently). */
+export function needsAdjustment(s: PlainBudgetStatus): boolean {
+  return s === "over" || s === "expected_over" || s === "expected_under";
+}
+
+/**
+ * A client's budget status for the Clients list, from its combined connected
+ * budget (the pacing engine's connectedTotal): the same rule as the client's
+ * Budgets page. With no connected budget it is Data unavailable when a budget
+ * is set but has no spend data yet, otherwise No budget set.
+ */
+export function clientBudgetStatus(total: EngineResultForStatus | null, budgetWithoutData: boolean, money: (absMinor: number) => string): PlainStatus {
+  if (total) return plainStatusOfResult(total, money);
+  const status: PlainBudgetStatus = budgetWithoutData ? "unavailable" : "no_budget";
+  return { status, label: PLAIN_BUDGET_LABEL[status], tone: PLAIN_BUDGET_TONE[status], detail: budgetWithoutData ? "No spend data yet. Check the account connection." : "No budget set for this month." };
 }

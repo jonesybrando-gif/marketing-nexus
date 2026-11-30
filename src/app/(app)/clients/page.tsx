@@ -29,6 +29,8 @@ import { clientAttention, portfolioResults } from "@/server/portfolio";
 import { attentionTier, type AttentionReason } from "@/lib/portfolio";
 import type { BudgetState } from "@/lib/budget-status";
 import { clientStatusFromPacing } from "@/lib/client-status";
+import { clientBudgetStatus } from "@/lib/pacing/plain-status";
+import { formatMoney } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clients" };
@@ -76,7 +78,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     <div className="mx-auto flex max-w-[1400px] flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">{view === "removed" ? "Removed clients" : view === "combined" ? "All clients combined" : view === "manage" ? "Manage clients" : "Client performance"}</h1>
+          <h1 className="type-page-title">{view === "removed" ? "Removed clients" : view === "combined" ? "All clients combined" : view === "manage" ? "Manage clients" : "Client performance"}</h1>
           {view !== "removed" && view !== "combined" && (
             <nav aria-label="Client views" className="inline-flex rounded-lg bg-track/50 p-0.5">
               {VIEWS.map((v) => (
@@ -177,6 +179,7 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
         attentionTier: attentionTier(why),
         status: overall.status,
         issue: overall.issue,
+        budgetStatus: clientBudgetStatus(t, p?.rows.some((r) => r.notConnected && r.level !== "UNBUDGETED") ?? false, (m) => formatMoney(m, p?.client.currency ?? "USD", { whole: true })),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));

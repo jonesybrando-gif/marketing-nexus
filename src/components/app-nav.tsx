@@ -44,9 +44,10 @@ export function NavLinks({ sections, onNavigate, collapsed = false }: { sections
                     aria-current={active ? "page" : undefined}
                     title={collapsed ? label : undefined}
                     className={cn(
-                      "relative flex min-h-10 items-center gap-2 rounded-md py-2 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                      "relative flex min-h-10 items-center gap-2 rounded-md py-2 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
                       collapsed ? "justify-center px-0" : "px-3",
-                      active ? "bg-surface-2 font-semibold text-text shadow-[inset_0_0_0_1px_var(--border)]" : "text-text-2 hover:bg-surface-2 hover:text-text",
+                      // Active: the brand's light wash and an orange edge (brief: accent for active navigation).
+                      active ? "bg-brand-tint font-semibold text-text shadow-[inset_3px_0_0_var(--brand)]" : "text-text-2 hover:bg-surface-2 hover:text-text",
                     )}
                   >
                     <Icon className={cn("h-4 w-4 shrink-0", active && "text-brand-text")} aria-hidden />
@@ -195,7 +196,7 @@ export function DesktopSidebar({ brand, brandMark, search, searchIcon, sections,
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden /> : <PanelLeftClose className="h-4 w-4" aria-hidden />}
         </button>

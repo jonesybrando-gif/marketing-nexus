@@ -7,6 +7,7 @@ import { addDays, monthBounds } from "@/lib/pacing/dates";
 import { Disclosure } from "@/components/ui/disclosure";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Button } from "@/components/ui/button";
+import { ConfirmForm } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { useFormSubmit } from "@/components/use-form-submit";
 
@@ -184,15 +185,13 @@ export function ReviseBudgetForm({ clientId, budgetId, defaultDate, min, max }: 
 
 export function DeleteBudgetButton({ clientId, budgetId }: { clientId: string; budgetId: string }) {
   return (
-    <form
+    <ConfirmForm
       action={deleteBudget.bind(null, clientId)}
-      onSubmit={(e) => {
-        if (!confirm("Delete this budget and its revision history? This cannot be undone.")) e.preventDefault();
-      }}
+      confirm={{ title: "Delete this budget?", message: "It and its revision history are deleted. This cannot be undone.", confirmLabel: "Delete", tone: "destructive" }}
     >
       <input type="hidden" name="budgetId" value={budgetId} />
       <Button type="submit" variant="ghost" size="sm" className="text-critical-ink">Delete</Button>
-    </form>
+    </ConfirmForm>
   );
 }
 

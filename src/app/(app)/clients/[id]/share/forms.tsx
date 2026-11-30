@@ -9,6 +9,7 @@ import { PRESET_LABEL } from "@/lib/date-ranges";
 import { SCHEDULE_RANGES, WEEKDAYS, type ScheduleFrequency, type ScheduleRange } from "@/lib/report-schedule";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
+import { ConfirmForm, useConfirm, useConfirmedSubmit, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Disclosure } from "@/components/ui/disclosure";
 import { parseRecipients } from "@/lib/report-schedule";
@@ -84,9 +85,9 @@ export function CreateShareLinkForm({ clientId, ranges }: { clientId: string; ra
 
 export function RevokeButton({ action }: { action: () => Promise<void> }) {
   return (
-    <form action={action} onSubmit={(e) => { if (!window.confirm("Turn off this link? Anyone using it will no longer be able to open the report. This can't be undone.")) e.preventDefault(); }}>
+    <ConfirmForm action={action} confirm={{ title: "Turn off this link?", message: "Anyone using it will no longer be able to open the report. This can't be undone.", confirmLabel: "Turn off", tone: "destructive" }}>
       <Button type="submit" variant="outline" size="sm">Turn off</Button>
-    </form>
+    </ConfirmForm>
   );
 }
 
@@ -106,8 +107,10 @@ export function ScheduleForm({ clientId, values, exists }: { clientId: string; v
   const [frequency, setFrequency] = useState<ScheduleFrequency>(values.frequency);
   const form = useFormSubmit(action);
   const [, startTest] = useTransition();
+  const { confirm: confirmTest, dialog: testDialog } = useConfirm();
   return (
     <form {...form} className="flex flex-col gap-4">
+      {testDialog}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="enabled" defaultChecked={values.enabled} className="h-4 w-4 accent-[var(--brand)]" />
         Send this report automatically
@@ -149,7 +152,7 @@ export function ScheduleForm({ clientId, values, exists }: { clientId: string; v
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending}><CalendarClock className="h-4 w-4" aria-hidden /> {pending ? "Saving…" : exists ? "Save schedule" : "Create schedule"}</Button>
-        <Button type="button" variant="outline" disabled={testing} onClick={() => { const fd = new FormData(form.ref.current!); if (!confirmSend(String(fd.get("recipients") ?? ""))) return; startTest(() => testAction(fd)); }} title="Send the report to these recipients now, without changing the schedule">
+        <Button type="button" variant="outline" disabled={testing} onClick={() => { const fd = new FormData(form.ref.current!); const ask = sendQuestion(String(fd.get("recipients") ?? "")); void (ask ? confirmTest(ask) : Promise.resolve(true)).then((ok) => ok && startTest(() => testAction(fd))); }} title="Send the report to these recipients now, without changing the schedule">
           <Send className="h-4 w-4" aria-hidden /> {testing ? "Sending…" : "Send now"}
         </Button>
       </div>
@@ -161,11 +164,11 @@ export function ScheduleForm({ clientId, values, exists }: { clientId: string; v
   );
 }
 
-/** Sending is immediate and can't be undone, so say who gets it first. */
-function confirmSend(raw: string): boolean {
+/** Sending is immediate and can't be undone, so say who gets it first (null: nothing to ask; the server explains what's missing). */
+function sendQuestion(raw: string): ConfirmOptions | null {
   const { emails } = parseRecipients(raw);
-  if (!emails.length) return true; // the server explains what's missing
-  return window.confirm(`Email the report PDF now to ${emails.length === 1 ? emails[0] : `${emails.length} recipients`}?`);
+  if (!emails.length) return null;
+  return { title: `Email the report PDF now to ${emails.length === 1 ? emails[0] : `${emails.length} recipients`}?`, confirmLabel: "Send" };
 }
 
 /**
@@ -175,18 +178,14 @@ function confirmSend(raw: string): boolean {
 export function SendNowForm({ clientId, recipients, ranges, defaultRange }: { clientId: string; recipients: string; ranges: ScheduleRange[]; defaultRange: ScheduleRange }) {
   const [state, action, pending] = useActionState(sendScheduleNowAction.bind(null, clientId), undefined);
   const form = useFormSubmit(action);
+  const confirmed = useConfirmedSubmit((f) => sendQuestion(String(new FormData(f).get("recipients") ?? "")), form.onSubmit);
   return (
     <form
       {...form}
-      onSubmit={(e) => {
-        if (!confirmSend(String(new FormData(e.currentTarget).get("recipients") ?? ""))) {
-          e.preventDefault();
-          return;
-        }
-        form.onSubmit?.(e);
-      }}
+      onSubmit={confirmed.onSubmit}
       className="flex flex-col gap-4"
     >
+      {confirmed.dialog}
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="send-recipients">Recipients</Label>

@@ -68,7 +68,7 @@ export async function saveRankProject(clientId: string, _prev: RankFormState, fo
       });
   if (existing && existing.externalId !== domain) await setProjectDomain(asset.id, domain);
   revalidatePath(`/clients/${clientId}/rankings`);
-  return { ok: existing ? "Saved. The defaults apply to keywords you add from now on." : "Rank tracking is set up. Add keywords below." };
+  return { ok: existing ? "Saved. The defaults apply to keywords you add from now on." : "Rank tracking is set up. Now add keywords." };
 }
 
 function addMessage(r: AddItemsResult, location: string): string {

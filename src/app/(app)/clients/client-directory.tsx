@@ -7,14 +7,17 @@ import { loadOnHover } from "@/lib/link-hover";
 import { cn } from "@/components/ui/cn";
 import { CLIENTS_VIEW_COOKIE, type DirectoryLayout } from "@/lib/client-directory";
 import { formatMoney } from "@/lib/money";
-import { budgetStatusWords, type BudgetState } from "@/lib/budget-status";
+import type { BudgetState } from "@/lib/budget-status";
 import type { PlatformKey } from "@/lib/platforms";
-import { Dot } from "@/components/status-dot";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Select } from "@/components/ui/input";
+import { buttonVariants } from "@/components/ui/button";
+import { FilterDrawer } from "@/components/ui/filter-drawer";
 import { CLIENT_STATUS_LABEL, CLIENT_STATUS_RANK, CLIENT_STATUS_TONE, type ClientStatus } from "@/lib/client-status";
 import { parseDirectoryFilter, type BudgetFilter, type StatusFilter } from "@/lib/client-directory";
 import { PlatformIcons } from "@/components/platform-badge";
+import { RowChevron } from "@/components/ui/table";
+import { needsAdjustment, type PlainStatus } from "@/lib/pacing/plain-status";
 
 export interface DirectoryClient {
   id: string;
@@ -39,6 +42,8 @@ export interface DirectoryClient {
   /** Overall status (lib/client-status, same rule as Home) and its most important issue. */
   status: ClientStatus;
   issue: string | null;
+  /** This month's budget in plain words (lib/pacing/plain-status, same rule as the client's Budgets page). Kept apart from the client status. */
+  budgetStatus: PlainStatus;
 }
 
 type SortKey = "name" | "spend" | "used" | "alerts" | "priority";
@@ -48,7 +53,7 @@ const UNDER: BudgetState[] = ["UNDERSPENDING", "SLIGHTLY_UNDER"];
 
 /** Quick filters by overall status. "Data unavailable" appears only when a client has it. */
 const STATUS_FILTERS: { key: StatusFilter; label: string; test: (c: DirectoryClient) => boolean }[] = [
-  { key: "all", label: "All", test: () => true },
+  { key: "all", label: "All clients", test: () => true },
   { key: "attention", label: CLIENT_STATUS_LABEL.attention, test: (c) => c.status === "attention" },
   { key: "on_track", label: CLIENT_STATUS_LABEL.on_track, test: (c) => c.status === "on_track" },
   { key: "setup", label: CLIENT_STATUS_LABEL.setup, test: (c) => c.status === "setup" },
@@ -56,7 +61,7 @@ const STATUS_FILTERS: { key: StatusFilter; label: string; test: (c: DirectoryCli
 ];
 /** The budget filters from before, kept as a secondary filter. */
 const BUDGET_FILTERS: { key: BudgetFilter; label: string; test: (c: DirectoryClient) => boolean }[] = [
-  { key: "", label: "Any budget", test: () => true },
+  { key: "", label: "All budgets", test: () => true },
   { key: "over", label: "Over budget", test: (c) => OVER.includes(c.state) },
   { key: "under", label: "Under budget", test: (c) => UNDER.includes(c.state) },
   { key: "nobudget", label: "No budget", test: (c) => c.state === "NO_BUDGET" || c.state === "NOT_CONNECTED" },
@@ -70,8 +75,9 @@ function PaceBar({ c }: { c: DirectoryClient }) {
   const used = usedPct(c);
   if (used === null) return <div className="h-1.5 rounded-full bg-track/60" aria-hidden />;
   const expected = c.budgetMinor && c.expectedMinor !== null ? (c.expectedMinor / c.budgetMinor) * 100 : null;
-  const tone = budgetStatusWords(c.state).tone;
-  const fill = tone === "critical" ? "bg-critical" : tone === "watch" ? "bg-dot-watch" : tone === "good" ? "bg-good" : "bg-text-3";
+  // Same colour as the budget status beside it.
+  const tone = c.budgetStatus.tone;
+  const fill = tone === "attention" ? "bg-critical" : tone === "warning" ? "bg-dot-watch" : tone === "ok" ? "bg-good" : "bg-text-3";
   return (
     <div className="relative h-1.5 rounded-full bg-track" aria-hidden>
       <div className={cn("h-full rounded-full", fill)} style={{ width: `${Math.min(100, used)}%` }} />
@@ -110,6 +116,11 @@ function Status({ c, className }: { c: DirectoryClient; className?: string }) {
   return <StatusLabel tone={tone} detail={c.attention.length > 1 ? c.attention.join(" · ") : undefined} className={cn("text-[13px]", className)}>{CLIENT_STATUS_LABEL[c.status]}</StatusLabel>;
 }
 
+/** This month's budget status in words (kept apart from the client's overall status). */
+function BudgetWords({ c, className }: { c: DirectoryClient; className?: string }) {
+  return <StatusLabel tone={c.budgetStatus.tone} className={cn("text-xs font-normal", className)}>{c.budgetStatus.label}</StatusLabel>;
+}
+
 /** The most important current issue, or a dash. */
 function Issue({ c, className }: { c: DirectoryClient; className?: string }) {
   if (!c.issue) return <span className={cn("text-xs text-text-3", className)}>—</span>;
@@ -133,6 +144,8 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
   const [budget, setBudget] = useState<BudgetFilter>(initial.budget);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
   const [layout, setLayout] = useState<DirectoryLayout>(initialLayout);
+  // Phones: compact rows by default; the full table is one tap away (not remembered).
+  const [fullTable, setFullTable] = useState(false);
 
   const counts = useMemo(() => Object.fromEntries(STATUS_FILTERS.map((f) => [f.key, clients.filter(f.test).length])) as Record<StatusFilter, number>, [clients]);
   const shown = useMemo(() => {
@@ -160,7 +173,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "name" }));
 
   const SortHead = ({ k, children, className }: { k: SortKey; children: React.ReactNode; className?: string }) => (
-    <th scope="col" aria-sort={sort.key === k ? (sort.desc ? "descending" : "ascending") : undefined} className={cn("px-3 py-2.5 font-medium", className)}>
+    <th scope="col" aria-sort={sort.key === k ? (sort.desc ? "descending" : "ascending") : undefined} className={cn("px-3 py-2.5 font-semibold", className)}>
       <button type="button" onClick={() => sortBy(k)} className="inline-flex min-h-8 cursor-pointer items-center gap-1 hover:text-text">
         {children}
         {sort.key === k && (sort.desc ? <ArrowDown className="h-3 w-3" aria-hidden /> : <ArrowUp className="h-3 w-3" aria-hidden />)}
@@ -182,9 +195,15 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
             className="h-11 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-[15px] text-text placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-9 md:text-sm"
           />
         </label>
-        <Select value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)} aria-label="Budget" className="h-11 w-auto min-w-0 flex-1 sm:flex-none md:h-9">
-          {BUDGET_FILTERS.map((f) => <option key={f.key || "any"} value={f.key}>{f.label}</option>)}
-        </Select>
+        {/* Secondary filter in the shared drawer (status chips below are the main filter). */}
+        <FilterDrawer activeCount={budget ? 1 : 0} onReset={() => setBudget("")} className="max-sm:flex-1">
+          <label className="flex flex-col gap-1.5">
+            <span className="type-small font-medium text-text">Budget</span>
+            <Select value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)} className="h-11 md:h-9">
+              {BUDGET_FILTERS.map((f) => <option key={f.key || "any"} value={f.key}>{f.label}</option>)}
+            </Select>
+          </label>
+        </FilterDrawer>
         <div role="group" aria-label="Layout" className="inline-flex rounded-lg bg-track/50 p-0.5">
           {(["list", "grid"] as const).map((l) => {
             const Icon = l === "grid" ? LayoutGrid : List;
@@ -206,10 +225,20 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
             );
           })}
         </div>
+        {layout === "list" && (
+          <button
+            type="button"
+            aria-pressed={fullTable}
+            onClick={() => setFullTable((f) => !f)}
+            className={buttonVariants({ variant: "outline", className: "h-10 md:hidden" })}
+          >
+            {fullTable ? "Compact" : "Full table"}
+          </button>
+        )}
         {actions && <div className="ml-auto">{actions}</div>}
       </div>
 
-      <div role="group" aria-label="Filter clients by status" className="flex gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap scroll-cue [--cue-bg:var(--background)]">
+      <div role="group" aria-label="Filter clients by status" className="flex items-center gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap scroll-cue [--cue-bg:var(--background)]">
         {STATUS_FILTERS.filter((f) => f.key !== "unavailable" || counts.unavailable > 0).map((f) => (
           <button
             key={f.key}
@@ -232,7 +261,6 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
       ) : layout === "grid" ? (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {shown.map((c) => {
-            const w = budgetStatusWords(c.state, c.projectedVarianceMinor, c.currency);
             return (
               <li key={c.id}>
                 <Link
@@ -262,11 +290,11 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
                     </div>
                     <PaceBar c={c} />
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1.5 text-text-2" title={w.detail}><Dot tone={w.tone} />{w.label}</span>
-                      {c.requiredDailyMinor !== null && c.state !== "ON_TARGET" && c.budgetMinor ? (
+                      <BudgetWords c={c} />
+                      {c.requiredDailyMinor !== null && needsAdjustment(c.budgetStatus.status) && c.budgetMinor ? (
                         c.requiredDailyMinor <= 0
                           ? <span className="font-medium text-critical-ink">Budget used up</span>
-                          : <span className="text-text-3 tabular">{money(c.requiredDailyMinor, c.currency)}/day to land</span>
+                          : <span className="shrink-0 text-text-3 tabular">Needed {money(c.requiredDailyMinor, c.currency)}/day</span>
                       ) : null}
                     </div>
                   </div>
@@ -276,69 +304,90 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
           })}
         </ul>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-surface">
-          <table className="w-full table-fixed text-sm">
+        <>
+          {/* Phones: one compact row per client (name, status and top issue, spend and budget status). */}
+          {!fullTable && (
+            <ul className="card-frame divide-y divide-border overflow-hidden md:hidden">
+              {shown.map((c) => {
+                const used = usedPct(c);
+                return (
+                  <li key={c.id}>
+                    <Link {...loadOnHover} href={`/clients/${c.id}`} className="row-link flex min-h-11 items-start gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate type-card-title text-text">{c.name}</span>
+                        <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2"><Status c={c} className="text-xs" /></span>
+                        {c.issue && c.status === "attention" && <Issue c={c} className="mt-0.5" />}
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-0.5 text-right tabular">
+                        <span className="text-sm font-semibold">{money(c.spendMinor, c.currency)}</span>
+                        <span className="text-xs text-text-3">{c.budgetMinor ? `of ${money(c.budgetMinor, c.currency)}${used === null ? "" : ` · ${Math.round(used)}%`}` : ""}</span>
+                        <BudgetWords c={c} className="max-w-40" />
+                      </span>
+                      <RowChevron className="mt-1" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className={cn("card-frame relative", fullTable ? "max-md:overflow-x-auto" : "overflow-hidden max-md:hidden")}>
+          <table className={cn("w-full table-fixed text-sm", fullTable && "max-md:min-w-[860px]")}>
             <colgroup>
               <col />
-              <col className="hidden w-[18%] md:table-column lg:w-[14%]" />
-              <col className="hidden w-[20%] lg:table-column" />
-              <col className="hidden w-[11%] xl:table-column" />
-              <col className="hidden w-[9%] md:table-column xl:w-[8%]" />
-              <col className="w-[30%] sm:w-[22%] md:w-[14%] xl:w-[11%]" />
-              <col className="hidden w-[16%] md:table-column xl:w-[13%]" />
+              <col className={cn("w-[18%] lg:w-[13%]", !fullTable && "hidden md:table-column")} />
+              <col className={cn("w-[20%] xl:w-[17%]", !fullTable && "hidden lg:table-column")} />
+              <col className={cn("w-[10%]", !fullTable && "hidden xl:table-column")} />
+              <col className={cn("w-[9%] xl:w-[6%]", !fullTable && "hidden md:table-column")} />
+              <col className="w-[30%] sm:w-[22%] md:w-[13%] xl:w-[10%]" />
+              <col className={cn("w-[20%] xl:w-[18%]", !fullTable && "hidden md:table-column")} />
+              <col className={cn("w-9", !fullTable && "hidden md:table-column")} />
             </colgroup>
-            <thead className="border-b border-border text-left text-xs text-text-3">
+            <thead className="border-b border-border text-left type-th">
               <tr>
                 <SortHead k="name" className="pl-4 md:pl-5">Client</SortHead>
-                <SortHead k="priority" className="hidden md:table-cell">Status</SortHead>
-                <th scope="col" className="hidden px-3 py-2.5 font-medium lg:table-cell">Top issue</th>
-                <th scope="col" className="hidden px-3 py-2.5 font-medium xl:table-cell">Manager</th>
-                <th scope="col" className="hidden px-3 py-2.5 font-medium md:table-cell">Platforms</th>
+                <SortHead k="priority" className={cn(!fullTable && "hidden md:table-cell")}>Client status</SortHead>
+                <th scope="col" className={cn("px-3 py-2.5 font-semibold", !fullTable && "hidden lg:table-cell")}>Top issue</th>
+                <th scope="col" className={cn("px-3 py-2.5 font-semibold", !fullTable && "hidden xl:table-cell")}>Manager</th>
+                <th scope="col" className={cn("px-3 py-2.5 font-semibold", !fullTable && "hidden md:table-cell")}>Platforms</th>
                 <SortHead k="spend" className="pr-4 md:pr-3">Spent so far</SortHead>
-                <SortHead k="used" className="hidden pr-5 md:table-cell">Budget used</SortHead>
+                <SortHead k="used" className={cn(!fullTable && "hidden md:table-cell")}>Budget</SortHead>
+                <th scope="col" className={cn(!fullTable && "hidden md:table-cell")}><span className="sr-only">Open</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {shown.map((c) => {
                 const used = usedPct(c);
                 return (
-                  <tr key={c.id} className="group relative hover:bg-surface-2/70">
-                    <td className="py-2.5 pr-3 pl-4 md:pl-5">
-                      <Link {...loadOnHover} href={`/clients/${c.id}`} className="flex min-h-11 items-center gap-3 font-medium text-text after:absolute after:inset-0 focus-visible:outline-none group-hover:text-brand-text">
+                  <tr key={c.id} className="group row-link relative">
+                    <td className="py-3 pr-3 pl-4 md:pl-5">
+                      <Link {...loadOnHover} href={`/clients/${c.id}`} className="flex min-h-11 items-center gap-3 text-text after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-focus-ring">
                         <Logo c={c} size="sm" />
                         <span className="min-w-0">
-                          <span className="block truncate">{c.name}</span>
-                          {/* Phones and narrow screens: status and issue under the name. */}
-                          <span className="block md:hidden"><Status c={c} className="text-xs" /></span>
-                          <span className="block lg:hidden"><Issue c={c} className={cn(!c.issue && "hidden")} /></span>
-                          {c.manager && <span className="hidden truncate text-xs font-normal text-text-3 md:block xl:hidden">{c.manager}</span>}
+                          <span className="block truncate type-card-title">{c.name}</span>
+                          {c.manager && <span className={cn("truncate text-xs font-normal text-text-3", fullTable ? "hidden" : "hidden md:block xl:hidden")}>{c.manager}</span>}
                         </span>
                       </Link>
                     </td>
-                    <td className="hidden px-3 py-2.5 md:table-cell"><Status c={c} /></td>
-                    <td className="hidden px-3 py-2.5 lg:table-cell"><Issue c={c} /></td>
-                    <td className="hidden truncate px-3 py-2.5 text-xs text-text-2 xl:table-cell">{c.manager ?? <span className="text-text-3">—</span>}</td>
-                    <td className="hidden px-3 py-2.5 md:table-cell"><PlatformIcons platforms={c.platforms} size="xs" /></td>
-                    <td className="py-2.5 pr-4 pl-3 tabular md:pr-3">
-                      <span className="flex items-baseline justify-between gap-2">
-                        <span className="font-medium">{money(c.spendMinor, c.currency)}</span>
-                        <span className="text-xs text-text-3 md:hidden">{used === null ? "" : `${Math.round(used)}%`}</span>
-                      </span>
-                      <span className="mt-1 block md:hidden"><PaceBar c={c} /></span>
+                    <td className={cn("px-3 py-3", !fullTable && "hidden md:table-cell")}><Status c={c} /></td>
+                    <td className={cn("px-3 py-3", !fullTable && "hidden lg:table-cell")}><Issue c={c} /></td>
+                    <td className={cn("truncate px-3 py-3 text-xs text-text-2", !fullTable && "hidden xl:table-cell")}>{c.manager ?? <span className="text-text-3">—</span>}</td>
+                    <td className={cn("px-3 py-3", !fullTable && "hidden md:table-cell")}><PlatformIcons platforms={c.platforms} size="xs" /></td>
+                    <td className="py-3 pr-4 pl-3 tabular md:pr-3">
+                      <span className="block font-medium">{money(c.spendMinor, c.currency)}</span>
                       <span className="mt-0.5 block truncate text-xs text-text-3">{c.budgetMinor ? `of ${money(c.budgetMinor, c.currency)}` : "No budget"}</span>
                     </td>
-                    <td className="hidden py-2.5 pr-5 pl-3 md:table-cell">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1"><PaceBar c={c} /></div>
-                        <span className="w-10 text-right text-xs text-text-3 tabular">{used === null ? "" : `${Math.round(used)}%`}</span>
-                      </div>
+                    <td className={cn("py-3 pr-2 pl-3", !fullTable && "hidden md:table-cell")}>
+                      <BudgetWords c={c} />
+                      <div className="mt-1.5" title={used === null ? undefined : `${Math.round(used)}% of the budget used`}><PaceBar c={c} /></div>
                     </td>
+                    <td className={cn("py-3 pr-3", !fullTable && "hidden md:table-cell")}><RowChevron /></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

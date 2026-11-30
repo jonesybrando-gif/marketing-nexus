@@ -63,20 +63,21 @@ export function Disclosure({
       aria-controls={id}
       className={cn(
         "inline-flex cursor-pointer items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-        variant === "inline" ? "min-h-8 type-small font-medium text-text-2 hover:text-text" : "min-h-11 w-full justify-between px-4 py-2 type-section-title text-text md:px-5",
+        // Inline: a text control in body colour (not grey), so it reads as clickable. Card: a full-width header row.
+        variant === "inline" ? "min-h-8 type-small font-medium text-text underline-offset-4 hover:underline" : "min-h-12 w-full justify-between px-4 py-2 type-card-title text-text hover:bg-surface-2 md:px-5",
       )}
     >
       <span className="flex min-w-0 items-baseline gap-2">
         <span className={cn(variant === "card" && "truncate")}>{summary}</span>
         {hint && !open && <span className="truncate type-small font-normal text-text-3">{hint}</span>}
       </span>
-      <ChevronDown className={cn("h-4 w-4 shrink-0 text-text-3 transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden />
+      <ChevronDown className={cn("h-4 w-4 shrink-0 text-text-2 transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden />
     </button>
   );
   const Heading = headingLevel === 2 ? "h2" : headingLevel === 3 ? "h3" : null;
   if (variant === "card") {
     return (
-      <section className={cn("card-frame", className)}>
+      <section className={cn("card-frame overflow-hidden", className)}>
         {Heading ? <Heading className="m-0">{button}</Heading> : button}
         <div id={id} hidden={!open} className="border-t border-border px-4 pt-3 pb-4 md:px-5 md:pb-5">
           {content}

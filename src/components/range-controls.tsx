@@ -99,14 +99,14 @@ export function CompactRangeControls({ label, ...props }: { label: string; prese
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-md border border-border bg-surface px-3 text-sm font-medium text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 cursor-pointer"
+        className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
       >
         <span className="sr-only">Date range: </span>
         <span className="truncate">{label}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-text-3" aria-hidden />
+        <ChevronDown className="h-4 w-4 shrink-0 text-text-2" aria-hidden />
       </button>
       {open && (
-        <div role="dialog" aria-label="Date range" className="absolute left-0 top-full z-30 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface p-3 shadow-lg">
+        <div role="dialog" aria-label="Date range" className="absolute left-0 top-full z-30 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface p-3 shadow-[0_8px_24px_-8px_rgb(24_24_27/0.18)]">
           <RangeControls {...props} />
         </div>
       )}

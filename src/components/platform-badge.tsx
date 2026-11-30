@@ -25,8 +25,8 @@ const GLYPH: Record<PlatformKey, string> = {
 };
 
 /** Small colored tile that identifies a platform at a glance. Pair with the name, or pass `title` when shown alone. */
-export function PlatformIcon({ platform, size = "sm", className }: { platform: PlatformKey; size?: "xs" | "sm" | "md"; className?: string }) {
-  const dims = size === "xs" ? "h-4 w-4 text-[8px]" : size === "md" ? "h-8 w-8 text-xs" : "h-5 w-5 text-[9px]";
+export function PlatformIcon({ platform, size = "sm", className }: { platform: PlatformKey; size?: "xs" | "sm" | "md" | "lg"; className?: string }) {
+  const dims = size === "xs" ? "h-4 w-4 text-[8px]" : size === "md" ? "h-8 w-8 text-xs" : size === "lg" ? "h-10 w-10 rounded-lg text-sm" : "h-5 w-5 text-[9px]";
   return (
     <span
       aria-hidden

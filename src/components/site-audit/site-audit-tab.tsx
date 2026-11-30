@@ -154,7 +154,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
           {staff && (
             <p className="flex items-center gap-1 text-xs text-text-3">
               This month: ${spent.toFixed(2)} of ${(agency?.siteAuditMonthlyCapUsd ?? 0).toFixed(2)} cap
-              {isAdmin && <> (<Link href="/integrations" className="underline hover:text-text">change</Link>)</>}
+              {isAdmin && <> (<Link href="/integrations" className="tap-expand underline hover:text-text">change</Link>)</>}
               <InfoTip label="Crawl cost" text={`Each crawl costs up to about $${estimate.toFixed(2)} (DataForSEO)${latest?.actualCost != null ? `; the last one cost $${latest.actualCost.toFixed(3)}` : ""}.`} />
             </p>
           )}

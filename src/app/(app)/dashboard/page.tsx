@@ -148,8 +148,8 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
       <PageHeader
         className="mb-0"
         title={`Good ${greeting(agency.defaultTimezone)}${firstName ? `, ${firstName}` : ""}`}
-        description="Here's what needs your attention today."
-        meta={<span>{agencyName && <>{agencyName} · </>}{formatDate(today, { weekday: "long", month: "long", day: "numeric" })}{s.typicalAsOf && <> · data through {formatDate(s.typicalAsOf, { month: "short", day: "numeric" })}</>}</span>}
+        description={<span className="max-sm:sr-only">Here&apos;s what needs your attention today.</span>}
+        meta={<span>{agencyName && <span className="max-sm:hidden">{agencyName} · </span>}{formatDate(today, { weekday: "long", month: "long", day: "numeric" })}{s.typicalAsOf && <> · data through {formatDate(s.typicalAsOf, { month: "short", day: "numeric" })}</>}</span>}
         actions={isDemo ? <DemoBadge /> : undefined}
         secondaryActions={[{ heading: "Export this month", items: [{ href: pdf, label: "Download PDF", download: true, icon: <FileText className="h-4 w-4" aria-hidden /> }, { href: csv, label: "Download CSV", download: true, icon: <Download className="h-4 w-4" aria-hidden /> }] }]}
       />
@@ -166,8 +166,8 @@ async function Home({ user }: { user: Awaited<ReturnType<typeof requireAgencySta
 
       <BriefingCard initial={briefing} today={today} aiReady={aiConfigured()} admin={user.role === "AGENCY_ADMIN"} clientLinks={Object.fromEntries(clients.map((c) => [c.client.name, `/clients/${c.client.id}`]))} />
 
-      <section aria-labelledby="month-figures" className="flex flex-col gap-3">
-        <h2 id="month-figures" className="type-section-title font-semibold">This month <span className="font-normal text-text-3">· {formatDate(month.from, { month: "long" })} so far</span></h2>
+      <section aria-labelledby="month-figures" className="flex flex-col gap-2.5 md:mt-2">
+        <h2 id="month-figures" className="type-card-title text-text-2">This month <span className="font-normal text-text-3">· {formatDate(month.from, { month: "long" })} so far</span></h2>
         {mtd.otherCurrencyClients > 0 && (
           <Banner tone="warning">Clients report in more than one currency ({mtd.currencies.join(", ")}). These figures cover {main} clients only; {mtd.otherCurrencyClients} {mtd.otherCurrencyClients === 1 ? "is" : "are"} left out rather than added without conversion.</Banner>
         )}

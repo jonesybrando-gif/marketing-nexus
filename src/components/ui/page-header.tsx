@@ -43,7 +43,7 @@ export function PageHeader({
       <div className="min-w-0 flex-1 basis-64">
         {eyebrow && <div className="mb-1 type-small text-text-3">{eyebrow}</div>}
         <h1 className="type-page-title text-text">{title}</h1>
-        {description && <p className="mt-1 max-w-prose type-body text-text-2">{description}</p>}
+        {description && <p className="mt-1.5 max-w-prose type-body text-text-2">{description}</p>}
         {meta && <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 type-small text-text-3">{meta}</div>}
       </div>
       {(primaryAction || hasSecondary || actions) && (

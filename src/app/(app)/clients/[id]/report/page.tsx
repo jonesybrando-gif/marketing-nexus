@@ -43,7 +43,7 @@ export default async function ClientReportBuilderPage({ params, searchParams }: 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link href={back} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}</Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Customize report</h1>
+          <h1 className="mt-1 type-page-title">Customize report</h1>
           <p className="text-sm text-text-2">
             Choose what {client.name}&apos;s report shows. This drives the client page and the PDF report. CSV exports always contain every daily row.
           </p>

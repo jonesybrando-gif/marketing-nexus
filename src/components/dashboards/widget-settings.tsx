@@ -21,7 +21,8 @@ const RANGES: RangePreset[] = ["mtd", "last_month", "last_7", "last_30", "last_9
  * widget can switch to any metric the client actually has. Undefined (agency
  * templates) offers every source.
  */
-export function WidgetSettings({ widget, linked, onApply, onRemove, onClose }: { widget: DashboardWidget; linked?: MetricSource[]; onApply: (w: DashboardWidget) => void; onRemove: () => void; onClose: () => void }) {
+/** `panel`: shown in the editor's Settings panel or drawer instead of a popover over the widget. */
+export function WidgetSettings({ widget, linked, onApply, onRemove, onClose, panel = false }: { widget: DashboardWidget; linked?: MetricSource[]; onApply: (w: DashboardWidget) => void; onRemove: () => void; onClose: () => void; panel?: boolean }) {
   const [draft, setDraft] = useState<DashboardWidget>(widget);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -89,7 +90,7 @@ export function WidgetSettings({ widget, linked, onApply, onRemove, onClose }: {
   };
 
   return (
-    <div ref={ref} role="dialog" aria-label={`Settings for ${widgetTitle(widget) || KIND_LABEL[widget.kind]}`} className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-border bg-surface p-3 shadow-lg">
+    <div ref={ref} role={panel ? "group" : "dialog"} aria-label={`Settings for ${widgetTitle(widget) || KIND_LABEL[widget.kind]}`} className={panel ? "flex w-full flex-col gap-3" : "flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-border bg-surface p-3 shadow-lg"}>
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">{KIND_LABEL[draft.kind]}{source && <span className="font-normal text-text-3"> · {SOURCE_LABEL[source]}</span>}</p>
         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={onClose} aria-label="Close settings"><X className="h-4 w-4" aria-hidden /></Button>
@@ -164,15 +165,15 @@ export function WidgetSettings({ widget, linked, onApply, onRemove, onClose }: {
       <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
         {confirmRemove ? (
           <span className="flex items-center gap-1">
-            <Button type="button" variant="destructive" size="sm" onClick={onRemove}>Remove</Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmRemove(false)}>Keep</Button>
+            <Button type="button" variant="destructive" size="sm" className="max-md:min-h-11" onClick={onRemove}>Remove</Button>
+            <Button type="button" variant="ghost" size="sm" className="max-md:min-h-11" onClick={() => setConfirmRemove(false)}>Keep</Button>
           </span>
         ) : (
-          <Button type="button" variant="ghost" size="sm" className="text-critical-ink" onClick={() => setConfirmRemove(true)}><Trash2 className="h-3.5 w-3.5" aria-hidden /> Remove</Button>
+          <Button type="button" variant="ghost" size="sm" className="text-critical-ink max-md:min-h-11" onClick={() => setConfirmRemove(true)}><Trash2 className="h-3.5 w-3.5" aria-hidden /> Remove</Button>
         )}
         <span className="flex gap-1">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button type="button" size="sm" onClick={apply}>Apply</Button>
+          <Button type="button" variant="outline" size="sm" className="max-md:min-h-11" onClick={onClose}>Cancel</Button>
+          <Button type="button" size="sm" className="max-md:min-h-11" onClick={apply}>Apply</Button>
         </span>
       </div>
     </div>

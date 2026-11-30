@@ -89,6 +89,19 @@ describe.skipIf(!hasDb)("executive summary (database)", () => {
     // Another client's id can't be approved through this client.
     expect(await setSummaryApproval("someone-else", saved.insightId!, user.id, true)).toBe(false);
   });
+  it("keeps showing clients the approved summary when a newer draft exists, and never the draft", async () => {
+    const rep = await loadClientReport(clientId, { range: "last_90", compare: "none" });
+    const user = await prisma.user.create({ data: { agencyId, email: `approver2-${Date.now()}@example.test`, name: "Approver", role: "AGENCY_ADMIN", passwordHash: "x" } });
+    const row = (content: Record<string, unknown>, at: Date) =>
+      prisma.aiInsight.create({ data: { clientId, kind: "exec_summary", model: "test", rangeFrom: rep.range.from, rangeTo: rep.range.to, createdById: user.id, createdAt: at, content: content as Prisma.InputJsonValue } });
+    const body = (takeaway: string) => ({ takeaway, happened: "H.", meaning: "M.", recommendations: [], nextSteps: [] });
+    const now = Date.now();
+    await row({ v: 5, compare: "none", origin: "ai", summary: body("Approved wording."), approvedAt: new Date(now - 60_000).toISOString(), approvedById: user.id }, new Date(now - 120_000));
+    await row({ v: 5, compare: "none", origin: "ai", summary: body("Newer draft.") }, new Date(now));
+    const shown = await clientFacingSummary(rep);
+    expect(shown.takeaway).toBe("Approved wording.");
+    expect(shown.source).toBe("ai");
+  });
 
   it("rewrites an AI summary when a data source is linked or finishes importing, keeping edited text", async () => {
     const rep = await loadClientReport(clientId, { range: "last_30", compare: "none" });

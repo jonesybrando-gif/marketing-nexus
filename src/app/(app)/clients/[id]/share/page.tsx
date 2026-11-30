@@ -77,7 +77,7 @@ export default async function ShareLinksPage({ params, searchParams }: { params:
           <div className="-mx-4 md:-mx-5">
             <Table>
               <THead>
-                <tr><TH className="pl-5">Link</TH><TH>Status</TH><TH className="text-right">Views</TH><TH>Last viewed</TH><TH className="pr-5 text-right">Actions</TH></tr>
+                <tr><TH className="pl-5">Link</TH><TH className="hidden md:table-cell">Status</TH><TH className="hidden text-right md:table-cell">Views</TH><TH className="hidden md:table-cell">Last viewed</TH><TH className="pr-5 text-right">Actions</TH></tr>
               </THead>
               <TBody>
                 {links.map((l) => {
@@ -89,19 +89,24 @@ export default async function ShareLinksPage({ params, searchParams }: { params:
                       <TD className="pl-5">
                         <div className="flex items-center gap-1.5 font-medium">{l.label ?? `${client.name} · ${range}`}{l.hasPassword && <Lock className="h-3.5 w-3.5 text-text-3" aria-label="Password protected" />}</div>
                         <div className="text-xs text-text-3">{range} · created {formatDate(l.createdAt.toISOString().slice(0, 10), { month: "short", day: "numeric", year: "numeric" })}</div>
+                        {/* Phones: status and views under the name, so the actions stay on screen. */}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-2 md:hidden">
+                          {l.revokedAt ? <Badge variant="neutral">Turned off</Badge> : expired ? <Badge variant="warning">Expired</Badge> : <Badge variant="good">Active</Badge>}
+                          <span>{l.viewCount} view{l.viewCount === 1 ? "" : "s"} · {l.lastViewedAt ? `last ${relativeTime(l.lastViewedAt.toISOString())}` : "never viewed"}</span>
+                        </div>
                       </TD>
-                      <TD>
+                      <TD className="hidden md:table-cell">
                         {l.revokedAt ? <Badge variant="neutral">Turned off</Badge> : expired ? <Badge variant="warning">Expired</Badge> : <Badge variant="good">Active</Badge>}
                         <div className="mt-0.5 text-xs text-text-3">{active ? (l.expiresAt ? `Expires ${formatDate(l.expiresAt.toISOString().slice(0, 10))}` : "No expiry") : ""}</div>
                       </TD>
-                      <TD className="text-right">{l.viewCount}</TD>
-                      <TD className="text-sm text-text-2">{l.lastViewedAt ? relativeTime(l.lastViewedAt.toISOString()) : "Never"}</TD>
+                      <TD className="hidden text-right md:table-cell">{l.viewCount}</TD>
+                      <TD className="hidden text-sm text-text-2 md:table-cell">{l.lastViewedAt ? relativeTime(l.lastViewedAt.toISOString()) : "Never"}</TD>
                       <TD className="pr-5">
                         <div className="flex flex-wrap justify-end gap-2">
                           {active && l.url && (
                             <>
                               <CopyButton text={l.url} label="Copy" />
-                              <a href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-3 text-xs hover:bg-surface-2"><ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open</a>
+                              <a href={l.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}><ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open</a>
                             </>
                           )}
                           {active && <RevokeButton action={revokeShareLinkAction.bind(null, id, l.id)} />}

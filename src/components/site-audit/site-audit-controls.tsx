@@ -6,6 +6,7 @@ import { Play, RefreshCw, Settings2, Square, X } from "lucide-react";
 import { reanalyzeSiteAuditNow, runSiteAuditNow, saveSiteAuditConfig, stopSiteAuditNow, type SiteAuditFormState } from "@/app/(app)/clients/[id]/site-audit-actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { estimateAuditCost, lighthouseUrlCount, type OnPageRates } from "@/lib/site-audit/cost";
 import { AUDIT_SCHEDULES, LIGHTHOUSE_MODES, MAX_PAGES_LIMIT } from "@/lib/site-audit/schedule";
@@ -222,7 +223,7 @@ export function AuditIssueTable({ rows, sampleUrls, targets, hasPrevious }: { ro
         {hasPrevious && (
           <div className="flex flex-wrap gap-1" role="group" aria-label="Show">
             {([["", "All"], ["new", `New (${counts("new")})`], ["worse", `Worse (${counts("worse")})`], ["fixed", `Fixed (${counts("fixed")})`]] as const).map(([k, label]) => (
-              <button key={k} type="button" aria-pressed={change === k} onClick={() => setChange(k)} className={`rounded-full border px-2.5 py-1 text-xs ${change === k ? "border-brand bg-brand/10 text-text" : "border-border text-text-2 hover:bg-surface-2"}`}>{label}</button>
+              <button key={k} type="button" aria-pressed={change === k} onClick={() => setChange(k)} className={`min-w-11 rounded-full border px-2.5 py-1 text-xs ${change === k ? "border-brand bg-brand/10 text-text" : "border-border text-text-2 hover:bg-surface-2"}`}>{label}</button>
             ))}
           </div>
         )}
@@ -247,16 +248,19 @@ export function StopCrawlButton({ clientId, stopping }: { clientId: string; stop
   const [state, setState] = useState<SiteAuditFormState>(undefined);
   const [pending, start] = useTransition();
   const router = useRouter();
+  const { confirm, dialog } = useConfirm();
   return (
     <div className="flex flex-col items-end gap-1">
+      {dialog}
       <Button
         type="button"
         size="sm"
         variant="outline"
         disabled={pending || stopping}
         onClick={() => {
-          if (!window.confirm("Stop this crawl? The pages crawled so far are still analysed, and DataForSEO refunds the rest.")) return;
-          start(async () => { setState(await stopSiteAuditNow(clientId)); router.refresh(); });
+          void confirm({ title: "Stop this crawl?", message: "The pages crawled so far are still analysed, and DataForSEO refunds the rest.", confirmLabel: "Stop crawl" }).then((ok) => {
+            if (ok) start(async () => { setState(await stopSiteAuditNow(clientId)); router.refresh(); });
+          });
         }}
       >
         <Square className="h-3.5 w-3.5" aria-hidden /> {stopping ? "Stopping…" : pending ? "Stopping…" : "Stop crawl"}
