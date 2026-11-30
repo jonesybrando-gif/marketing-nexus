@@ -12,6 +12,7 @@ import { todayInTimeZone } from "@/lib/pacing/dates";
 import { formatDate } from "@/lib/time";
 import { RangeControls } from "@/components/range-controls";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/components/ui/cn";
 import { DialogButton } from "./client-dialogs";
 import { NewClientForm } from "./new-client-form";
@@ -27,6 +28,7 @@ import { displayPacingStatus } from "@/lib/pacing/display-status";
 import { clientAttention, portfolioResults } from "@/server/portfolio";
 import { attentionTier, type AttentionReason } from "@/lib/portfolio";
 import type { BudgetState } from "@/lib/budget-status";
+import { clientStatusFromPacing } from "@/lib/client-status";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clients" };
@@ -131,15 +133,15 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
     admin ? prisma.user.findMany({ where: { agencyId: user.agencyId, role: "ACCOUNT_MANAGER" }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : Promise.resolve([]),
     cookies(),
     // Month-to-date spend, budget and status for each card. A failure only drops the figures, never the list.
-    loadPacing(visible).catch(() => []),
+    loadPacing(visible).catch(() => null),
     openAlertsByClient(user.agencyId, user.id).catch(() => new Map<string, { total: number; critical: number }>()),
   ]);
-  const pacingBy = new Map(pacing.map((p) => [p.client.id, p]));
+  const pacingBy = new Map((pacing ?? []).map((p) => [p.client.id, p]));
   // "Needs attention" uses the same rule as Home (alerts, budget forecasts, cost per result, results, stale data),
   // so the two pages always agree.
   const agencyTz = (await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { defaultTimezone: true } }))?.defaultTimezone ?? "UTC";
   const attention = await portfolioResults(visible, todayInTimeZone(agencyTz))
-    .then((r) => clientAttention(pacing, r))
+    .then((r) => clientAttention(pacing ?? [], r))
     .catch(() => new Map<string, AttentionReason[]>());
   // Only a fingerprint of each logo: the images load from /api/clients/[id]/logo, cached by version.
   const versions = clients.length
@@ -153,6 +155,9 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
       const connected = p?.rows.filter((r) => !r.notConnected) ?? [];
       const state: BudgetState = !p || p.accounts.length === 0 || (p.rows.length > 0 && connected.length === 0) ? "NOT_CONNECTED" : t ? displayPacingStatus(t).status : "NO_BUDGET";
       const a = alerts.get(c.id);
+      const why = attention.get(c.id) ?? [];
+      // Overall status (same rule as Home's cards); when the figures failed to load it is Data unavailable.
+      const overall = clientStatusFromPacing(p, why);
       return {
         id: c.id,
         name: c.name,
@@ -168,27 +173,28 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
         state,
         alerts: a?.total ?? 0,
         criticalAlerts: a?.critical ?? 0,
-        attention: (attention.get(c.id) ?? []).map((r) => r.label),
-        attentionTier: attentionTier(attention.get(c.id) ?? []),
+        attention: why.map((r) => r.label),
+        attentionTier: attentionTier(why),
+        status: overall.status,
+        issue: overall.issue,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
-          <p className="mt-1 text-sm text-text-2">{clients.length} client{clients.length === 1 ? "" : "s"} · spend and budget for this month so far</p>
-        </div>
-        <Link href="/clients?view=performance" className="text-sm font-medium text-brand-text hover:underline">Compare performance</Link>
-      </header>
+      <PageHeader
+        className="mb-0"
+        title="Clients"
+        meta={<span>{clients.length} client{clients.length === 1 ? "" : "s"} · this month so far</span>}
+        actions={<Link href="/clients?view=performance" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline md:min-h-9">Compare performance</Link>}
+      />
       <ClientDirectory
         clients={rows}
         initialLayout={parseLayout(jar.get(CLIENTS_VIEW_COOKIE)?.value)}
         initialFilter={initialFilter}
         actions={
           admin ? (
-            <DialogButton label="New Client" title="New client" description="Link its ad accounts afterwards from the client's Ad accounts page." defaultOpen={openNew} icon={<Plus className="h-4 w-4" aria-hidden />}>
+            <DialogButton label="New client" title="New client" description="Link its ad accounts afterwards from the client's Ad accounts page." defaultOpen={openNew} icon={<Plus className="h-4 w-4" aria-hidden />}>
               <NewClientForm managers={managers} />
             </DialogButton>
           ) : undefined
