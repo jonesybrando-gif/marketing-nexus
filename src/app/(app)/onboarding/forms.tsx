@@ -33,7 +33,7 @@ export function AutoRefresh({ everyMs = 4000, maxMinutes = 15 }: { everyMs?: num
   }, [router, everyMs, maxMinutes]);
   return stopped ? (
     <p className="text-xs text-text-3" role="status">
-      Still working. <button type="button" className="cursor-pointer text-brand-text hover:underline" onClick={() => router.refresh()}>Check again</button>
+      Still working. <button type="button" className="min-h-11 cursor-pointer text-brand-text hover:underline md:min-h-0" onClick={() => router.refresh()}>Check again</button>
     </p>
   ) : null;
 }
@@ -70,7 +70,7 @@ export function AccountPicker({ logins, unlinkedClients }: { logins: PickableLog
               <a className="font-medium underline" href={`/api/integrations/${l.slug}/connect?return=onboarding`}>Reconnect</a>
             </p>
           ) : l.accounts.length === 0 ? (
-            <p className="text-sm text-text-3">This login can&apos;t see any advertising accounts. Try connecting with a different login.</p>
+            <p className="text-sm text-text-2">This login can&apos;t see any advertising accounts. Try connecting with a different login.</p>
           ) : (
             <div className="flex max-h-[420px] flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
               {l.accounts.map((a) => {
@@ -82,9 +82,9 @@ export function AccountPicker({ logins, unlinkedClients }: { logins: PickableLog
                       <span className="font-medium">
                         {a.name} {a.isTestAccount && <Badge variant="info">Test account</Badge>}
                       </span>
-                      <span className="text-xs text-text-3">{[a.display, a.currency, a.timezone].filter(Boolean).join(" · ")}</span>
+                      <span className="type-small text-text-2">{[a.display, a.currency, a.timezone].filter(Boolean).join(" · ")}</span>
                       {a.statusNote && <span className="text-xs text-warning-ink">{a.statusNote}</span>}
-                      {a.trackedBy.length > 0 && <span className="text-xs text-text-3">Already tracked by {a.trackedBy.join(", ")}.</span>}
+                      {a.trackedBy.length > 0 && <span className="type-small text-text-2">Already tracked by {a.trackedBy.join(", ")}.</span>}
                     </span>
                   </label>
                 );
@@ -121,7 +121,7 @@ export function AccountPicker({ logins, unlinkedClients }: { logins: PickableLog
                 className="sm:w-80"
                 aria-describedby="onb-name-hint"
               />
-              <p id="onb-name-hint" className="text-xs text-text-3">From the account name. Change it to what your team calls this client.</p>
+              <p id="onb-name-hint" className="type-small text-text-2">Change it to what your team calls this client.</p>
             </div>
           )}
           {pick.login.platform === "GOOGLE_ADS" && (
@@ -135,12 +135,12 @@ export function AccountPicker({ logins, unlinkedClients }: { logins: PickableLog
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending || !pick || (target === "new" && !name.trim())}>
+        <Button type="submit" className="max-md:min-h-11" disabled={pending || !pick || (target === "new" && !name.trim())}>
           {pending ? "Setting up…" : target === "new" ? "Create client" : "Link account"}
         </Button>
         {state?.error && <p className="text-sm text-critical-ink" role="alert">{state.error}</p>}
       </div>
-      <p className="text-xs text-text-3">About 13 months of history imports in the background. You can link more accounts to this client later.</p>
+      <p className="type-small text-text-2">History imports in the background. You can link more accounts later.</p>
     </form>
   );
 }
@@ -173,12 +173,12 @@ export function BudgetForm({ clientId, currency, monthLabel, suggestion }: { cli
           className="sm:w-56"
           aria-describedby="onb-amount-hint"
         />
-        <p id="onb-amount-hint" className="text-xs text-text-3">
-          {suggestion ? suggestion.note : "No spend from last month yet to suggest a figure."} Starts with {monthLabel} and repeats each month. Fine-tune it on the client&apos;s Budgets tab.
+        <p id="onb-amount-hint" className="type-small text-text-2">
+          {suggestion ? `${suggestion.note} ` : ""}Repeats each month from {monthLabel}. Change it anytime on Budgets.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending || !amount.trim()}>{pending ? "Saving…" : "Save budget"}</Button>
+        <Button type="submit" className="max-md:min-h-11" disabled={pending || !amount.trim()}>{pending ? "Saving…" : "Save budget"}</Button>
         {state?.error && <p className="text-sm text-critical-ink" role="alert">{state.error}</p>}
       </div>
     </form>
