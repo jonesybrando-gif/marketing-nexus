@@ -66,6 +66,11 @@ export function useDrawerClose(): () => void {
 }
 const noop = () => {};
 
+/** For panels opened another way (e.g. a client tab's setup panel): lets forms inside call useDrawerClose(). */
+export function DrawerCloseProvider({ close, children }: { close: () => void; children: ReactNode }) {
+  return <DrawerContext.Provider value={{ close }}>{children}</DrawerContext.Provider>;
+}
+
 /**
  * A button that opens a secondary task in a DrawerPanel ("Add keywords",
  * "Tracking settings"). The content mounts when opened, so forms start fresh.

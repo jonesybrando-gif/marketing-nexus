@@ -24,7 +24,7 @@ function Status({ state }: { state: { ok?: string; errors?: string[] } | undefin
 }
 
 /** Client setup: domain plus the defaults that pre-fill the add panel. Never blocks adding keywords. */
-export function RankProjectForm({ clientId, domain, location, device, isNew }: { clientId: string; domain?: string; location: PickedLocation; device: RankDeviceSetting; isNew: boolean }) {
+export function RankProjectForm({ clientId, domain, location, device, isNew, stacked = false }: { clientId: string; domain?: string; location: PickedLocation; device: RankDeviceSetting; isNew: boolean; /** One column (in a side panel). */ stacked?: boolean }) {
   const close = useDrawerClose();
   // Saved: the page refreshes behind the drawer (and may replace this form), so confirm with a toast
   // straight from the action and close the drawer.
@@ -39,7 +39,7 @@ export function RankProjectForm({ clientId, domain, location, device, isNew }: {
   const form = useFormSubmit(action);
   return (
     <form {...form} className="flex flex-col gap-3">
-      <div className={isNew ? "grid gap-3 md:grid-cols-[1fr_1.3fr_auto]" : "flex flex-col gap-3"}>
+      <div className={isNew && !stacked ? "grid gap-3 md:grid-cols-[1fr_1.3fr_auto]" : "flex flex-col gap-3"}>
         <div className="flex flex-col gap-1">
           <Label htmlFor="rank-domain">Website domain</Label>
           <Input id="rank-domain" name="domain" placeholder="example.com" defaultValue={domain} required />

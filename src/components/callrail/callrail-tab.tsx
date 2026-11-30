@@ -13,7 +13,10 @@ import { SectionSkeleton } from "@/components/ui/skeleton";
 import { Disclosure } from "@/components/ui/disclosure";
 import { InfoTip } from "@/components/ui/info-tip";
 import { DashboardGrid } from "@/components/dashboards/dashboard-grid";
-import { NotConnected } from "@/components/channel/parts";
+import type { SessionUser } from "@/lib/access";
+import { sourceEmptyKind } from "@/lib/source-state";
+import { SourceSetupState } from "@/components/client-setup/source-setup";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SubNav } from "@/components/reports/sub-nav";
 import { callLead } from "@/lib/callrail-lead";
 
@@ -94,6 +97,10 @@ export interface CallRailTabProps {
   /** ?calls=: overview (default), log, sources or more. */
   sub?: string;
   subHref?: (v: CallsView) => string;
+  /** For the setup state: who's looking (admins can connect), the client's name and whether ?setup=callrail asked for the panel. */
+  user: SessionUser;
+  clientName: string;
+  setupOpen?: boolean;
 }
 
 export function CallRailTab(props: CallRailTabProps) {
@@ -104,19 +111,16 @@ export function CallRailTab(props: CallRailTabProps) {
   );
 }
 
-async function CallRailContent({ clientId, currency, today, range, cmpRange, compareMode, canEdit, staff, sub, subHref }: CallRailTabProps) {
+async function CallRailContent({ clientId, currency, today, range, cmpRange, compareMode, staff, sub, subHref, user, clientName, setupOpen }: CallRailTabProps) {
   const [linked, companies] = await Promise.all([
     linkedSources(clientId),
-    prisma.dataAsset.findMany({ where: { clientId, kind: "CALLRAIL_COMPANY" }, select: { name: true, dataCompleteThrough: true }, orderBy: { name: "asc" } }),
+    prisma.dataAsset.findMany({ where: { clientId, kind: "CALLRAIL_COMPANY" }, select: { name: true, status: true, lastError: true, lastSuccessfulSyncAt: true, dataCompleteThrough: true }, orderBy: { name: "asc" } }),
   ]);
-  if (!linked.includes("callrail") || companies.length === 0) {
-    return (
-      <NotConnected
-        title="CallRail isn't connected"
-        body={staff ? "Link this client's CallRail company to see calls, sources and the call log." : "Call tracking isn't set up for your reporting yet. Your agency can connect it."}
-        actions={staff ? [{ href: "/integrations", label: canEdit ? "Connect CallRail" : "Open connections", primary: canEdit }] : []}
-      />
-    );
+  // Not connected, importing for the first time, or stopped before any data: one state with one action,
+  // never empty call charts (a company that hasn't synced yet isn't "0 calls").
+  const empty = linked.includes("callrail") ? sourceEmptyKind(companies) : "not-connected";
+  if (empty) {
+    return <SourceSetupState kind="CALLRAIL_COMPANY" state={empty} clientId={clientId} clientName={clientName} user={user} setupOpen={setupOpen} error={companies.find((c) => c.lastError)?.lastError} />;
   }
 
   const view = parseCallsView(sub);
@@ -142,6 +146,16 @@ async function CallRailContent({ clientId, currency, today, range, cmpRange, com
   if (view === "overview") {
     const calls = now?.["callrail.calls"] ?? null;
     const answered = now?.["callrail.answered"] ?? null;
+    if (calls === 0 && !(before?.["callrail.calls"])) {
+      // Synced, but no calls in these dates (or the comparison): say so rather than draw empty charts.
+      return (
+        <div className="flex flex-col gap-4">
+          {nav}
+          {source}
+          <div className="card-frame"><EmptyState kind="no-activity" headingLevel={2} title="No calls in this date range" message="Try a longer date range." /></div>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col gap-4">
         {nav}

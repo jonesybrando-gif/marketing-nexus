@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { stopTrackingAction } from "./actions";
 import { InfoTip } from "@/components/ui/info-tip";
 import { RemoveAccountButton, StopTrackingButton } from "./forms";
+import { isClientTab, safeClientReturn } from "@/lib/client-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,8 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
   const back = clientBackHref(id, sp, "settings");
   const user = await requireClientEdit(id);
   const admin = user.role === "AGENCY_ADMIN";
+  // Opened from one of the client's tabs (e.g. Advertising): connecting and linking return to that tab.
+  const returnTo = sp.tab && isClientTab(sp.tab) && sp.tab !== "report" ? safeClientReturn(`/clients/${id}?tab=${sp.tab}`, id) : null;
   const [client, accounts, connections, stopped] = await Promise.all([
     prisma.client.findUniqueOrThrow({ where: { id }, select: { name: true } }),
     prisma.adAccount.findMany({ where: { clientId: id, status: { not: "DISCONNECTED" } }, include: { connection: { select: { status: true } } }, orderBy: { name: "asc" } }),
@@ -105,11 +108,12 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
                   <p className="text-xs text-text-2">Coming soon: not available to connect yet. See <Link className="underline" href={`/integrations/${slug}`}>Connections</Link>.</p>
                 ) : (
                   <div className="flex flex-wrap items-end gap-3">
-                    <a href={`/api/integrations/${slug}/connect?client=${id}`} className={buttonVariants()}>
+                    <a href={`/api/integrations/${slug}/connect?client=${id}${returnTo ? `&back=${encodeURIComponent(returnTo)}` : ""}`} className={buttonVariants()}>
                       {linked.length ? "Change account" : `Connect ${PLATFORM_LABEL[s.via]}`}
                     </a>
                     {logins.length > 0 && (
                       <form action={`/clients/${id}/accounts/${slug}`} method="get" className="flex flex-wrap items-center gap-2">
+                        {returnTo && <input type="hidden" name="back" value={returnTo} />}
                         <Select name="connection" aria-label="Use a login you've already connected" className="w-64" defaultValue={logins[0].id}>
                           {logins.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                         </Select>

@@ -9,16 +9,22 @@ import { formatMoney } from "@/lib/money";
 import { displayCampaignName } from "@/lib/campaign-name";
 import { BudgetPacingTable, type CampaignBudgetLine } from "../budget-pacing-table";
 import { monthLabel } from "../budgets-view";
+import { monthBounds } from "@/lib/pacing/dates";
+import { budgetSetupState } from "@/lib/budget-setup";
+import { Banner } from "@/components/ui/banner";
+import { InfoTip } from "@/components/ui/info-tip";
+import { SetupDrawer } from "@/components/client-setup/setup-panel";
+import { NewBudgetForm } from "./budgets/forms";
 
 /**
  * This client's budgets for the calendar month: the overview (budget, spent,
  * remaining and the pacing bar), then one row per account with inline budget
  * edits. Budgets always use the calendar month, whatever range the page shows.
  */
-export async function ClientBudgetTable({ clientId, user, canEdit, range }: { clientId: string; user: SessionUser; canEdit: boolean; range?: { from: string; to: string } }) {
+export async function ClientBudgetTable({ clientId, user, canEdit, range, setupOpen = false }: { clientId: string; user: SessionUser; canEdit: boolean; range?: { from: string; to: string }; /** ?setup=budget asked for the budget form. */ setupOpen?: boolean }) {
   const [agency, client] = await Promise.all([
     prisma.agency.findUniqueOrThrow({ where: { id: user.agencyId }, select: { defaultTimezone: true } }),
-    prisma.client.findUniqueOrThrow({ where: { id: clientId }, select: { currency: true, accounts: { select: { id: true, name: true, platform: true } } } }),
+    prisma.client.findUniqueOrThrow({ where: { id: clientId }, select: { currency: true, timezone: true, accounts: { select: { id: true, name: true, platform: true, campaigns: { where: { excludedAt: null }, select: { id: true, name: true } } } } } }),
   ]);
   const month = resolveMonth(undefined, todayInTimeZone(agency.defaultTimezone));
   const where = { id: clientId, agencyId: user.agencyId, archivedAt: null };
@@ -75,20 +81,76 @@ export async function ClientBudgetTable({ clientId, user, canEdit, range }: { cl
   }
   const fullMonth = !range || (range.from === month.start && range.to >= month.start && range.to <= month.end && range.to.slice(0, 7) === month.key);
   const rangeNote = fullMonth ? null : `Budgets use the calendar month (${m.label}), not the page's date range.`;
+
+  // No budget, some accounts without one, or all set (brief: client refinement, section 4). Presentation
+  // only: the rows, figures and forecasts are the pacing engine's, unchanged.
+  const setup = budgetSetupState(rows, pacing[0]?.rows ?? []);
+  // The form the Budgets page uses, in a panel, with this client and (when only one account still needs a
+  // budget, or there's only one) that account already chosen. Periods follow the client's month, as on that page.
+  const own = monthBounds(todayInTimeZone(client.timezone));
+  const form = canEdit ? (
+    <SetupDrawer panel="budget" label={setup.state === "partial" ? "Set remaining budgets" : "Set budget"} title="Set a monthly budget" defaultOpen={setupOpen && setup.state !== "full"} className={setup.state === "none" ? "self-start" : undefined}>
+      <NewBudgetForm
+        clientId={clientId}
+        accounts={client.accounts.map((a) => ({ id: a.id, label: `${PLATFORM_LABEL[a.platform as PlatformKey]} · ${a.name}` }))}
+        campaigns={client.accounts.flatMap((a) => a.campaigns.map((c) => ({ id: c.id, label: `${PLATFORM_LABEL[a.platform as PlatformKey]} · ${c.name}` })))}
+        defaultStart={own.start}
+        defaultEnd={own.end}
+        defaultAccount={setup.unbudgetedAccountIds[0]}
+        inPanel
+      />
+    </SetupDrawer>
+  ) : null;
+  const table = (withOverview: boolean) => (
+    <BudgetPacingTable
+      rows={rows}
+      month={m}
+      months={[m]}
+      editable={{ [clientId]: canEdit }}
+      variant="client"
+      accountNames={Object.fromEntries(client.accounts.map((a) => [a.id, a.name]))}
+      overview={withOverview ? { currency: client.currency, rangeNote, notes } : undefined}
+      platformSpend={platformSpend}
+      campaignBudgets={campaignBudgets}
+    />
+  );
+
+  if (setup.state === "none") {
+    // One heading, one sentence, this month's real ad spend and one action; no empty budget or forecast panels.
+    return (
+      <section aria-labelledby="budget-setup-title" className="flex flex-col gap-3">
+        <div className="card-frame card-pad flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="budget-setup-title" className="type-section-title text-text">Set your monthly budget</h2>
+            <p className="type-body text-text-2">Track advertising spend and know whether you&apos;re on pace to meet your budget.</p>
+          </div>
+          <p className="flex flex-wrap items-center gap-1 type-body text-text">
+            {setup.spendMinor !== null ? (
+              <>Advertising spend this month: <span className="font-semibold tabular">{fmt(setup.spendMinor)}</span></>
+            ) : client.accounts.length === 0 ? (
+              <span className="text-text-2">No advertising accounts linked yet.</span>
+            ) : (
+              <span className="text-text-2">Advertising spend this month: not available yet.</span>
+            )}
+            {setup.spendMinor !== null && <InfoTip label="About this figure" text={`${m.label}, from synced ad spend${setup.asOf ? ` through ${setup.asOf}` : ""}. Budgets use the calendar month, not the page's date range.`} />}
+          </p>
+          {form ?? <p className="type-small text-text-3">Someone who manages this client can set a budget.</p>}
+        </div>
+        {/* Spend by account, each marked "No budget set" (with inline set-up for those who can). */}
+        {rows.length > 0 && table(false)}
+      </section>
+    );
+  }
+
   return (
     <section aria-label={`${m.label} budgets`} className="flex flex-col gap-2">
       <h2 className="text-base font-semibold">{m.label}</h2>
-      <BudgetPacingTable
-        rows={rows}
-        month={m}
-        months={[m]}
-        editable={{ [clientId]: canEdit }}
-        variant="client"
-        accountNames={Object.fromEntries(client.accounts.map((a) => [a.id, a.name]))}
-        overview={{ currency: client.currency, rangeNote, notes }}
-        platformSpend={platformSpend}
-        campaignBudgets={campaignBudgets}
-      />
+      {setup.state === "partial" && (
+        <Banner tone="warning" role="status" action={form}>
+          <span className="font-medium">{setup.unbudgetedAccountIds.length} advertising account{setup.unbudgetedAccountIds.length === 1 ? "" : "s"} still need{setup.unbudgetedAccountIds.length === 1 ? "s" : ""} a budget.</span>
+        </Banner>
+      )}
+      {table(true)}
     </section>
   );
 }

@@ -91,7 +91,10 @@ export const RENAMED_PAGE_ALIASES: { href: string; label: string; hint: string }
 /** Former client tab names, for the per-client search entries ("Summit HVAC — Paid Media"). */
 export const CLIENT_TAB_ALIASES: { tab: string; label: string; old?: string }[] = [
   { tab: "paid", label: "Advertising", old: "Paid Media" },
-  { tab: "analytics", label: "Website Traffic", old: "Analytics" },
+  { tab: "analytics", label: "Google Analytics", old: "Website Traffic" },
+  { tab: "analytics", label: "Google Analytics", old: "Analytics" },
+  { tab: "gsc", label: "Google Search Console", old: "SEO" },
+  { tab: "rankings", label: "Keyword Rankings" },
   { tab: "insights", label: "Insights", old: "AI Insights" },
-  { tab: "audit", label: "Website Health", old: "Site Audit" },
+  { tab: "audit", label: "Site Audits", old: "Website Health" },
 ];
