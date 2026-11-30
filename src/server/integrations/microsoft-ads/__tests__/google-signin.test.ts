@@ -244,6 +244,28 @@ describe.skipIf(!hasDb)("Google sign-in routes (database, mocked Google and Micr
     expect(new URL((await call(mine.state)).headers.get("location")!).searchParams.get("error")).toBe("OAuth state does not match this browser session");
   });
 
+  it("from a client: lands on that client's account picker and keeps the tab to return to", async () => {
+    const client = await prisma.client.create({ data: { agencyId, name: "Arctic Compressor", currency: "USD", timezone: "America/Chicago" } });
+    const back = `/clients/${client.id}?tab=paid`;
+    const started = await start(`?client=${client.id}&back=${encodeURIComponent(back)}`);
+    const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
+    const nonce = started.cookies.get("pm_oauth_nonce")!.value;
+    vi.stubGlobal("fetch", async (url: string) => (String(url) === "https://oauth2.googleapis.com/token" ? json({ access_token: "ya29.A", refresh_token: "1//R", expires_in: 3599 }) : msOk(String(url))));
+    const { GET } = await import("@/app/api/integrations/microsoft-ads/google/callback/route");
+    const res = await GET(new NextRequest(`https://app.example.test/api/integrations/microsoft-ads/google/callback?code=CODE&state=${encodeURIComponent(state)}`, { headers: { cookie: `pm_oauth_nonce=${nonce}` } }));
+    const conn = await prisma.platformConnection.findFirstOrThrow({ where: { agencyId, label: "Microsoft Ads — Arctic Compressor (Google sign-in)" } });
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.pathname).toBe(`/clients/${client.id}/accounts/microsoft-ads`);
+    expect(loc.searchParams.get("connection")).toBe(conn.id);
+    expect(loc.searchParams.get("back")).toBe(back);
+    // A failure returns to the client's tab, not Connections.
+    const s2 = await start(`?client=${client.id}&back=${encodeURIComponent(back)}`);
+    const cancelled = await GET(new NextRequest(`https://app.example.test/api/integrations/microsoft-ads/google/callback?error=access_denied&state=${encodeURIComponent(new URL(s2.headers.get("location")!).searchParams.get("state")!)}`));
+    const lost = new URL(cancelled.headers.get("location")!);
+    expect(lost.pathname + "?tab=" + lost.searchParams.get("tab")).toBe(back);
+    expect(lost.searchParams.get("error")).toBe("Google sign-in for Microsoft Ads was cancelled");
+  });
+
   it("callback: cancelling at Google says so", async () => {
     const { GET } = await import("@/app/api/integrations/microsoft-ads/google/callback/route");
     const res = await GET(new NextRequest("https://app.example.test/api/integrations/microsoft-ads/google/callback?error=access_denied"));
