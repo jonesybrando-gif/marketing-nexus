@@ -188,7 +188,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
       )}
 
       {latest && (
-        <Disclosure summary="All issues" hint={`${view.issues.length} issue type${view.issues.length === 1 ? "" : "s"}, how to fix each and pages affected`}>
+        <Disclosure summary="All issues" hint={`${view.issues.length} type${view.issues.length === 1 ? "" : "s"}`}>
           <Card className="mt-2">
             <CardContent className="pt-5">
               {latest.detailPrunedAt && <p className="mb-2 text-xs text-text-3">Example pages are kept for the last 6 crawls.</p>}
@@ -199,7 +199,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
       )}
 
       {(latest || staff) && (
-        <Disclosure summary="Score history and crawl details" hint={latest ? `up to ${config.maxPages.toLocaleString("en-US")} pages per crawl` : undefined}>
+        <Disclosure summary="Score history" hint="and crawl costs">
           <Card className="mt-2">
             <CardContent className="flex flex-col gap-3 pt-5">
               {latest && (

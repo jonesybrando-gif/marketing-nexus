@@ -233,8 +233,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const askAdmin = staff && !admin && view === "paid" && client.accounts.length === 0 ? await adminNames(user.agencyId) : "";
   // Beside a setup action Share is secondary (outline); on phones it then moves into More, so the row fits.
   const shareButton = (
-    <Link href={keep(`${base}/share`)} className={buttonVariants({ variant: primary === "share" ? "default" : "outline", className: cn("max-md:min-h-11", primary !== "share" && "max-md:hidden") })}>
-      <Share2 className="h-4 w-4" aria-hidden /> Share
+    <Link href={keep(`${base}/share`)} className={buttonVariants({ variant: primary === "share" ? "default" : "outline", className: cn("max-md:min-h-11", primary !== "share" && "max-md:hidden max-xl:px-3") })}>
+      <Share2 className="h-4 w-4" aria-hidden /> <span className={primary === "share" ? undefined : "max-xl:sr-only"}>Share</span>
     </Link>
   );
   const setupHref = (t: TabKey, panel: SetupPanel) => tabHref(t, { setup: panel });
@@ -255,7 +255,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {(f) => (f.summary.unapprovedDraft && f.summary.shownToClient ? (
           <>
             <Link href={`${tabHref("report")}#report-summary`} className={buttonVariants({ className: "max-md:min-h-11" })}><CheckCircle2 className="h-4 w-4" aria-hidden /> Review</Link>
-            <Link href={keep(`${base}/share`)} className={buttonVariants({ variant: "outline", className: "max-md:hidden" })}><Share2 className="h-4 w-4" aria-hidden /> Share</Link>
+            <Link href={keep(`${base}/share`)} className={buttonVariants({ variant: "outline", className: "max-md:hidden max-xl:px-3" })}><Share2 className="h-4 w-4" aria-hidden /> <span className="max-xl:sr-only">Share</span></Link>
           </>
         ) : shareButton)}
       </WithFacts>
@@ -266,9 +266,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     <Link
       href={tabHref("settings")}
       aria-current={view === "settings" ? "page" : undefined}
-      className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: "max-md:min-h-11 max-md:min-w-11 max-md:px-3" })}
+      className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: cn("max-md:min-h-11 max-md:min-w-11 max-md:px-3", primary !== "share" && "max-xl:px-3") })}
     >
-      <Settings className="h-4 w-4" aria-hidden /> <span className="max-md:sr-only">Settings</span>
+      <Settings className="h-4 w-4" aria-hidden /> <span className={primary !== "share" ? "max-xl:sr-only" : "max-md:sr-only"}>Settings</span>
     </Link>
   );
 
