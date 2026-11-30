@@ -63,6 +63,16 @@ describe("buildSimpleRows", () => {
     expect(rows[0]).toMatchObject({ budgetMinor: 500000, spendMinor: 195000, edit: null });
     expect(rows[0].editNote).toMatch(/more than one budget/);
   });
+  it("lists the budget lines behind a row (account breakdown), without changing its totals", () => {
+    const [r] = buildSimpleRows([line({ label: "Brakes" }), line({ key: "b2", label: "Tires", level: "CAMPAIGNS", accountIds: ["a1"], budgetMinor: 100000, spendMinor: 50000 }), line({ key: "unbudgeted:a1", level: "UNBUDGETED", budgetMinor: null, spendMinor: 7000 })], () => 0.5);
+    expect(r).toMatchObject({ budgetMinor: 500000, spendMinor: 195000 });
+    expect(r.parts).toEqual([
+      { key: "b1", label: "Brakes", platforms: ["GOOGLE_ADS"], level: "ACCOUNT", budgetMinor: 400000, spendMinor: 145000 },
+      { key: "b2", label: "Tires", platforms: ["GOOGLE_ADS"], level: "CAMPAIGNS", budgetMinor: 100000, spendMinor: 50000 },
+      { key: "unbudgeted:a1", label: "unbudgeted:a1", platforms: ["GOOGLE_ADS"], level: "UNBUDGETED", budgetMinor: null, spendMinor: 7000 },
+    ]);
+    expect(buildSimpleRows([line({})], () => 0.5)[0].parts).toBeUndefined();
+  });
   it("keeps unbudgeted spend out of Budget Used but flags it", () => {
     const rows = buildSimpleRows([line({}), line({ key: "unbudgeted:a2", level: "UNBUDGETED", accountIds: ["a2"], budgetMinor: null, spendMinor: 9999 })], () => 0.5);
     expect(rows[0].spendMinor).toBe(145000);

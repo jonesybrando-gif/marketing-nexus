@@ -20,6 +20,7 @@ function toLine(r: PacingRow): LineInput {
   const notConnected = r.level === "UNBUDGETED" ? isNotConnected("ACCOUNT", r.accounts) : r.notConnected;
   return {
     key: r.key,
+    label: r.label,
     clientId: r.clientId,
     clientName: r.clientName,
     level: r.level,
