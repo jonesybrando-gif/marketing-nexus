@@ -327,7 +327,7 @@ export function ClientDirectory({ clients, initialLayout, initialQuery, actions 
                     </td>
                     <td className="px-3 py-3"><span className="flex min-h-11 items-center"><Status c={c} /></span></td>
                     <td className="px-3 py-3"><span className="flex min-h-11 items-center">{c.issues.length ? <Issues c={c} className="py-1.5" /> : <span className="text-xs text-text-3">—</span>}</span></td>
-                    <td className="py-3 pr-3"><span className="flex min-h-11 items-center"><RowChevron /></span></td>
+                    <td className="py-3 pr-3"><Link href={`/clients/${c.id}`} aria-label={`Open ${c.name}`} className="relative z-10 flex min-h-11 min-w-9 items-center justify-center rounded-md text-text-3 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"><RowChevron /></Link></td>
                   </tr>
                 ))}
               </tbody>

@@ -40,7 +40,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/clients?view=issues&owner=me", label: "Assigned to me", kind: "Page" as const, hint: "Client Overview: Issues", searchOnly: true },
         // Former names (Home, Clients, Action Center, Alerts, ...) still find their new place.
         ...RENAMED_PAGE_ALIASES.filter((a) => admin || !a.href.startsWith("/settings")).map((a) => ({ ...a, kind: "Page" as const, searchOnly: true })),
-        { href: "/clients?view=performance", label: "Client performance", kind: "Page" as const, hint: "Clients" },
+        { href: "/clients?view=performance", label: "Compare performance", kind: "Page" as const, hint: "Client Overview" },
+        { href: "/clients?briefing=1", label: "Daily briefing", kind: "Page" as const, hint: "Client Overview" },
+        { href: "/clients?month=1", label: "This month", kind: "Page" as const, hint: "Results, budget health and exports" },
+        ...(admin ? [{ href: "/onboarding", label: "Setup checklist", kind: "Page" as const, hint: "Guided setup" }] : []),
         { href: "/clients?view=manage", label: "Manage clients", kind: "Page" as const, hint: "Clients" },
         ...(admin
           ? [

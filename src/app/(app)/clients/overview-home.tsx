@@ -56,12 +56,11 @@ export async function OverviewReminders({ user, clientCount }: { user: SessionUs
       </section>
     ) : null;
   }
-  const showChecklist = checklist && !checklist.dismissed;
+  // The setup checklist isn't shown here once there are clients (Brandon, Nov 30); it stays in guided setup (/onboarding).
   return (
     // One banner: each reminder that applies is a row inside it (their own frames are dropped).
     <div role="region" aria-label="Reminders" className="card-frame flex flex-col gap-px overflow-hidden bg-border empty:hidden [&>*]:rounded-none! [&>*]:border-0! [&>*]:shadow-none!">
       <BudgetRolloverBanner user={user} />
-      {showChecklist && <SetupChecklist steps={checklist.steps} compact />}
     </div>
   );
 }
@@ -77,6 +76,8 @@ export async function OverviewBriefing({ user }: { user: SessionUser }) {
   return (
     <BriefingDrawer
       initial={briefing}
+      defaultOpen
+      hideButton
       today={todayInTimeZone(agency.defaultTimezone)}
       aiReady={aiConfigured()}
       admin={user.role === "AGENCY_ADMIN"}
