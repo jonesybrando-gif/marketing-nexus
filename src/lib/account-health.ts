@@ -14,3 +14,14 @@ export function isAccountDisconnected(a: { status: string; connectionId?: string
 export function isAccountRetired(a: { status: string; connectionId?: string | null; isDemo?: boolean }): boolean {
   return !a.isDemo && !a.connectionId && a.status === "DISCONNECTED";
 }
+
+/**
+ * The status to show for a linked ad account on the client's Ad accounts page:
+ * the account's own problem (NEEDS_REAUTH, PENDING_APPROVAL) wins over a
+ * healthy login, so an account that lost access never reads "Syncing".
+ * Otherwise the login's status, then the account's.
+ */
+export function accountDisplayStatus(account: string, connection?: string | null): string {
+  if (account === "NEEDS_REAUTH" || account === "PENDING_APPROVAL") return account;
+  return connection ?? account;
+}

@@ -14,7 +14,7 @@ import { setReportFirstViewAction } from "@/server/dashboards/report-actions";
 import { REPORT_VIEW_LABEL, REPORT_VIEWS, type ReportView } from "@/lib/report-view";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input, Label } from "@/components/ui/input";
+import { Input, Label, Select } from "@/components/ui/input";
 import { cn } from "@/components/ui/cn";
 import type { AdSlots } from "./widget-view";
 import { WidgetLibrary, type LibraryTab, type WidgetDraft } from "./widget-library";
@@ -500,10 +500,10 @@ export function ReportEditor({
           <div className="flex flex-wrap items-end gap-2 lg:hidden">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <Label htmlFor="report-section-picker">Section</Label>
-              <select id="report-section-picker" value={selected} onChange={(e) => select(e.target.value)} className="h-11 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text">
+              <Select id="report-section-picker" value={selected} onChange={(e) => select(e.target.value)} className="h-11">
                 {summary && <option value="summary">Performance Summary</option>}
                 {layout.sections.map((s, i) => <option key={s.id} value={s.id}>{`${i + 1}. ${s.title || SECTION_TYPE[s.type].title}`}</option>)}
-              </select>
+              </Select>
             </div>
           </div>
           {selected === "summary" ? summaryBlock : current ? sectionBlock(current) : null}
@@ -545,9 +545,9 @@ export function ReportEditor({
           <span className="ml-auto flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-xs text-text-2">
               Clients open on
-              <select value={firstView} onChange={(e) => setFirstView(e.target.value as ReportView)} className="h-8 rounded-md border border-border bg-surface px-2 text-sm text-text max-lg:h-11">
+              <Select value={firstView} onChange={(e) => setFirstView(e.target.value as ReportView)} className="h-8 w-auto max-lg:h-11">
                 {REPORT_VIEWS.map((v) => <option key={v} value={v}>{REPORT_VIEW_LABEL[v]}</option>)}
-              </select>
+              </Select>
             </label>
             <Button type="button" variant="ghost" size="sm" className="hidden lg:inline-flex" aria-pressed={wide} onClick={() => { setWide(!wide); setDrawer(false); }} title={wide ? "Show the Sections and Settings panels" : "Hide the side panels to see the whole report"}>
               {wide ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />} {wide ? "Show panels" : "Full width"}

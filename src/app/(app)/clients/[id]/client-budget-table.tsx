@@ -2,7 +2,6 @@ import { prisma } from "@/server/db";
 import { loadBudgetPacingRows, resolveMonth } from "@/server/budget-pacing";
 import type { SessionUser } from "@/lib/access";
 import { todayInTimeZone } from "@/lib/pacing/dates";
-import { formatDate } from "@/lib/time";
 import { getClientPerformance } from "@/server/reporting";
 import { loadPacing } from "@/server/pacing-service";
 import { PLATFORM_LABEL, type PlatformKey } from "@/lib/platforms";

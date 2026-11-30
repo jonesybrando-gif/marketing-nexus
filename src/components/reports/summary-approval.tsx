@@ -11,7 +11,13 @@ import { Button } from "@/components/ui/button";
  * until then clients see the summary built directly from the figures.
  */
 export function SummaryApproval({ clientId, insightId, approved }: { clientId: string; insightId: string; approved: boolean }) {
-  const [state, act, pending] = useActionState<ApprovalState, FormData>(approveSummaryAction.bind(null, clientId, insightId), undefined);
+  const [state, act, pending] = useActionState<ApprovalState, FormData>(async (prev, form) => {
+    const result = await approveSummaryAction(clientId, insightId, prev, form);
+    // A full reload once it's saved: the in-place refresh of this streamed page sometimes never finished,
+    // leaving "Approving…" on screen although the approval was saved (seen on main too).
+    if (!result?.error) window.location.reload();
+    return result;
+  }, undefined);
   return (
     <form action={act} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
       <input type="hidden" name="approve" value={approved ? "0" : "1"} />

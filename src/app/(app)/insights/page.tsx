@@ -321,8 +321,11 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
             <>
               {/* Collapsed: severity, who it's about and (only when late) the due date. Owner and the rest are in the details. */}
               <span className={`font-semibold ${sev.cls}`}>{sev.label}</span>
-              <span aria-hidden>·</span>
-              {single && client ? <Link href={`/clients/${client.id}`} className="relative py-1 font-medium text-text hover:underline">{client.name}</Link> : <span className="font-medium text-text">{clientText}</span>}
+              {/* The dot travels with the client, so a wrapped line never ends in a lone "·". */}
+              <span className="min-w-0">
+                <span aria-hidden className="mr-1.5">·</span>
+                {single && client ? <Link href={`/clients/${client.id}`} className="relative py-1 font-medium text-text hover:underline">{client.name}</Link> : <span className="font-medium text-text">{clientText}</span>}
+              </span>
               {overdue && <span className="font-medium text-critical-ink">· {dueLabel(due!, dueAlert.today, dueAlert.workflow)}</span>}
             </>
           }
