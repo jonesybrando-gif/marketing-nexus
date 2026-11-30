@@ -53,6 +53,17 @@ describe("automatic executive summary", () => {
   });
 });
 
+describe("automatic summary opening", () => {
+  it("keeps the demo-data note with the headline instead of opening on the note alone", async () => {
+    const { autoExecutiveSummary: summary } = await import("../exec-summary");
+    const demo = summary({ ...base, isDemo: true });
+    expect(demo.takeaway.startsWith("These figures are illustrative demo data. ")).toBe(true);
+    expect(demo.takeaway.length).toBeGreaterThan("These figures are illustrative demo data. ".length + 10);
+    // Without demo data the opening is the headline sentence, as before.
+    expect(summary(base).takeaway).toBe(demo.takeaway.replace("These figures are illustrative demo data. ", ""));
+  });
+});
+
 describe("three-question summary", () => {
   const s = { takeaway: "You got 42 leads, 8 more than last month.", happened: "Spend was $5,750 <about the same> & leads rose.", meaning: "Leads are getting cheaper.", recommendations: ["Move budget.", "Fix tracking.", "Test a new ad.", "Fourth."], nextSteps: ["We'll move budget."] };
 

@@ -159,7 +159,12 @@ export function autoChannelUpdates(i: AiContextInput): ChannelUpdate[] {
 export function autoExecutiveSummary(i: AiContextInput): ExecutiveSummaryContent {
   const { working, notWorking, recommendations, nextSteps } = analyzePerformance(i);
   const paras = autoOverview(i).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  const [takeaway, rest] = splitFirstSentence(paras[0] ?? "");
+  // Demo data: the disclaimer stays with the opening, which still says what happened.
+  const DEMO = "These figures are illustrative demo data.";
+  const first = paras[0] ?? "";
+  const demo = first.startsWith(DEMO) && first.length > DEMO.length;
+  const [lead, rest] = splitFirstSentence(demo ? first.slice(DEMO.length) : first);
+  const takeaway = demo ? `${DEMO} ${lead}` : lead;
   const findings = [notWorking[0], working[0]].filter((x): x is string => !!x);
   return {
     takeaway,
