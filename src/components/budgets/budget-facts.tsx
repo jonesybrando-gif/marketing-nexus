@@ -68,9 +68,10 @@ interface Fact { k: string; v: ReactNode; note?: ReactNode; tone?: string; info?
 
 function Group({ title, hint, facts, big, dashed = false }: { title: string; hint?: string; facts: Fact[]; big: string; dashed?: boolean }) {
   return (
-    <section aria-label={hint ? `${title} (${hint.toLowerCase()})` : title} className={cn("min-w-0 rounded-lg border px-3 py-2.5", dashed ? "border-dashed border-border-strong" : "border-border bg-surface")}>
+    <section aria-label={hint ? `${title} (${hint.toLowerCase()})` : title} className={cn("@container min-w-0 rounded-lg border px-3 py-2.5", dashed ? "border-dashed border-border-strong" : "border-border bg-surface")}>
       <h4 className="type-th">{title}{hint && <span className="font-normal text-text-3"> · {hint}</span>}</h4>
-      <dl className="mt-1.5 grid grid-cols-3 gap-x-3 gap-y-2">
+      {/* Two figures per row in narrow boxes (phones), three when there is room. */}
+      <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-2 @[22rem]:grid-cols-3">
         {facts.map((f) => (
           <div key={f.k} className={cn("min-w-0", f.lead && "rounded-md bg-warning-bg px-2 py-1 -mx-1 -my-0.5")}>
             <dt className="flex items-start gap-1 text-xs leading-tight text-text-2">

@@ -7,6 +7,7 @@ import { useFormSubmit } from "@/components/use-form-submit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import { FilterDrawer } from "@/components/ui/filter-drawer";
 import { useConfirm, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { Label, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -195,19 +196,29 @@ export function RankTable({ clientId, rows, archived, defaultLocation }: { clien
     return p.length ? (p.reduce((a, b) => a + b, 0) / p.length).toFixed(1) : "—";
   };
 
+  const filters = (id: string) => (
+    <>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={id}>Location</Label>
+        <Select id={id} value={location} onChange={(e) => setLocation(e.target.value)} className="min-w-[220px]">
+          <option value="">All locations ({rows.length})</option>
+          {locations.map(([code, l]) => <option key={code} value={code}>{l.name} ({l.n})</option>)}
+        </Select>
+      </div>
+      <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-9">
+        <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group by location
+      </label>
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="rank-filter-location">Location</Label>
-          <Select id="rank-filter-location" value={location} onChange={(e) => setLocation(e.target.value)} className="min-w-[220px]">
-            <option value="">All locations ({rows.length})</option>
-            {locations.map(([code, l]) => <option key={code} value={code}>{l.name} ({l.n})</option>)}
-          </Select>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-9">
-          <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group by location
-        </label>
+        {/* Desktop: the filters inline. Phones: the same filters in the shared filter drawer. */}
+        <div className="hidden md:contents">{filters("rank-filter-location")}</div>
+        <FilterDrawer className="md:hidden" activeCount={(location ? 1 : 0) + (group ? 1 : 0)} onReset={() => { setLocation(""); setGroup(false); }}>
+          <div className="flex flex-col gap-3">{filters("rank-filter-location-m")}</div>
+        </FilterDrawer>
         <Button type="button" variant="outline" className="ml-auto min-h-11 md:hidden" aria-pressed={fullTable} onClick={() => setFullTable((v) => !v)}>
           {fullTable ? "Compact" : "Full table"}
         </Button>

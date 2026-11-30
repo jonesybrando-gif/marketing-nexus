@@ -75,7 +75,7 @@ export async function ClientBudgetTable({ clientId, user, canEdit, range }: { cl
     else if (sum !== r.budgetMinor) notes.push(`The platform budgets add up to ${fmt(sum)}, but the combined budget is ${fmt(r.budgetMinor)}.`);
   }
   const fullMonth = !range || (range.from === month.start && range.to >= month.start && range.to <= month.end && range.to.slice(0, 7) === month.key);
-  const rangeNote = fullMonth ? null : `Budgets follow the calendar month (${m.label}), so they don't change with the page's date range (${formatDate(range!.from)} to ${formatDate(range!.to)}).`;
+  const rangeNote = fullMonth ? null : `Budgets use the calendar month (${m.label}), not the page's date range.`;
   return (
     <section aria-label={`${m.label} budgets`} className="flex flex-col gap-2">
       <h2 className="text-base font-semibold">{m.label}</h2>

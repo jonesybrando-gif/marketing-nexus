@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useRef, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { useOverflows } from "@/components/ui/scroll-area";
 import { PlayCircle, Plug } from "lucide-react";
 import { formatMetric } from "@/lib/dashboards/metrics";
@@ -13,6 +13,7 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { SeriesChart } from "@/components/charts/series-chart";
 import { BreakdownBarChart, MetricPieChart } from "@/components/charts/breakdown-charts";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/components/ui/cn";
 import { TextContent } from "./text-content";
@@ -201,8 +202,30 @@ function LogFooter({ shown, total, noun }: { shown: number; total: number; noun:
 /** Recent calls, newest first, in the same columns as AgencyAnalytics' CallRail call table. */
 function CallLog({ rows, total, timeZone }: { rows: CallLogRow[]; total: number; timeZone: string | null }) {
   const withRecordings = rows.some((r) => r.recordingUrl);
+  // Phones: one compact row per call (caller, answered, time, source); the full table is one tap away.
+  const [full, setFull] = useState(false);
   return (
     <div className="flex flex-col">
+      <div className="flex justify-end px-4 pb-2 md:hidden">
+        <Button type="button" variant="outline" size="sm" className="min-h-11" aria-pressed={full} onClick={() => setFull((v) => !v)}>{full ? "Compact" : "Full table"}</Button>
+      </div>
+      {!full && (
+        <ul className="divide-y divide-border border-t border-border md:hidden">
+          {rows.map((r) => (
+            <li key={r.id} className="px-4 py-2.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 truncate font-medium">{r.callerName || "Unknown caller"}</span>
+                <span className="shrink-0 text-xs text-text-2">{r.status === "answered" ? "Answered" : r.status === "voicemail" ? "Voicemail" : "Not answered"}</span>
+              </div>
+              <p className="text-xs text-text-2">
+                {callTime(r.startedAt, timeZone)} · {r.source || "Unknown source"}{r.firstCall && " · First call"}
+                {r.recordingUrl && <> · <a href={r.recordingUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-text underline">Listen</a></>}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={full ? undefined : "max-md:hidden"}>
       <Table>
         <THead>
           <tr>
@@ -241,6 +264,7 @@ function CallLog({ rows, total, timeZone }: { rows: CallLogRow[]; total: number;
           ))}
         </TBody>
       </Table>
+      </div>
       <LogFooter shown={rows.length} total={total} noun="calls" />
     </div>
   );

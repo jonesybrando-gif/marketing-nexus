@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
+import { buttonVariants } from "./button";
 
 /**
  * Wrap one section of a page so a failure there doesn't take down the rest:
@@ -35,7 +36,7 @@ export class SectionErrorBoundary extends Component<
         <p className="text-sm text-text-2">
           <span className="font-medium text-text">{this.props.title ? `${this.props.title}: ` : ""}This section couldn&apos;t load.</span> The rest of the page is fine.
         </p>
-        <button type="button" onClick={this.retry} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
+        <button type="button" onClick={this.retry} className={buttonVariants({ variant: "outline", size: "sm" })}>
           <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Retry
         </button>
       </div>

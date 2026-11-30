@@ -223,7 +223,7 @@ export function AuditIssueTable({ rows, sampleUrls, targets, hasPrevious }: { ro
         {hasPrevious && (
           <div className="flex flex-wrap gap-1" role="group" aria-label="Show">
             {([["", "All"], ["new", `New (${counts("new")})`], ["worse", `Worse (${counts("worse")})`], ["fixed", `Fixed (${counts("fixed")})`]] as const).map(([k, label]) => (
-              <button key={k} type="button" aria-pressed={change === k} onClick={() => setChange(k)} className={`rounded-full border px-2.5 py-1 text-xs ${change === k ? "border-brand bg-brand/10 text-text" : "border-border text-text-2 hover:bg-surface-2"}`}>{label}</button>
+              <button key={k} type="button" aria-pressed={change === k} onClick={() => setChange(k)} className={`min-w-11 rounded-full border px-2.5 py-1 text-xs ${change === k ? "border-brand bg-brand/10 text-text" : "border-border text-text-2 hover:bg-surface-2"}`}>{label}</button>
             ))}
           </div>
         )}
