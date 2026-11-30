@@ -73,6 +73,7 @@ export function BudgetPacingTable({
   overview,
   platformSpend = {},
   campaignBudgets = [],
+  focusKey,
 }: {
   rows: SimpleRow[];
   month: MonthOption;
@@ -90,6 +91,8 @@ export function BudgetPacingTable({
   platformSpend?: Record<string, { platform: PlatformKey; budgetMinor: number | null; spendMinor: number | null }[]>;
   /** Client variant: campaign budgets, listed under their platform or account row. */
   campaignBudgets?: CampaignBudgetLine[];
+  /** A budget to open on arrival (?budget=: a Budget id or pacing line key, from an issue link): its row is expanded, marked and scrolled to. */
+  focusKey?: string | null;
 }) {
   const single = variant === "client";
   /** Client variant: the accounts behind a row by name (platform underneath). */
@@ -103,13 +106,27 @@ export function BudgetPacingTable({
   const [label, setLabel] = useState("");
   const [sort, setSort] = useState<Sort>(null);
   const [status, setStatus] = useState<PlainBudgetStatus | "">("");
-  const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set());
-  const toggleRow = (key: string) => setOpenKeys((s) => {
-    const next = new Set(s);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    return next;
-  });
+  // The row holding the linked budget (a row can add up several budget lines on one platform).
+  const focusRow = focusKey ? initialRows.find((r) => r.key === focusKey || r.lineKeys?.includes(focusKey))?.key ?? null : null;
+  const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set(focusRow ? [focusRow] : []));
+  const [marked, setMarked] = useState<string | null>(focusRow);
+  useEffect(() => {
+    if (!focusRow) return;
+    const el = document.getElementById(`budget-row-${focusRow.replace(/[^a-zA-Z0-9_-]/g, "-")}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggleRow = (key: string) => {
+    if (key === marked) setMarked(null);
+    setOpenKeys((s) => {
+      const next = new Set(s);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -304,7 +321,11 @@ export function BudgetPacingTable({
               const edge = single ? null : ps.status === "over" ? "critical" : ps.status === "expected_over" || ps.status === "expected_under" ? "watch" : null;
               return (
                 <Fragment key={r.key}>
-                <tr className={cn("hover:bg-surface-2/60", open && "bg-surface-2/40", !single && GRID_ROW, edge === "critical" && "max-sm:edge-critical", edge === "watch" && "max-sm:edge-watch")}>
+                <tr
+                  id={`budget-row-${r.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
+                  tabIndex={r.key === focusRow ? -1 : undefined}
+                  aria-current={r.key === marked ? "true" : undefined}
+                  className={cn("scroll-mt-24 hover:bg-surface-2/60 focus:outline-none", open && "bg-surface-2/40", r.key === marked && "ui-selected", !single && GRID_ROW, edge === "critical" && "max-sm:edge-critical", edge === "watch" && "max-sm:edge-watch")}>
                   <td className={cn("py-2.5 pl-3 pr-1.5 sm:pl-5 sm:pr-3", !single && "max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:pb-1", edge === "critical" && "sm:edge-critical", edge === "watch" && "sm:edge-watch")}>
                     <div className="min-w-0">
                       {single ? (
@@ -378,6 +399,14 @@ export function BudgetPacingTable({
                     </td>
                   </tr>
                 )}
+                {/* Client variant: the budget record an issue linked to opens expanded under its row. */}
+                {single && open && (
+                  <tr id={detailId} className="bg-surface-2/40">
+                    <td colSpan={5} className="px-3 pt-1 pb-4 sm:px-5">
+                      <RowDetails row={r} adj={adj} status={ps} inClient onHide={() => { toggleRow(r.key); document.getElementById(`budget-row-${r.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`)?.focus(); }} />
+                    </td>
+                  </tr>
+                )}
                 {parts.length > 0
                   ? parts.map((p) => (
                       <Fragment key={p.platform}>
@@ -445,7 +474,7 @@ function toneOf(st: PlainBudgetStatus): SimpleTone {
  * daily-budget facts and links. Every figure comes from the pacing engine and
  * the daily-budget recommendation.
  */
-function RowDetails({ row: r, adj, status, onHide }: { row: SimpleRow; adj: Adjustment; status: PlainStatus; onHide: () => void }) {
+function RowDetails({ row: r, adj, status, onHide, inClient = false }: { row: SimpleRow; adj: Adjustment; status: PlainStatus; onHide: () => void; /** On the client's own Budgets tab: no link back to it. */ inClient?: boolean }) {
   const m = money(r);
   const v = r.projectedVarianceMinor ?? null;
   // Forecast = budget + forecast difference (the engine's projected spend, restated).
@@ -477,7 +506,7 @@ function RowDetails({ row: r, adj, status, onHide }: { row: SimpleRow; adj: Adju
       {(adj.note || r.warning) && <p className="text-xs text-text-3">{[adj.note, r.warning].filter(Boolean).join(" ")}</p>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-small">
         <Link href={`/clients/${r.clientId}/budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget details</Link>
-        <Link href={`/clients/${r.clientId}?tab=budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget history</Link>
+        {!inClient && <Link href={`/clients/${r.clientId}?tab=budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget history</Link>}
       </div>
       {/* Same as the Action Center: close long details from the bottom, focus goes back to the row's toggle. */}
       <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-11 self-start text-text-2 md:min-h-8" onClick={onHide}>

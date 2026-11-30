@@ -21,7 +21,7 @@ import { NewBudgetForm } from "./budgets/forms";
  * remaining and the pacing bar), then one row per account with inline budget
  * edits. Budgets always use the calendar month, whatever range the page shows.
  */
-export async function ClientBudgetTable({ clientId, user, canEdit, range, setupOpen = false }: { clientId: string; user: SessionUser; canEdit: boolean; range?: { from: string; to: string }; /** ?setup=budget asked for the budget form. */ setupOpen?: boolean }) {
+export async function ClientBudgetTable({ clientId, user, canEdit, range, setupOpen = false, focusBudget = null }: { clientId: string; user: SessionUser; canEdit: boolean; range?: { from: string; to: string }; /** ?setup=budget asked for the budget form. */ setupOpen?: boolean; /** ?budget=: the budget record to open (from an issue link on Clients). */ focusBudget?: string | null }) {
   const [agency, client] = await Promise.all([
     prisma.agency.findUniqueOrThrow({ where: { id: user.agencyId }, select: { defaultTimezone: true } }),
     prisma.client.findUniqueOrThrow({ where: { id: clientId }, select: { currency: true, timezone: true, accounts: { select: { id: true, name: true, platform: true, campaigns: { where: { excludedAt: null }, select: { id: true, name: true } } } } } }),
@@ -112,6 +112,7 @@ export async function ClientBudgetTable({ clientId, user, canEdit, range, setupO
       overview={withOverview ? { currency: client.currency, rangeNote, notes } : undefined}
       platformSpend={platformSpend}
       campaignBudgets={campaignBudgets}
+      focusKey={focusBudget}
     />
   );
 

@@ -24,13 +24,13 @@ import { CLIENTS_VIEW_COOKIE, parseLayout } from "@/lib/client-directory";
 import type { SessionUser } from "@/lib/access";
 import { loadPacing } from "@/server/pacing-service";
 import { openAlertsByClient } from "@/server/alerts";
-import { displayPacingStatus } from "@/lib/pacing/display-status";
 import { clientAttention, portfolioResults } from "@/server/portfolio";
 import { attentionTier, type AttentionReason } from "@/lib/portfolio";
-import type { BudgetState } from "@/lib/budget-status";
 import { clientStatusFromPacing } from "@/lib/client-status";
-import { clientBudgetStatus } from "@/lib/pacing/plain-status";
-import { formatMoney } from "@/lib/money";
+import { buildClientIssues } from "@/lib/client-issues";
+import { issueHref, type AlertLike } from "@/lib/issue-links";
+import { isAccountDisconnected } from "@/lib/account-health";
+import { openAlertsForIssues, sourceSignals, type SourceSignals } from "@/server/client-issues";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clients" };
@@ -54,7 +54,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const raw = await searchParams;
   const admin = user.role === "AGENCY_ADMIN";
   if (raw.view === "budgets") redirect(raw.month ? `/budget-pacing?month=${encodeURIComponent(raw.month)}` : "/budget-pacing");
-  if (!raw.view) return <Directory user={user} openNew={raw.new === "1"} initialFilter={raw.filter} />;
+  if (!raw.view) return <Directory user={user} openNew={raw.new === "1"} query={{ q: raw.q, filter: raw.filter, sort: raw.sort }} />;
   const view: View = raw.view === "removed" && admin ? "removed" : raw.view === "manage" || raw.view === "combined" ? raw.view : "performance";
   const dated = view === "performance" || view === "combined";
   // Only the Performance views use a date range; the others keep their own query untouched.
@@ -126,15 +126,15 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   );
 }
 
-/** The directory: every client the user can see, A–Z, with a logo when there is one. */
-async function Directory({ user, openNew, initialFilter }: { user: SessionUser; openNew: boolean; initialFilter?: string }) {
+/** The directory: every client the user can see, A–Z, with its status and what needs fixing. */
+async function Directory({ user, openNew, query }: { user: SessionUser; openNew: boolean; query: Record<string, string | undefined> }) {
   const admin = user.role === "AGENCY_ADMIN";
   const visible = visibleClientsWhere(user);
   const [clients, managers, jar, pacing, alerts] = await Promise.all([
-    prisma.client.findMany({ where: visible, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.client.findMany({ where: visible, select: { id: true, name: true, goal: true }, orderBy: { name: "asc" } }),
     admin ? prisma.user.findMany({ where: { agencyId: user.agencyId, role: "ACCOUNT_MANAGER" }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : Promise.resolve([]),
     cookies(),
-    // Month-to-date spend, budget and status for each card. A failure only drops the figures, never the list.
+    // Each client's budget lines and accounts. A failure only drops the issues they explain, never the list.
     loadPacing(visible).catch(() => null),
     openAlertsByClient(user.agencyId, user.id).catch(() => new Map<string, { total: number; critical: number }>()),
   ]);
@@ -142,9 +142,13 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
   // "Needs attention" uses the same rule as Home (alerts, budget forecasts, cost per result, results, stale data),
   // so the two pages always agree.
   const agencyTz = (await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { defaultTimezone: true } }))?.defaultTimezone ?? "UTC";
-  const attention = await portfolioResults(visible, todayInTimeZone(agencyTz))
-    .then((r) => clientAttention(pacing ?? [], r))
-    .catch(() => new Map<string, AttentionReason[]>());
+  const ids = clients.map((c) => c.id);
+  const [results, issueAlerts, signals] = await Promise.all([
+    portfolioResults(visible, todayInTimeZone(agencyTz)).catch(() => null),
+    openAlertsForIssues(ids).catch(() => new Map<string, AlertLike[]>()),
+    sourceSignals(user.agencyId, clients).catch(() => new Map<string, SourceSignals>()),
+  ]);
+  const attention = results ? await clientAttention(pacing ?? [], results).catch(() => new Map<string, AttentionReason[]>()) : new Map<string, AttentionReason[]>();
   // Only a fingerprint of each logo: the images load from /api/clients/[id]/logo, cached by version.
   const versions = clients.length
     ? await prisma.$queryRaw<{ id: string; v: string }[]>`SELECT id, md5("logoUrl") AS v FROM "Client" WHERE id IN (${Prisma.join(clients.map((c) => c.id))}) AND "logoUrl" IS NOT NULL AND "logoUrl" <> ''`
@@ -153,33 +157,32 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
   const rows: DirectoryClient[] = clients
     .map((c) => {
       const p = pacingBy.get(c.id);
-      const t = p?.connectedTotal ?? null;
-      const connected = p?.rows.filter((r) => !r.notConnected) ?? [];
-      const state: BudgetState = !p || p.accounts.length === 0 || (p.rows.length > 0 && connected.length === 0) ? "NOT_CONNECTED" : t ? displayPacingStatus(t).status : "NO_BUDGET";
       const a = alerts.get(c.id);
       const why = attention.get(c.id) ?? [];
       // Overall status (same rule as Home's cards); when the figures failed to load it is Data unavailable.
       const overall = clientStatusFromPacing(p, why);
+      // Each issue tied to its budget line, account or campaign, and linked to where it is fixed.
+      const issues = buildClientIssues({
+        clientId: c.id,
+        reasons: why,
+        status: overall,
+        lines: (p?.rows ?? []).map((r) => ({ key: r.key, platforms: r.platforms, notConnected: r.notConnected, result: r.result })),
+        alerts: issueAlerts.get(c.id) ?? [],
+        accounts: (p?.accounts ?? []).map((x) => ({ id: x.id, platform: x.platform, isDemo: x.isDemo, status: x.status, lastSuccessfulSyncAt: x.lastSuccessfulSyncAt, disconnected: !x.isDemo && isAccountDisconnected(x) })),
+        unit: results?.byClient.get(c.id)?.unit ?? null,
+        extras: signals.get(c.id),
+      });
       return {
         id: c.id,
         name: c.name,
         logo: version.has(c.id) ? `/api/clients/${c.id}/logo?v=${version.get(c.id)}` : null,
         platforms: [...new Set(p?.accounts.map((x) => x.platform) ?? [])],
-        currency: p?.client.currency ?? "USD",
         manager: p?.client.managerName ?? null,
-        spendMinor: t?.actualToDateMinor ?? null,
-        budgetMinor: t?.budgetMinor ?? null,
-        expectedMinor: t?.expectedToDateMinor ?? null,
-        projectedVarianceMinor: t?.projectedVarianceMinor ?? null,
-        requiredDailyMinor: t?.requiredDailyMinor ?? null,
-        state,
         alerts: a?.total ?? 0,
         criticalAlerts: a?.critical ?? 0,
-        attention: why.map((r) => r.label),
         attentionTier: attentionTier(why),
         status: overall.status,
-        issue: overall.issue,
-        budgetStatus: clientBudgetStatus(t, p?.rows.some((r) => r.notConnected && r.level !== "UNBUDGETED") ?? false, (m) => formatMoney(m, p?.client.currency ?? "USD", { whole: true })),
+        issues: issues.map((i) => ({ label: i.label, href: issueHref(i), tone: i.tone })),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
@@ -188,13 +191,13 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
       <PageHeader
         className="mb-0"
         title="Clients"
-        meta={<span>{clients.length} client{clients.length === 1 ? "" : "s"} · this month so far</span>}
+        meta={<span>{clients.length} client{clients.length === 1 ? "" : "s"}</span>}
         actions={<Link href="/clients?view=performance" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline md:min-h-9">Compare performance</Link>}
       />
       <ClientDirectory
         clients={rows}
         initialLayout={parseLayout(jar.get(CLIENTS_VIEW_COOKIE)?.value)}
-        initialFilter={initialFilter}
+        initialQuery={query}
         actions={
           admin ? (
             <DialogButton label="New client" title="New client" description="Link its ad accounts afterwards from the client's Ad accounts page." defaultOpen={openNew} icon={<Plus className="h-4 w-4" aria-hidden />}>
