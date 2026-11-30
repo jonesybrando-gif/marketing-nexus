@@ -9,6 +9,7 @@ import { DEFAULT_REPORT_TEMPLATE } from "@/lib/dashboards/report-templates";
 import type { DashboardResult } from "./actions";
 import { loadClientReportLayout, REPORT_ROLE } from "./report";
 import { adPlatforms, linkedSources } from "./sources";
+import { isReportView } from "@/lib/report-view";
 
 async function store(clientId: string, agencyId: string, userId: string, layout: ReportLayout) {
   const data = layout as unknown as Prisma.InputJsonValue;
@@ -104,5 +105,18 @@ export async function addReportSectionAction(clientId: string, type: string): Pr
   const parsed = parseReportLayout({ ...layout, sections });
   if (!parsed.ok) return parsed;
   await store(clientId, user.agencyId, user.id, { ...parsed.layout, removed: layout.removed.filter((t) => t !== type), known: [...new Set([...layout.known, ...availableSectionTypes(linked, platforms)])] });
+  return { ok: true };
+}
+
+/**
+ * Which view the client's report opens on (client logins, shared links, the
+ * PDF and "Preview as client"): Summary or Detailed. Only that one setting
+ * changes; the saved layout and any schedule stay as they are.
+ */
+export async function setReportFirstViewAction(clientId: string, view: string): Promise<DashboardResult> {
+  await requireClientEdit(clientId);
+  if (!isReportView(view)) return { ok: false, error: "Choose Summary or Detailed." };
+  await prisma.client.update({ where: { id: clientId }, data: { reportFirstView: view } });
+  revalidatePath(`/clients/${clientId}`, "layout");
   return { ok: true };
 }

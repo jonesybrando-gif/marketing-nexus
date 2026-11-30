@@ -9,6 +9,9 @@ import type { PlatformKey } from "@/lib/platforms";
 import { CampaignsSection, PacingSection } from "@/components/reports/report-sections";
 import { DashboardGrid } from "./dashboard-grid";
 import type { AdSlots } from "./widget-view";
+import { ReportSectionView } from "./report-section-view";
+import { summarizeSection } from "@/lib/dashboards/report-summary";
+import type { ReportView } from "@/lib/report-view";
 
 export interface SlotOptions {
   rep: ClientReport;
@@ -37,21 +40,28 @@ export async function DashboardBody({ dashboard, linked, ...opts }: SlotOptions 
 type DashRow = Pick<Dashboard, "id" | "name" | "widgets">;
 
 /**
- * Client-visible dashboards as extra report sections (client logins and
- * shared links). Callers pass only dashboards the viewer may see.
+ * Client-visible dashboards as extra report sections (client logins, shared
+ * links and the staff preview). Callers pass only dashboards the viewer may
+ * see. Like the report's own sections: one line while closed (the Summary view
+ * starts them closed), and empty widgets folded into one line.
  */
-export async function ClientFacingDashboards({ dashboards, ...opts }: SlotOptions & { dashboards: DashRow[] | Promise<DashRow[]> }) {
-  const shown = (await dashboards).filter((d) => readWidgets(d.widgets).length > 0);
+export async function ClientFacingDashboards({ dashboards, view = "detailed", ...opts }: SlotOptions & { dashboards: DashRow[] | Promise<DashRow[]>; view?: ReportView }) {
+  const shown = (await dashboards).map((d) => ({ d, widgets: readWidgets(d.widgets) })).filter((x) => x.widgets.length > 0);
   if (shown.length === 0) return null;
   const linked = await linkedSources(opts.rep.client.id);
+  const ctx = contextFromReport(opts.rep, linked, opts.staff);
+  const resolved = await Promise.all(shown.map(async (x) => ({ ...x, data: await resolveWidgets(x.widgets, ctx) })));
+  const currency = opts.rep.client.currency;
   return (
-    <>
-      {shown.map((d) => (
-        <section key={d.id} aria-label={d.name} className="flex flex-col gap-3">
-          <h2 className="text-base font-semibold">{d.name}</h2>
-          <DashboardBody dashboard={d} linked={linked} {...opts} />
-        </section>
-      ))}
-    </>
+    <div className={view === "summary" ? "-mt-3 flex flex-col gap-1" : "flex flex-col gap-5"}>
+      {resolved.map(({ d, widgets, data }) => {
+        const sum = summarizeSection(widgets, data, currency);
+        return (
+          <ReportSectionView key={d.id} anchor={`dashboard-${d.id}`} storageKey={`${view}:${opts.rep.client.id}:dash:${d.id}`} title={d.name} defaultCollapsed={view === "summary"} summary={sum.line} empty={sum.empty ? sum.reason : undefined}>
+            <DashboardGrid widgets={widgets} data={data} currency={currency} slots={adSlots(opts, widgets)} staff={opts.staff} hideEmpty />
+          </ReportSectionView>
+        );
+      })}
+    </div>
   );
 }

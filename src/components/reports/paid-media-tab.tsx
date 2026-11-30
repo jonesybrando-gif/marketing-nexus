@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import { LineChart } from "lucide-react";
 import type { ClientReport, ReportParams } from "@/server/client-report";
-import { kpiValues, type KpiKey } from "@/lib/kpis";
+import { ALL_KPI_KEYS, kpiValues, untrackedKpis, type KpiKey } from "@/lib/kpis";
 import { stillCounting } from "@/lib/results";
-import { formatDate } from "@/lib/time";
 import { KpiCard, kpiNote } from "@/components/kpi/kpi-card";
 import { TrendChart } from "@/components/charts/trend-chart";
-import { CollapsibleSection } from "@/components/ui/collapsible-section";
+import { Disclosure } from "@/components/ui/disclosure";
 import { AccountSelector } from "./account-filter";
 import { CampaignsSection, noActivity, notesFor } from "./report-sections";
 
@@ -14,15 +13,18 @@ const CARDS: KpiKey[] = ["spend", "conversions", "costPerConversion"];
 const TREND_METRICS: KpiKey[] = ["spend", "conversions", "costPerConversion", "clicks", "impressions", "ctr", "cpc", "conversionRate", "leads", "costPerLead"];
 
 /**
- * Paid Media: which accounts and campaigns drive results. Account selector,
- * three headline figures, the campaign table, and Performance Trends (closed
- * by default) with dated annotations.
+ * Advertising: three headline figures, one trend chart with a metric switch
+ * (and its dated notes), the campaign table, then View all metrics for every
+ * figure the report tracks. Account selector on top when there's more than one.
  */
 export function PaidMediaTab({ rep, basePath, params, annotations, staff = true }: { rep: ClientReport; basePath: string; params: ReportParams; annotations: ReactNode; staff?: boolean }) {
   const scope = rep.accountScope;
   const c = rep.client.currency;
   const prev = rep.cmpPerf?.totals ?? null;
-  const kvs = kpiValues(CARDS, rep.perf.totals, prev, { stillCounting: stillCounting(rep.range.to, rep.today) });
+  const counting = { stillCounting: stillCounting(rep.range.to, rep.today) };
+  const kvs = kpiValues(CARDS, rep.perf.totals, prev, counting);
+  const hidden = untrackedKpis(rep.perf.totals, prev);
+  const more = kpiValues([...new Set([...rep.template.kpis, ...ALL_KPI_KEYS])].filter((k) => !CARDS.includes(k) && !hidden.has(k)), rep.perf.totals, prev, counting);
   const detailParams: ReportParams = { range: params.range, compare: params.compare, from: params.from, to: params.to };
 
   return (
@@ -38,34 +40,35 @@ export function PaidMediaTab({ rep, basePath, params, annotations, staff = true 
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {kvs.map((kv) => <KpiCard key={kv.key} kv={kv} currency={c} note={kpiNote(kv)} />)}
       </div>
+
+      <section aria-labelledby="paid-trend" className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-3 md:px-5">
+        <h2 id="paid-trend" className="flex items-center gap-2 text-[15px] font-semibold"><LineChart className="h-4 w-4 text-text-2" aria-hidden /> Performance over time</h2>
+        {noActivity(rep) ? (
+          <p className="py-4 text-sm text-text-3">No activity in this period, so there is nothing to chart yet.</p>
+        ) : (
+          <TrendChart current={rep.perf.byDate} comparison={rep.cmpPerf?.byDate ?? null} currency={c} metrics={TREND_METRICS} notes={notesFor(rep, staff)} />
+        )}
+        {annotations}
+      </section>
 
       <CampaignsSection
         rep={rep}
         staff={staff}
         basePath={basePath}
         detail={{ clientId: rep.client.id, params: detailParams }}
-        description="Sorted by spend. Click a campaign for its details and history; use Columns for more figures."
+        description="Sorted by spend. Click a campaign for details; Columns adds figures."
       />
 
-      <CollapsibleSection
-        storageKey="paid-trends"
-        title="Performance trends"
-        icon={<LineChart className="h-4 w-4 text-text-2" aria-hidden />}
-        hint={`Daily figures, ${formatDate(rep.range.from)} to ${formatDate(rep.range.to)}`}
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-4">
-          {noActivity(rep) ? (
-            <p className="py-6 text-center text-sm text-text-3">No activity in this period, so there is nothing to chart yet.</p>
-          ) : (
-            <TrendChart current={rep.perf.byDate} comparison={rep.cmpPerf?.byDate ?? null} currency={c} metrics={TREND_METRICS} notes={notesFor(rep, staff)} />
-          )}
-          {annotations}
-        </div>
-      </CollapsibleSection>
+      {more.length > 0 && (
+        <Disclosure summary="View all metrics" hint={`${more.length} more`}>
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {more.map((kv) => <KpiCard key={kv.key} kv={kv} currency={c} note={kpiNote(kv)} />)}
+          </div>
+        </Disclosure>
+      )}
     </div>
   );
 }

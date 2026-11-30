@@ -9,11 +9,14 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 
 /**
- * One section of a finished Report: a subtle heading that opens and closes
- * the section (each viewer's choice is remembered in this browser), then its
- * widgets. `defaultCollapsed` is the report's setting for the section.
+ * One section of a finished Report: a heading that opens and closes the
+ * section (each viewer's choice is remembered in this browser), then its
+ * widgets. While closed, `summary` sums it up in one line. `defaultCollapsed`
+ * is the report's setting for the section (the Summary view starts every
+ * section closed). A section with nothing to show (`empty`) is one line with
+ * the reason and doesn't open.
  */
-export function ReportSectionView({ storageKey, title, defaultCollapsed = false, remove, children }: { storageKey: string; title: string; defaultCollapsed?: boolean; remove?: { clientId: string; sectionId: string }; children: ReactNode }) {
+export function ReportSectionView({ storageKey, title, defaultCollapsed = false, summary, empty, anchor, remove, children }: { storageKey: string; title: string; defaultCollapsed?: boolean; summary?: string; empty?: string; anchor?: string; remove?: { clientId: string; sectionId: string }; children: ReactNode }) {
   const [open, setOpen] = useState(!defaultCollapsed);
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
@@ -37,6 +40,10 @@ export function ReportSectionView({ storageKey, title, defaultCollapsed = false,
       // Storage blocked: keep the report's default.
     }
   }, [key]);
+  // A link to this section (#anchor) opens it.
+  useEffect(() => {
+    if (anchor && window.location.hash === `#${anchor}`) setOpen(true);
+  }, [anchor]);
   const toggle = () =>
     setOpen((o) => {
       try {
@@ -46,15 +53,24 @@ export function ReportSectionView({ storageKey, title, defaultCollapsed = false,
       }
       return !o;
     });
+  if (empty) {
+    return (
+      <section id={anchor} aria-label={title} className="flex min-h-11 flex-wrap items-center gap-x-2 border-b border-border py-1.5 scroll-mt-28">
+        <h2 className="text-[15px] font-semibold tracking-tight text-text-2">{title}</h2>
+        <span className="text-sm text-text-3">{empty}</span>
+      </section>
+    );
+  }
   return (
-    <section aria-label={title} className="flex flex-col gap-3">
+    <section id={anchor} aria-label={title} className="flex flex-col gap-3 scroll-mt-28">
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-1.5">
-        <h2>
-          <button type="button" onClick={toggle} aria-expanded={open} aria-controls={id} className="flex cursor-pointer items-center gap-1.5 rounded text-[15px] font-semibold tracking-tight text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
-            <ChevronDown className={cn("h-4 w-4 text-text-3 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} aria-hidden />
+        <h2 className="min-w-0">
+          <button type="button" onClick={toggle} aria-expanded={open} aria-controls={id} className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded text-left text-[15px] font-semibold tracking-tight text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+            <ChevronDown className={cn("h-4 w-4 shrink-0 text-text-3 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} aria-hidden />
             {title}
           </button>
         </h2>
+        {!open && summary && <span className="min-w-0 truncate text-sm text-text-2 max-sm:w-full max-sm:pl-6 max-sm:-mt-2">{summary}</span>}
         {remove && (
           <span className="ml-auto flex items-center gap-2">
             {confirm ? (

@@ -12,7 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { buttonVariants } from "@/components/ui/button";
 import { AuditScoreBody, AuditSummaryBody, type AuditTarget } from "./audit-widgets";
 import { AuditAutoRefresh, AuditIssueTable, AuditSettingsDrawer, AuditSettingsForm, ReanalyzeButton, RunAuditButton, StopCrawlButton } from "./site-audit-controls";
-import { SCORE_EXPLANATION } from "@/lib/site-audit/score";
+import { SCORE_EXPLANATION, scoreBand } from "@/lib/site-audit/score";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
+import { Figure, FigureRow } from "@/components/channel/parts";
 import { AiUnavailable } from "@/components/ai/ai-unavailable";
 import { AI_UNAVAILABLE } from "@/lib/ai-status";
 
@@ -65,14 +68,33 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
   const samePatterns = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const outdated = !!latest && (latest.analysisVersion < ANALYSIS_VERSION || !samePatterns(latest.ignorePatterns, config.ignorePatterns));
 
+  // Is the site healthy, what needs fixing, what improved: the answer first, in plain words.
+  const critical = view.issues.filter((i) => i.severity === "error" && i.count > 0).length;
+  const warnings = view.issues.filter((i) => i.severity === "warning" && i.count > 0).length;
+  const band = latest ? scoreBand(latest.healthScore) : null;
+  const lead = latest
+    ? `Health score ${latest.healthScore ?? "—"}${band && latest.healthScore !== null ? ` (${band.label.toLowerCase()})` : ""}: ${critical ? `${critical} critical issue${critical === 1 ? "" : "s"} to fix` : "no critical issues"}${warnings ? `, ${warnings} warning${warnings === 1 ? "" : "s"}` : ""}.${view.previous && view.changes.fixed ? ` ${view.changes.fixed} fixed since the last crawl.` : ""}`
+    : null;
+
   return (
     <div className="flex flex-col gap-4">
       <AuditAutoRefresh active={!!running} />
+      {latest && (
+        <>
+          <p className="max-w-[68ch] text-lg leading-snug font-medium tracking-[-0.01em]">{lead}</p>
+          <FigureRow>
+            <Figure label="Health score" info={SCORE_EXPLANATION} value={<>{latest.healthScore ?? "—"}<span className="text-base font-medium text-text-3">/100</span></>} sub={view.previous?.healthScore != null && latest.healthScore != null && <span className="text-[13px] text-text-2">was {view.previous.healthScore}</span>} />
+            <Figure label="Critical issues" info="Issue types marked as errors in the latest crawl." value={critical} />
+            <Figure label="Warnings" info="Issue types marked as warnings in the latest crawl." value={warnings} />
+            <Figure label="Fixed" info="Issue types fixed since the previous crawl." value={view.previous ? view.changes.fixed : "—"} sub={!view.previous && <span className="text-[13px] text-text-3">After the next crawl</span>} />
+          </FigureRow>
+        </>
+      )}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <CardTitle>Site health</CardTitle>
+              <CardTitle>{latest ? "Health score over time" : "Website health"}</CardTitle>
               <CardDescription>
                 <a href={config.targetUrl} target="_blank" rel="noreferrer noopener" className="text-brand-text hover:underline">{config.targetUrl.replace(/^https?:\/\//, "")}</a>
                 {" · "}{config.active ? describeAuditSchedule(config) : "Scheduled crawls off"}
@@ -124,23 +146,35 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
             </div>
           )}
           {latest && view.previous && (
-            <p className="text-sm text-text-2">
+            <p className="text-xs text-text-2">
               Since {when(view.previous.finishedAt ?? view.previous.createdAt)}: <span className="font-medium text-critical-ink">{view.changes.new} new</span>, <span className="font-medium text-warning-ink">{view.changes.worse} worse</span>, <span className="font-medium text-good-ink">{view.changes.fixed} fixed</span>, {view.changes.better} better.
             </p>
           )}
           {staff && (
-            <p className="text-xs text-text-3">
-              Each crawl costs up to about ${estimate.toFixed(2)} (DataForSEO){latest?.actualCost != null && <>; the last one cost ${latest.actualCost.toFixed(3)}</>}. This month: ${spent.toFixed(2)} of the ${(agency?.siteAuditMonthlyCapUsd ?? 0).toFixed(2)} agency cap
-              {isAdmin && <> (<Link href="/integrations" className="underline hover:text-text">change</Link>)</>}.
-              {" "}Score: {SCORE_EXPLANATION}
+            <p className="flex items-center gap-1 text-xs text-text-3">
+              This month: ${spent.toFixed(2)} of ${(agency?.siteAuditMonthlyCapUsd ?? 0).toFixed(2)} cap
+              {isAdmin && <> (<Link href="/integrations" className="underline hover:text-text">change</Link>)</>}
+              <InfoTip label="Crawl cost" text={`Each crawl costs up to about $${estimate.toFixed(2)} (DataForSEO)${latest?.actualCost != null ? `; the last one cost $${latest.actualCost.toFixed(3)}` : ""}.`} />
             </p>
           )}
         </CardContent>
       </Card>
 
+      {latest && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Issues</CardTitle>
+            <CardDescription>By severity. Open one for how to fix it and the pages affected.{latest.detailPrunedAt && " Example pages are kept for the last 6 crawls."}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {view.issues.length ? <AuditIssueTable rows={view.issues} sampleUrls={samples} targets={targets} hasPrevious={!!view.previous} /> : <p className="text-sm text-text-2">No issues found in the latest crawl.</p>}
+          </CardContent>
+        </Card>
+      )}
+
       {latest && (view.aiSummary || (staff && latest.aiSummaryError)) && (
         <Card>
-          <CardHeader><CardTitle>What the latest crawl found</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Recommended fixes</CardTitle></CardHeader>
           <CardContent>
             {view.aiSummary ? (
               <AuditSummaryBody {...view.aiSummary} />
@@ -153,23 +187,12 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
         </Card>
       )}
 
-      {latest && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Issues</CardTitle>
-            <CardDescription>Grouped by severity. Open an issue for how to fix it and example pages.{latest.detailPrunedAt && " Example pages are kept for the last 6 crawls only."}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {view.issues.length ? <AuditIssueTable rows={view.issues} sampleUrls={samples} targets={targets} hasPrevious={!!view.previous} /> : <p className="text-sm text-text-2">No issues found in the latest crawl.</p>}
-          </CardContent>
-        </Card>
-      )}
-
       {latest && view.lighthouse.length > 0 && (
-        <Card>
+        <Disclosure summary="View all metrics" hint="page speed">
+        <Card className="mt-2">
           <CardHeader>
             <CardTitle>Page speed</CardTitle>
-            <CardDescription>{view.lighthouse.some((r) => r.tester === "pagespeed") ? "Google PageSpeed Insights (Lighthouse) on mobile." : "Google Lighthouse on mobile, run by DataForSEO."} Performance 0–100 (90+ is good); LCP = when the main content shows (under 2.5 s is good); CLS = how much the layout jumps (under 0.1); TBT = time the page is unresponsive (under 200 ms).</CardDescription>
+            <CardDescription>{view.lighthouse.some((r) => r.tester === "pagespeed") ? "Google PageSpeed Insights (Lighthouse) on mobile." : "Google Lighthouse on mobile, run by DataForSEO."} {" "}<InfoTip label="What these mean" text="Performance 0–100 (90+ is good); LCP = when the main content shows (under 2.5 s is good); CLS = how much the layout jumps (under 0.1); TBT = time the page is unresponsive (under 200 ms)." /></CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -192,6 +215,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
             </table>
           </CardContent>
         </Card>
+        </Disclosure>
       )}
 
       {staff && !latest && !running && !connection && (

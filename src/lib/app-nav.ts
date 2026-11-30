@@ -93,5 +93,5 @@ export const CLIENT_TAB_ALIASES: { tab: string; label: string; old?: string }[] 
   { tab: "paid", label: "Advertising", old: "Paid Media" },
   { tab: "analytics", label: "Website Traffic", old: "Analytics" },
   { tab: "insights", label: "Insights", old: "AI Insights" },
-  { tab: "audit", label: "Site Audit", old: "Website Health" },
+  { tab: "audit", label: "Website Health", old: "Site Audit" },
 ];

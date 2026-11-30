@@ -3,7 +3,7 @@ import { buttonVariants } from "./ui/button";
 
 /** URL of a report export (pdf/csv) that keeps the current date range. */
 export function exportHref(base: string, query: Record<string, string | undefined> | undefined, kind: string, extra = ""): string {
-  const qs = new URLSearchParams(Object.entries(query ?? {}).filter(([k, v]) => v && ["range", "compare", "from", "to"].includes(k)) as [string, string][]).toString();
+  const qs = new URLSearchParams(Object.entries(query ?? {}).filter(([k, v]) => v && ["range", "compare", "from", "to", "view"].includes(k) && (k !== "view" || kind === "pdf")) as [string, string][]).toString();
   return `${base}/${kind}${qs || extra ? `?${[qs, extra].filter(Boolean).join("&")}` : ""}`;
 }
 

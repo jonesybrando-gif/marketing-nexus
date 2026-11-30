@@ -22,7 +22,8 @@ export interface MenuSection {
 }
 
 /** A button that opens a list of links. Closes on Escape, outside click or choosing an item. */
-export function Menu({ label, icon, sections, variant = "outline", align = "end" }: { label: string; icon?: ReactNode; sections: MenuSection[]; variant?: "default" | "outline"; align?: "start" | "end" }) {
+/** `compact` (optional): on phones, show only the icon (the label stays for screen readers) with a 44px target. */
+export function Menu({ label, icon, sections, variant = "outline", align = "end", compact = false }: { label: string; icon?: ReactNode; sections: MenuSection[]; variant?: "default" | "outline"; align?: "start" | "end"; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -67,10 +68,10 @@ export function Menu({ label, icon, sections, variant = "outline", align = "end"
         if (open && !ref.current?.contains(e.relatedTarget as Node | null) && e.relatedTarget) setOpen(false);
       }}
     >
-      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={buttonVariants({ variant })}>
+      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={buttonVariants({ variant, className: compact ? "max-md:min-h-11 max-md:px-3" : undefined })}>
         {icon}
-        {label}
-        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden />
+        {compact ? <span className="max-md:sr-only">{label}</span> : label}
+        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180", compact && "max-md:hidden")} aria-hidden />
       </button>
       {open && (
         <div id={id} role="menu" aria-label={label} onKeyDown={onMenuKey} className={cn("absolute z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-surface p-1 shadow-lg", align === "end" ? "right-0" : "left-0")}>

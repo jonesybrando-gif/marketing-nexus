@@ -93,6 +93,8 @@ export default async function ClientCampaignsPage({ params, searchParams }: { pa
         const active = campaigns.filter((c) => c.excludedAt || (spendIn.get(c.id) ?? 0) > 0);
         const idle = campaigns.filter((c) => !active.includes(c));
         const table = (rows: typeof campaigns) => (
+          // relative: the visually hidden "Action" header stays inside the scroll area on phones.
+          <div className="relative overflow-x-auto">
           <Table>
             <THead>
               <tr><TH className="pl-5">Campaign</TH><TH>Status</TH><TH className="text-right">Spend</TH><TH>In reports</TH><TH className="pr-5 text-right"><span className="sr-only">Action</span></TH></tr>
@@ -127,6 +129,7 @@ export default async function ClientCampaignsPage({ params, searchParams }: { pa
               })}
             </TBody>
           </Table>
+          </div>
         );
         return (
           <Card key={a.id}>

@@ -2,11 +2,16 @@ import { Suspense } from "react";
 import { prisma } from "@/server/db";
 import { metricBreakdown, metricTotals } from "@/server/metrics/query";
 import { addDays, dateToIso, diffDays, minDate, type IsoDate } from "@/lib/pacing/dates";
-import type { DateRange } from "@/lib/date-ranges";
+import type { CompareMode, DateRange } from "@/lib/date-ranges";
 import { formatDate } from "@/lib/time";
 import { formatNumber, formatPct } from "@/lib/money";
 import { SectionSkeleton } from "@/components/ui/skeleton";
-import { change, ChangeText, Figure, FigureRow, LeadSentence, NotConnected, ResponsiveRows, Section } from "@/components/channel/parts";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
+import { DashboardGrid } from "@/components/dashboards/dashboard-grid";
+import { resolveWidgets } from "@/server/dashboards/data";
+import type { DashboardWidget } from "@/lib/dashboards/types";
+import { change, ChangeText, Figure, FigureRow, NotConnected, ResponsiveRows, Section } from "@/components/channel/parts";
 
 // The client's Analytics tab (Google Analytics 4): visits, website goals (key
 // events), where visits came from and which pages they landed on. Every
@@ -16,7 +21,9 @@ const n0 = (n: number | null | undefined) => (n == null ? "—" : formatNumber(n
 const short = (d: IsoDate) => formatDate(d, { month: "short", day: "numeric" });
 const rate = (goals: number | null | undefined, visits: number | null | undefined) => (goals != null && visits ? (goals / visits) * 100 : null);
 
-export function AnalyticsTab(props: { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean }) {
+type AnalyticsTabProps = { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean; today?: IsoDate; compareMode?: CompareMode; staff?: boolean };
+
+export function AnalyticsTab(props: AnalyticsTabProps) {
   return (
     <Suspense fallback={<SectionSkeleton tiles={4} cards={2} tallFirst={false} />}>
       <AnalyticsContent {...props} />
@@ -24,7 +31,7 @@ export function AnalyticsTab(props: { clientId: string; range: DateRange; cmpRan
   );
 }
 
-async function AnalyticsContent({ clientId, range, cmpRange, canEdit }: { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean }) {
+async function AnalyticsContent({ clientId, range, cmpRange, canEdit, today, compareMode = "previous_period", staff = true }: AnalyticsTabProps) {
   const ga4 = await prisma.dataAsset.findFirst({ where: { clientId, kind: "GA4_PROPERTY" }, select: { name: true, dataCompleteThrough: true } });
   if (!ga4) {
     return (
@@ -46,13 +53,16 @@ async function AnalyticsContent({ clientId, range, cmpRange, canEdit }: { client
     return <NotConnected title="No complete Google Analytics days in this range yet" body={`The latest complete day is ${through ? short(through) : "not available yet"}. Choose a longer range, such as the last 30 days.`} actions={[]} />;
   }
   const keys = ["ga4.sessions", "ga4.keyEvents", "ga4.engagementRate", "ga4.newUsers"];
-  const [now, before, channels, channelsBefore, pages, pagesBefore] = await Promise.all([
+  // One trend with a metric switch.
+  const trend: DashboardWidget = { id: "ga4-trend", kind: "line", title: "Website traffic over time", metrics: ["ga4.sessions", "ga4.keyEvents", "ga4.totalUsers"], x: 0, y: 0, w: 12, h: 4 };
+  const [now, before, channels, channelsBefore, pages, pagesBefore, trendData] = await Promise.all([
     metricTotals(clientId, keys, cur.from, cur.to),
     prev ? metricTotals(clientId, keys, prev.from, prev.to) : null,
     metricBreakdown(clientId, "channel", ["ga4.sessions", "ga4.keyEvents"], cur.from, cur.to, 12),
     prev ? metricBreakdown(clientId, "channel", ["ga4.sessions", "ga4.keyEvents"], prev.from, prev.to, 30) : [],
     metricBreakdown(clientId, "page", ["ga4.sessions", "ga4.keyEvents"], cur.from, cur.to, 10),
     prev ? metricBreakdown(clientId, "page", ["ga4.sessions", "ga4.keyEvents"], prev.from, prev.to, 200) : [],
+    resolveWidgets([trend], { clientId, today: today ?? range.to, range, cmpRange, compareMode, ads: null, linked: ["ga4"], staff }),
   ]);
   const cb = new Map(channelsBefore.map((c) => [c.value, c.metrics]));
   const pb = new Map(pagesBefore.map((p) => [p.value, p.metrics]));
@@ -87,19 +97,24 @@ async function AnalyticsContent({ clientId, range, cmpRange, canEdit }: { client
 
   return (
     <div className="flex flex-col gap-6">
-      <LeadSentence note={<>Google Analytics 4 · {ga4.name} · {through ? `through ${short(through)}` : "not synced yet"} ({short(cur.from)}–{short(cur.to)}{cmp ? `, ${cmp}` : ""}). “Website goals” are the key events marked in the property.</>}>
-        {lead.join(" ") || "No website data for this period yet."}
-      </LeadSentence>
+      <section aria-label="Summary" className="flex flex-col gap-1">
+        <p className="max-w-[68ch] text-lg leading-snug font-medium tracking-[-0.01em]">{lead.join(" ") || "No website data for this period yet."}</p>
+        <span className="flex flex-wrap items-center gap-1 text-xs text-text-3">
+          Google Analytics 4 · {ga4.name} · {through ? `through ${short(through)}` : "not synced yet"}
+          <InfoTip label="About these figures" text={`${short(cur.from)}–${short(cur.to)}${cmp ? `, ${cmp}` : ""}. "Website goals" are the key events marked in the property.`} />
+        </span>
+      </section>
 
       <FigureRow>
         <Figure label="Website visits" info="Sessions: visits to the site, from any source." value={n0(visits)} sub={<ChangeText c={change(visits, visitsBefore, "up", (x) => formatNumber(x, 0))} />} />
         <Figure label="Website goals" info="Key events marked in Google Analytics (for example form submissions, calls or bookings), from every channel." value={n0(goals)} sub={<ChangeText c={change(goals, goalsBefore, "up", (x) => formatNumber(x, 0), goals != null && goalsBefore != null ? { current: goals, previous: goalsBefore } : undefined)} />} />
         <Figure label="Visits that reached a goal" info="Website goals ÷ visits." value={goalRate === null ? "—" : formatPct(goalRate)} sub={goalRateBefore !== null && <span className="text-[13px] text-text-2">was {formatPct(goalRateBefore)}</span>} />
-        <Figure label="Engaged visits" info="Visits that lasted 10+ seconds, reached a goal, or viewed 2+ pages." value={now["ga4.engagementRate"] == null ? "—" : formatPct(now["ga4.engagementRate"])} sub={before?.["ga4.engagementRate"] != null && <span className="text-[13px] text-text-2">was {formatPct(before["ga4.engagementRate"])}</span>} />
       </FigureRow>
 
+      <DashboardGrid widgets={[trend]} data={trendData} currency="USD" staff={staff} hideEmpty />
+
       {channels.length > 0 && (
-        <Section title="Where visits came from" aside="Google Analytics channel groups" footer="Google Analytics credits a goal to the channel of the visit it happened in. Ad platforms credit their ads within their own windows, so paid totals here won't match the Paid Ads tab.">
+        <Section title="Where visits came from" aside={<span className="flex items-center gap-1">Channel groups<InfoTip label="About channels" align="end" text="Google Analytics credits a goal to the channel of the visit it happened in. Ad platforms credit their ads within their own windows, so paid totals here won't match the Advertising tab." /></span>}>
           <ResponsiveRows
             rows={channels}
             rowKey={(c) => c.value}
@@ -128,6 +143,11 @@ async function AnalyticsContent({ clientId, range, cmpRange, canEdit }: { client
         </Section>
       )}
 
+      <Disclosure summary="View all metrics" hint={pages.length > 0 ? "engaged visits, landing pages" : "engaged visits"}>
+        <div className="mt-2 flex flex-col gap-4">
+          <FigureRow>
+        <Figure label="Engaged visits" info="Visits that lasted 10+ seconds, reached a goal, or viewed 2+ pages." value={now["ga4.engagementRate"] == null ? "—" : formatPct(now["ga4.engagementRate"])} sub={before?.["ga4.engagementRate"] != null && <span className="text-[13px] text-text-2">was {formatPct(before["ga4.engagementRate"])}</span>} />
+          </FigureRow>
       {pages.length > 0 && (
         <Section title="Pages people landed on" aside="Top 10 by visits">
           <ResponsiveRows
@@ -155,6 +175,8 @@ async function AnalyticsContent({ clientId, range, cmpRange, canEdit }: { client
           />
         </Section>
       )}
+        </div>
+      </Disclosure>
     </div>
   );
 }

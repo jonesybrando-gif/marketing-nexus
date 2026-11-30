@@ -4,11 +4,16 @@ import { prisma } from "@/server/db";
 import { metricBreakdown, metricTotals } from "@/server/metrics/query";
 import { keywordRankTable, type KeywordRankRow } from "@/server/metrics/rankings";
 import { addDays, dateToIso, diffDays, minDate, type IsoDate } from "@/lib/pacing/dates";
-import type { DateRange } from "@/lib/date-ranges";
+import type { CompareMode, DateRange } from "@/lib/date-ranges";
 import { formatDate } from "@/lib/time";
 import { formatNumber, formatPct } from "@/lib/money";
 import { SectionSkeleton } from "@/components/ui/skeleton";
-import { change, ChangeText, Figure, FigureRow, LeadSentence, NotConnected, ResponsiveRows, Section } from "@/components/channel/parts";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
+import { DashboardGrid } from "@/components/dashboards/dashboard-grid";
+import { resolveWidgets } from "@/server/dashboards/data";
+import type { DashboardWidget } from "@/lib/dashboards/types";
+import { change, ChangeText, Figure, FigureRow, NotConnected, ResponsiveRows, Section } from "@/components/channel/parts";
 
 // The client's SEO tab: Search Console (what people searched, clicks, pages)
 // and tracked keyword positions (DataForSEO), read together. Every sentence is
@@ -18,7 +23,9 @@ const n0 = (n: number | null) => (n === null ? "—" : formatNumber(n, 0));
 const pos = (n: number | null) => (n === null ? "—" : formatNumber(n, 1));
 const short = (d: IsoDate) => formatDate(d, { month: "short", day: "numeric" });
 
-export function SeoTab(props: { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean; settingsHref: string }) {
+type SeoTabProps = { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean; settingsHref: string; today?: IsoDate; compareMode?: CompareMode; staff?: boolean };
+
+export function SeoTab(props: SeoTabProps) {
   return (
     <Suspense fallback={<SectionSkeleton tiles={4} cards={2} tallFirst={false} />}>
       <SeoContent {...props} />
@@ -26,7 +33,7 @@ export function SeoTab(props: { clientId: string; range: DateRange; cmpRange: Da
   );
 }
 
-async function SeoContent({ clientId, range, cmpRange, canEdit }: { clientId: string; range: DateRange; cmpRange: DateRange | null; canEdit: boolean; settingsHref: string }) {
+async function SeoContent({ clientId, range, cmpRange, canEdit, today, compareMode = "previous_period", staff = true }: SeoTabProps) {
   const assets = await prisma.dataAsset.findMany({
     where: { clientId, kind: { in: ["GSC_SITE", "RANK_PROJECT"] } },
     select: { kind: true, name: true, status: true, dataCompleteThrough: true },
@@ -67,6 +74,10 @@ async function SeoContent({ clientId, range, cmpRange, canEdit }: { clientId: st
     // Change is measured from the day before the range starts, so "was" and "now" share one baseline.
     rank ? keywordRankTable(clientId, { to: range.to, days: rangeDays, changeDays: rangeDays }) : [],
   ]);
+  // One trend with a metric switch: clicks and times shown (Search Console), first-page keywords (tracking).
+  const trendMetrics = [...(gsc ? ["gsc.clicks", "gsc.impressions"] : []), ...(rank ? ["rank.top10"] : [])];
+  const trend: DashboardWidget = { id: "seo-trend", kind: "line", title: "Search over time", metrics: trendMetrics, x: 0, y: 0, w: 12, h: 4 };
+  const trendData = await resolveWidgets([trend], { clientId, today: today ?? range.to, range, cmpRange, compareMode, ads: null, linked: [...(gsc ? ["gsc" as const] : []), ...(rank ? ["rank" as const] : [])], staff });
 
   const qBefore = new Map(queriesBefore.map((q) => [q.value, q.metrics]));
   const pBefore = new Map(pagesBefore.map((p) => [p.value, p.metrics]));
@@ -119,16 +130,13 @@ async function SeoContent({ clientId, range, cmpRange, canEdit }: { clientId: st
 
   return (
     <div className="flex flex-col gap-6">
-      <LeadSentence
-        note={
-          <>
-            {gsc && <>Search Console {gscThrough ? `through ${short(gscThrough)}` : "not synced yet"} ({short(cur.from)}–{short(cur.to)}{cmp ? `, ${cmp}` : ""}).</>}
-            {rank && <> Keyword positions checked daily{rank.dataCompleteThrough ? `, last on ${short(dateToIso(rank.dataCompleteThrough))}` : ""}.</>}
-          </>
-        }
-      >
-        {lead.join(" ") || "No search data for this period yet."}
-      </LeadSentence>
+      <section aria-label="Summary" className="flex flex-col gap-1">
+        <p className="max-w-[68ch] text-lg leading-snug font-medium tracking-[-0.01em]">{lead.join(" ") || "No search data for this period yet."}</p>
+        <span className="flex flex-wrap items-center gap-1 text-xs text-text-3">
+          {[gsc && `Search Console ${gscThrough ? `through ${short(gscThrough)}` : "not synced yet"}`, rank && `Keywords checked daily${rank.dataCompleteThrough ? `, last ${short(dateToIso(rank.dataCompleteThrough))}` : ""}`].filter(Boolean).join(" · ")}
+          <InfoTip label="About these figures" text={`${short(cur.from)}–${short(cur.to)}${cmp ? `, ${cmp}` : ""}. Google publishes Search Console data 2–3 days late, so the comparison covers the same number of days.`} />
+        </span>
+      </section>
 
       {gsc && now && (
         <FigureRow>
@@ -143,8 +151,10 @@ async function SeoContent({ clientId, range, cmpRange, canEdit }: { clientId: st
         </FigureRow>
       )}
 
+      {trendMetrics.length > 0 && <DashboardGrid widgets={[trend]} data={trendData} currency="USD" staff={staff} hideEmpty />}
+
       {ranked.length > 0 && (
-        <Section title="Tracked keywords" aside={<>Biggest moves first · <Link href={`/clients/${clientId}/rankings`} className="text-brand-text hover:underline">All {ranked.length}</Link></>} footer="Positions are checked daily for each keyword's location and device. Clicks come from Search Console when Google reports that exact search.">
+        <Section title="Tracked keywords" aside={<span className="flex items-center gap-1">Biggest moves first · <Link href={`/clients/${clientId}/rankings`} className="text-brand-text hover:underline">All {ranked.length}</Link><InfoTip label="About tracked keywords" align="end" text="Positions are checked daily for each keyword's location and device. Clicks come from Search Console when Google reports that exact search." /></span>}>
           <ResponsiveRows
             rows={movedKeywords}
             rowKey={(k) => k.keywordId}
@@ -168,8 +178,9 @@ async function SeoContent({ clientId, range, cmpRange, canEdit }: { clientId: st
         </Section>
       )}
 
-      {gsc && topQueries.length > 0 && (
-        <Section title="What people searched" aside={<>From Search Console · top {topQueries.length} by clicks</>} footer="Every search Google reports for the site, including ones you don't track. Average position here covers all locations and devices, so it won't match a tracked position.">
+      {(() => {
+        const queries = gsc && topQueries.length > 0 && (
+        <Section title="What people searched" aside={<span className="flex items-center gap-1">Top {topQueries.length} by clicks<InfoTip label="About searches" align="end" text="Every search Google reports for the site, including ones you don't track. Average position here covers all locations and devices, so it won't match a tracked position." /></span>}>
           <ResponsiveRows
             rows={topQueries}
             rowKey={(q) => q.value}
@@ -194,9 +205,8 @@ async function SeoContent({ clientId, range, cmpRange, canEdit }: { clientId: st
             )}
           />
         </Section>
-      )}
-
-      {gsc && pagesNow.length > 0 && (
+        );
+        const pages = gsc && pagesNow.length > 0 && (
         <Section title="Pages people landed on from Google" aside="From Search Console">
           <ResponsiveRows
             rows={pagesNow}
@@ -218,7 +228,29 @@ async function SeoContent({ clientId, range, cmpRange, canEdit }: { clientId: st
             )}
           />
         </Section>
-      )}
+        );
+        const avgPos = gsc && now && ranked.length > 0 && (
+          <FigureRow>
+            <Figure label="Average position" info="Average Search Console position across all searches, weighted by times shown. Lower is better." value={pos(now["gsc.position"])} sub={before?.["gsc.position"] != null && <span className="text-[13px] text-text-2">was {pos(before["gsc.position"])} · lower is better</span>} />
+          </FigureRow>
+        );
+        // Without tracked keywords, the searches are the main breakdown; everything else is under View all metrics.
+        const mainQueries = ranked.length === 0;
+        return (
+          <>
+            {mainQueries && queries}
+            {(pages || avgPos || (!mainQueries && queries)) && (
+              <Disclosure summary="View all metrics" hint={[!mainQueries && queries ? "searches" : null, pages ? "pages" : null, avgPos ? "average position" : null].filter(Boolean).join(", ")}>
+                <div className="mt-2 flex flex-col gap-4">
+                  {avgPos}
+                  {!mainQueries && queries}
+                  {pages}
+                </div>
+              </Disclosure>
+            )}
+          </>
+        );
+      })()}
 
       {!gsc && (
         <NotConnected title="Add Search Console for clicks and searches" body="Keyword positions are tracked, but without Search Console there are no clicks, searches or pages to show alongside them." actions={[{ href: "/integrations", label: "Connect Search Console", primary: true }]} />

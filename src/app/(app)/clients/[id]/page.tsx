@@ -1,10 +1,9 @@
+import { ScrollActiveTab } from "@/components/ui/scroll-active-tab";
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { linkedSources } from "@/server/dashboards/sources";
 import type { Metadata } from "next";
-import { CalendarClock, ChevronRight, StickyNote, Download, FileSliders, FileText, Link2, Mail, Share2, Wallet } from "lucide-react";
-import { ClientInsightsPanel } from "@/components/ai/client-insights-panel";
-import { ClientSettingsPanel } from "@/components/client-settings/client-settings-panel";
+import { CalendarClock, ChevronLeft, ChevronRight, Eye, LayoutDashboard, MoreHorizontal, Plus, Settings, StickyNote, Download, FileSliders, FileText, Mail, Share2, Wallet } from "lucide-react";
 import { requireClientView, userCanEditClient, visibleClientsWhere } from "@/server/access";
 import { withRememberedRange } from "@/server/remembered-range";
 import { shortRangeLabel, withReportQuery } from "@/lib/client-nav";
@@ -21,6 +20,14 @@ import { CompactRangeControls, RangeControls } from "@/components/range-controls
 import { ExportButtons, exportHref } from "@/components/export-buttons";
 import { Menu } from "@/components/ui/menu";
 import { ClientReportHeader } from "@/components/reports/client-report-header";
+import { buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { StatusLabel } from "@/components/ui/status-label";
+import { ClientInsightsPanel } from "@/components/ai/client-insights-panel";
+import { ClientSettingsPanel } from "@/components/client-settings/client-settings-panel";
+import { loadWorkflowFacts } from "@/server/report-workflow";
+import { REPORT_STATUS_LABEL, reportStatus, type WorkflowFacts } from "@/lib/report-workflow";
+import { REPORT_VIEW_LABEL, resolveReportView, type ReportView } from "@/lib/report-view";
 import { ActionButton } from "@/components/action-button";
 import { ChartNoteForm } from "./notes-form";
 import { deleteChartNoteAction } from "./notes-actions";
@@ -40,32 +47,34 @@ import { NextStepsSection } from "@/components/next-steps/next-steps-section";
 import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { CallRailTab } from "@/components/callrail/callrail-tab";
 import { SiteAuditTab } from "@/components/site-audit/site-audit-tab";
-import { ReportWorkflow } from "@/components/reports/report-workflow";
+import { ReportWorkflow, STATUS_TONE } from "@/components/reports/report-workflow";
+import { SubNav } from "@/components/reports/sub-nav";
 import { ClientPreviewBanner } from "@/components/reports/client-preview-banner";
 import { sharedReportDashboards } from "@/server/dashboards/access";
 
 export const dynamic = "force-dynamic";
 
-// Report · Advertising · SEO · Site Audit · Website Traffic · Calls · Budgets · Insights | Settings (agency staff only).
-// Labels only (brief section 5): the tab keys (?tab=paid, ?tab=analytics, ?tab=insights…) are unchanged, so old links work.
+// Report · Advertising · SEO · Website Traffic · Calls · Budgets · Insights (agency staff only).
+// Website Health (?tab=audit) lives inside SEO; Dashboards (?tab=dashboards) under Report; client Settings
+// (?tab=settings) opens from the Settings control in the header. Labels only (brief section 5): the tab keys
+// are unchanged, so old links and bookmarks still land in the right place.
 const TABS = [
-  { key: "report", label: "Report", group: 0 },
-  { key: "paid", label: "Advertising", group: 1 },
-  { key: "seo", label: "SEO", group: 1 },
-  { key: "audit", label: "Site Audit", group: 1 },
-  { key: "analytics", label: "Website Traffic", group: 1 },
-  { key: "callrail", label: "Calls", group: 1 },
-  { key: "budgets", label: "Budgets", group: 2 },
-  { key: "insights", label: "Insights", group: 2 },
-  { key: "settings", label: "Settings", group: 3 },
+  { key: "report", label: "Report" },
+  { key: "paid", label: "Advertising" },
+  { key: "seo", label: "SEO" },
+  { key: "analytics", label: "Website Traffic" },
+  { key: "callrail", label: "Calls" },
+  { key: "budgets", label: "Budgets" },
+  { key: "insights", label: "Insights" },
 ] as const;
-/** Agency-only tabs: client logins see the reporting tabs only. */
-const STAFF_TABS: readonly string[] = ["insights", "settings"];
-/** Pages reached from Settings rather than the tab bar (the former Reports tab). */
-const SUB_PAGES = ["dashboards"] as const;
-type Tab = (typeof TABS)[number]["key"] | (typeof SUB_PAGES)[number];
+type TabKey = (typeof TABS)[number]["key"];
+/** Views reached from inside a tab or the header rather than the tab bar, and the tab they belong to. */
+const INNER: Record<string, TabKey | null> = { audit: "seo", dashboards: "report", settings: null };
+type View = TabKey | "audit" | "dashboards" | "settings";
+/** Agency-only views: client logins see the reporting tabs only. */
+const STAFF_ONLY: readonly string[] = ["insights", "settings", "dashboards"];
 /** Old tab names, so old links and bookmarks still land in the right place. */
-const LEGACY_TAB: Record<string, Tab> = { overview: "report", campaigns: "paid", trends: "paid", reports: "dashboards", setup: "settings" };
+const LEGACY_TAB: Record<string, View> = { overview: "report", campaigns: "paid", trends: "paid", reports: "dashboards", setup: "settings" };
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -102,131 +111,193 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     }
     return fullReport;
   };
+  // The report's workflow facts, shared by the header status and the Report tab (staff only).
+  let facts: Promise<WorkflowFacts> | null = null;
+  const loadFacts = () => {
+    if (!facts) {
+      facts = loadFull().then((r) => loadWorkflowFacts(r));
+      facts.catch(() => {});
+    }
+    return facts;
+  };
   const { client, preset, compareMode, range, cmpRange, pacing } = rep;
   const isDemo = client.accounts.some((a) => a.isDemo);
-  const asked = sp.tab ? LEGACY_TAB[sp.tab] ?? sp.tab : "report";
-  // Client logins get the reporting tabs only (read-only); Settings and its sub-pages are for agency staff.
-  // Client logins see only tabs for services that are actually connected, never a "not connected" page.
+  const asked = (sp.tab ? LEGACY_TAB[sp.tab] ?? sp.tab : "report") as string;
+  // Client logins see only views for services that are actually connected, never a "not connected" page.
   const linked = staff ? null : new Set(await linkedSources(id));
   const CONNECTED: Partial<Record<string, (l: Set<string>) => boolean>> = {
     paid: () => client.accounts.length > 0,
-    seo: (l) => l.has("gsc") || l.has("rank"),
+    seo: (l) => l.has("gsc") || l.has("rank") || l.has("audit"),
     audit: (l) => l.has("audit"),
     analytics: (l) => l.has("ga4"),
     callrail: (l) => l.has("callrail"),
     budgets: () => pacing.rows.length > 0,
   };
-  const visibleTabs = TABS.filter((t) => staff || (!STAFF_TABS.includes(t.key) && (CONNECTED[t.key]?.(linked!) ?? true)));
-  const tab: Tab = visibleTabs.some((t) => t.key === asked) || (staff && (SUB_PAGES as readonly string[]).includes(asked)) ? (asked as Tab) : "report";
-  const usesRange = !["budgets", "settings", "audit"].includes(tab);
+  const allowed = (v: string) => (TABS.some((t) => t.key === v) || v in INNER) && (staff || (!STAFF_ONLY.includes(v) && (CONNECTED[v]?.(linked!) ?? true)));
+  let view: View = allowed(asked) ? (asked as View) : "report";
+  // A client with Website Health but no search data: SEO opens on Website Health.
+  if (!staff && view === "seo" && !(linked!.has("gsc") || linked!.has("rank"))) view = "audit";
+  const tab: TabKey | null = view in INNER ? INNER[view] : (view as TabKey);
+  const visibleTabs = TABS.filter((t) => allowed(t.key));
+  const usesRange = !["budgets", "settings", "audit"].includes(view);
   const base = `/clients/${id}`;
-  const tabHref = (t: Tab) => {
-    const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "tab" && k !== "line" && k !== "edit" && k !== "review" && k !== "preview") as [string, string][]);
+  const DROP = ["tab", "line", "edit", "review", "preview", "view", "steps", "d"];
+  const tabHref = (t: View, extra: Record<string, string> = {}) => {
+    const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && !DROP.includes(k)) as [string, string][]);
     if (t !== "report") q.set("tab", t);
+    for (const [k, v] of Object.entries(extra)) q.set(k, v);
     const s = q.toString();
     return s ? `${base}?${s}` : base;
   };
   const exportBase = `/api/reports/clients/${id}`;
+  // The Report's view: staff open on the Summary (the Report tab's default layout); client logins, shared
+  // links, the PDF and "Preview as client" open on the client's saved first view. ?view= switches.
+  const clientView = resolveReportView(sp.view, client.reportFirstView);
+  const staffView = resolveReportView(sp.view, "summary");
+  const viewHref = (v: ReportView, extra: Record<string, string> = {}) => tabHref("report", { ...(sp.preview === "client" ? { preview: "client" } : {}), view: v, ...extra });
 
   // Sub-pages get the range and tab so their back links return to the same view.
   const keep = (href: string) => withReportQuery(href, { ...sp, tab: sp.tab ?? "report" });
-  const withParam = (href: string, kv: string) => `${href}${href.includes("?") ? "&" : "?"}${kv}`;
-  const editHref = withParam(tabHref("report"), "edit=1");
+  const editHref = tabHref("report", { edit: "1" });
   // Staff can open the Report exactly as the client sees it (same rendering as client logins and shared links).
-  const previewing = staff && tab === "report" && sp.preview === "client";
+  const previewing = staff && view === "report" && sp.preview === "client";
   const workflowHrefs = {
     findings: tabHref("insights"),
     summary: `${tabHref("report")}#report-summary`,
-    nextSteps: `${tabHref("dashboards")}#next-steps`,
-    preview: withParam(tabHref("report"), "preview=client"),
+    nextSteps: `${tabHref("report", { steps: "open" })}#next-steps`,
+    preview: tabHref("report", { preview: "client" }),
     send: keep(`${base}/share`),
   };
+  const pdfQuery = { ...sp, view: clientView };
+
+  const secondary = (
+    <Menu
+      label="More"
+      compact
+      icon={<MoreHorizontal className="h-4 w-4" aria-hidden />}
+      sections={[
+        {
+          heading: "Download",
+          items: [
+            { href: exportHref(exportBase, pdfQuery, "pdf"), label: "PDF", hint: `What the client gets (${REPORT_VIEW_LABEL[clientView]})`, icon: <FileText className="h-4 w-4" />, download: true },
+            { href: exportHref(exportBase, { ...sp, view: "detailed" }, "pdf", "internal=1"), label: "PDF + internal notes", hint: "Not for the client", icon: <FileText className="h-4 w-4" />, download: true },
+            { href: exportHref(exportBase, sp, "csv"), label: "CSV", hint: "Every daily row", icon: <Download className="h-4 w-4" />, download: true },
+          ],
+        },
+        {
+          heading: "Send",
+          items: [
+            { href: keep(`${base}/email`), label: "Email client", icon: <Mail className="h-4 w-4" /> },
+            { href: keep(`${base}/share#schedule`), label: "Schedule email", icon: <CalendarClock className="h-4 w-4" /> },
+          ],
+        },
+        {
+          heading: "Report",
+          items: [
+            { href: workflowHrefs.preview, label: "Preview as client", icon: <Eye className="h-4 w-4" /> },
+            { href: tabHref("dashboards"), label: "Dashboards", icon: <LayoutDashboard className="h-4 w-4" /> },
+            { href: keep(`${base}/report`), label: "Report layout, logo & goal", icon: <FileSliders className="h-4 w-4" /> },
+          ],
+        },
+      ]}
+    />
+  );
 
   const header = (
-    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-      <div className="min-w-0 max-md:w-full">
-        {staff && (
-          <nav aria-label="Breadcrumb" className="mb-0.5 hidden md:block">
-            <ol className="flex items-center gap-1 text-xs text-text-3">
-              <li><Link href="/clients" className="hover:text-text hover:underline">Clients</Link></li>
-              <li aria-hidden><ChevronRight className="h-3 w-3" /></li>
-              <li aria-current="page" className="truncate text-text-2">{client.name}</li>
-            </ol>
-          </nav>
-        )}
-        <div className="flex items-center gap-1">
+    <div className="flex flex-col gap-2">
+      {staff && (
+        <nav aria-label="Breadcrumb" className="-mb-1 hidden md:block">
+          <ol className="flex items-center gap-1 text-xs text-text-3">
+            <li><Link href="/clients" className="hover:text-text hover:underline">Clients</Link></li>
+            <li aria-hidden><ChevronRight className="h-3 w-3" /></li>
+            <li aria-current="page" className="truncate text-text-2">{client.name}</li>
+          </ol>
+        </nav>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        {/* Name and current status. */}
+        <div className="flex min-w-0 items-center gap-1 max-md:w-full">
           <ClientLogo name={client.name} logoUrl={client.logoUrl} size="md" className="mr-2" />
           <h1 className="truncate text-2xl font-semibold tracking-tight">{client.name}</h1>
-          {staff && <ClientSwitcher clientId={id} clients={switchable.map((c) => ({ value: c.id, label: c.name }))} />}
+          <ClientSwitcher clientId={id} clients={switchable.map((c) => ({ value: c.id, label: c.name }))} />
           {isDemo && <DemoBadge />}
+          {/* The report's status, on the views that load the full report anyway (SEO, traffic and calls don't need it). */}
+          {["report", "paid", "budgets", "dashboards", "insights", "settings"].includes(view) && <span className="ml-1 max-sm:hidden">
+            <Suspense fallback={null}>
+              <WithFacts facts={loadFacts()}>{(f) => <ReportStatusBadge facts={f} />}</WithFacts>
+            </Suspense>
+          </span>}
         </div>
-        {/* One compact line: period (only where the tab uses it), manager and freshness. */}
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-2">
-          {usesRange && (
-            <span className="hidden md:inline">
-              <span className="text-text-3">Report covers </span>{formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
-              {cmpRange && <span className="text-text-3"> vs {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</span>}
-            </span>
-          )}
-          {pacing.client.managerName && staff && <span className="hidden text-text-3 md:inline">Manager: {pacing.client.managerName}</span>}
-          <DataFreshness rep={rep} staff={staff} setupHref={staff ? tabHref("settings") : undefined} />
+        {/* Date range, the primary action (Share), Settings and everything else under More. */}
+        <div className="flex min-w-0 items-center gap-2 max-md:w-full md:flex-wrap md:justify-end">
+          {usesRange && <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
+          {usesRange && <div className="min-w-0 flex-1 md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            <Link href={keep(`${base}/share`)} className={buttonVariants({ className: "max-md:min-h-11" })}>
+              <Share2 className="h-4 w-4" aria-hidden /> Share
+            </Link>
+            <Link
+              href={tabHref("settings")}
+              aria-current={view === "settings" ? "page" : undefined}
+              className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: "max-md:min-h-11 max-md:px-3" })}
+            >
+              <Settings className="h-4 w-4" aria-hidden /> <span className="max-md:sr-only">Settings</span>
+            </Link>
+            {secondary}
+          </span>
         </div>
       </div>
-      <div className="flex min-w-0 items-center gap-2 max-md:w-full max-md:justify-between md:flex-wrap">
-        {/* Date controls only on tabs that use them (Budgets follows the calendar month, Settings has no dates). */}
-        {usesRange && <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
-        {usesRange && <div className="md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
-        {staff ? (
-          // The one output button: send it, or download it.
-          <Menu
-            label="Share"
-            variant="default"
-            icon={<Share2 className="h-4 w-4" aria-hidden />}
-            sections={[
-              {
-                heading: "Send",
-                items: [
-                  { href: keep(`${base}/share`), label: "Share link", hint: "A link the client opens without signing in", icon: <Link2 className="h-4 w-4" /> },
-                  { href: keep(`${base}/email`), label: "Email client", hint: "Draft an update from this report", icon: <Mail className="h-4 w-4" /> },
-                  { href: keep(`${base}/share#schedule`), label: "Schedule email", hint: "Send the PDF automatically each month", icon: <CalendarClock className="h-4 w-4" /> },
-                ],
-              },
-              {
-                heading: "Download",
-                items: [
-                  { href: exportHref(exportBase, sp, "pdf"), label: "PDF", hint: "Client-facing report", icon: <FileText className="h-4 w-4" />, download: true },
-                  { href: exportHref(exportBase, sp, "pdf", "internal=1"), label: "PDF + internal notes", hint: "Includes recommendations; not for the client", icon: <FileText className="h-4 w-4" />, download: true },
-                  { href: exportHref(exportBase, sp, "csv"), label: "CSV", hint: "Every daily row", icon: <Download className="h-4 w-4" />, download: true },
-                ],
-              },
-            ]}
-          />
-        ) : (
-          <ExportButtons base={exportBase} query={sp} />
+      {/* One quiet line: the dates on screen (where the tab uses them), manager and Last updated. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-2">
+        {usesRange && (
+          <span className="hidden md:inline">
+            {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
+            {cmpRange && <span className="text-text-3"> vs {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</span>}
+          </span>
         )}
+        {pacing.client.managerName && <span className="hidden text-text-3 lg:inline">Manager: {pacing.client.managerName}</span>}
+        <DataFreshness rep={rep} staff={staff} setupHref={tabHref("settings")} />
       </div>
     </div>
   );
 
   const tabNav = (
-    <nav className="sticky top-12 z-20 -mx-4 flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 backdrop-blur max-md:-mt-3 md:top-0 md:-mx-10 md:px-10" aria-label="Client sections">
-      {visibleTabs.map((t, i) => (
-        <span key={t.key} className={`flex items-center ${t.group === 3 ? "md:ml-auto" : ""}`}>
-          {i > 0 && t.group !== visibleTabs[i - 1].group && t.group !== 3 && <span aria-hidden className="mx-1.5 h-4 w-px bg-border max-md:hidden" />}
-          <Link
-            href={tabHref(t.key)}
-            scroll={false}
-            {...loadOnHover}
-            aria-current={tab === t.key ? "page" : undefined}
-            className={`inline-flex min-h-10 items-center border-b-2 px-3 py-2 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60 ${tab === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}
-          >
-            {t.label}
-            <LinkPending className="ml-1.5" />
-          </Link>
-        </span>
+    <nav className="sticky top-12 z-20 -mx-4 flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 backdrop-blur max-md:-mt-3 md:top-0 md:-mx-10 md:flex-wrap md:gap-x-0 md:px-6 lg:flex-nowrap lg:gap-x-1 lg:px-10" aria-label="Client sections">
+      {visibleTabs.map((t) => (
+        <Link
+          key={t.key}
+          href={tabHref(t.key)}
+          scroll={false}
+          {...loadOnHover}
+          aria-current={tab === t.key ? "page" : undefined}
+          className={`relative inline-flex min-h-11 items-center border-b-2 px-3 py-2 text-sm whitespace-nowrap md:px-2.5 lg:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60 ${tab === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}
+        >
+          {t.label}
+          {/* Takes no room, so the tabs fit at tablet widths. */}
+          <LinkPending className="absolute top-1/2 right-0 -translate-y-1/2" />
+        </Link>
       ))}
+      <ScrollActiveTab />
     </nav>
   );
+
+  // SEO's two views: search performance and Website Health (the site audit), each shown when it applies.
+  const seoNav = tab === "seo" && (
+    <SubNav
+      label="SEO views"
+      items={[
+        ...(staff || linked!.has("gsc") || linked!.has("rank") ? [{ href: tabHref("seo"), label: "Search", current: view === "seo" }] : []),
+        ...(staff || linked!.has("audit") ? [{ href: tabHref("audit"), label: "Website Health", current: view === "audit" }] : []),
+      ]}
+    />
+  );
+
+  // Staff: other dashboards for this client (view, create, edit), from the Report's toolbar.
+  const dashboardsMenu = staff ? (
+    <Suspense fallback={null}>
+      <DashboardsMenu list={listClientDashboards(user, id)} viewHref={(d) => tabHref("dashboards", { d })} allHref={tabHref("dashboards")} newHref={canEdit ? keep(`${base}/dashboards/new`) : null} />
+    </Suspense>
+  ) : null;
 
   const content = (
     <>
@@ -237,34 +308,55 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </Suspense>
       )}
 
-      {tab === "report" && staff && (
-        <Suspense fallback={<SectionSkeleton tiles={6} cards={1} tallFirst={false} />}>
+      {view === "report" && staff && (
+        <Suspense fallback={<SectionSkeleton tiles={4} cards={1} tallFirst={false} />}>
           <WithReport report={loadFull()}>
             {(rep) => (
               <>
-                {sp.edit !== "1" && <ReportWorkflow rep={rep} hrefs={workflowHrefs} />}
-                <ClientReportTab rep={rep} staff canEdit={canEdit} editing={sp.edit === "1"} basePath={base} query={sp} editHref={editHref} doneHref={tabHref("report")} />
+                {sp.edit !== "1" && <ReportWorkflow rep={rep} hrefs={workflowHrefs} facts={loadFacts()} />}
+                <ClientReportTab
+                  rep={rep}
+                  staff
+                  canEdit={canEdit}
+                  editing={sp.edit === "1"}
+                  basePath={base}
+                  query={sp}
+                  editHref={editHref}
+                  doneHref={tabHref("report", sp.view ? { view: sp.view } : {})}
+                  view={staffView}
+                  viewHref={viewHref}
+                  toolbar={dashboardsMenu}
+                  afterSummary={
+                    <WithFacts facts={loadFacts()}>
+                      {(f) => (
+                        <Disclosure summary="Next steps" hint={`${f.nextSteps.clientVisible} approved${f.nextSteps.drafts ? ` · ${f.nextSteps.drafts} draft${f.nextSteps.drafts === 1 ? "" : "s"}` : ""}`} defaultOpen={sp.steps === "open"} className="-my-1">
+                          <div className="mt-2"><NextStepsSection rep={rep} canEdit={canEdit} /></div>
+                        </Disclosure>
+                      )}
+                    </WithFacts>
+                  }
+                />
               </>
             )}
           </WithReport>
         </Suspense>
       )}
 
-      {tab === "report" && !staff && (
-        <Suspense fallback={<SectionSkeleton tiles={6} cards={2} />}>
+      {view === "report" && !staff && (
+        <Suspense fallback={<SectionSkeleton tiles={4} cards={2} />}>
           <WithReport report={loadFull()}>
             {(rep) => (
               // The finished Report (no editing), then any other dashboards shared with the client.
               <>
-                <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={base} query={sp} editHref={base} doneHref={base} />
-                <ClientFacingDashboards dashboards={listClientDashboards(user, id)} rep={rep} staff={false} basePath={base} query={sp} />
+                <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={base} query={sp} editHref={base} doneHref={base} view={clientView} viewHref={viewHref} />
+                <ClientFacingDashboards dashboards={listClientDashboards(user, id)} rep={rep} staff={false} basePath={base} query={sp} view={clientView} />
               </>
             )}
           </WithReport>
         </Suspense>
       )}
 
-      {tab === "paid" && client.accounts.length === 0 && (
+      {view === "paid" && client.accounts.length === 0 && (
         <>
           <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
             <WithReport report={loadFull()}>{(rep) => <NoAccountsState rep={rep} staff={staff} />}</WithReport>
@@ -274,7 +366,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </>
       )}
 
-      {tab === "paid" && client.accounts.length > 0 && (
+      {view === "paid" && client.accounts.length > 0 && (
         <Suspense fallback={<SectionSkeleton tiles={3} cards={1} />}>
           <WithReport report={loadFull()}>
             {(rep) => (
@@ -290,19 +382,21 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </Suspense>
       )}
 
-      {tab === "seo" && <SeoTab clientId={id} range={range} cmpRange={cmpRange} canEdit={canEdit} settingsHref={tabHref("settings")} />}
+      {seoNav}
 
-      {tab === "audit" && (
+      {view === "seo" && <SeoTab clientId={id} range={range} cmpRange={cmpRange} canEdit={canEdit} settingsHref={tabHref("settings")} today={rep.today} compareMode={compareMode} staff={staff} />}
+
+      {view === "audit" && (
         <Suspense fallback={<SectionSkeleton cards={2} tallFirst />}>
           <SiteAuditTab clientId={id} agencyId={user.agencyId} canEdit={canEdit} isAdmin={user.role === "AGENCY_ADMIN"} staff={staff} />
         </Suspense>
       )}
 
-      {tab === "analytics" && <AnalyticsTab clientId={id} range={range} cmpRange={cmpRange} canEdit={canEdit} />}
+      {view === "analytics" && <AnalyticsTab clientId={id} range={range} cmpRange={cmpRange} canEdit={canEdit} today={rep.today} compareMode={compareMode} staff={staff} />}
 
-      {tab === "callrail" && <CallRailTab clientId={id} currency={client.currency} today={rep.today} range={range} cmpRange={cmpRange} compareMode={compareMode} canEdit={canEdit} staff={staff} />}
+      {view === "callrail" && <CallRailTab clientId={id} currency={client.currency} today={rep.today} range={range} cmpRange={cmpRange} compareMode={compareMode} canEdit={canEdit} staff={staff} sub={sp.calls} subHref={(s) => tabHref("callrail", s === "overview" ? {} : { calls: s })} />}
 
-      {tab === "budgets" && (
+      {view === "budgets" && (
         <>
           <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
             <ClientBudgetTable clientId={id} user={user} canEdit={canEdit} range={range} />
@@ -319,23 +413,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </>
       )}
 
-      {tab === "dashboards" && staff && (
+      {view === "dashboards" && staff && (
         <>
-          <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-            <WithReport report={loadFull()}>{(rep) => <NextStepsSection rep={rep} canEdit={canEdit} />}</WithReport>
-          </Suspense>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { href: keep(`${base}/share`), Icon: Link2, title: "Share link", body: "A link the client opens without signing in." },
-              { href: keep(`${base}/share#schedule`), Icon: CalendarClock, title: "Schedule email", body: "Send the report automatically each week or month." },
-              { href: keep(`${base}/email`), Icon: Mail, title: "Email client", body: "Draft an update from this report." },
-              { href: keep(`${base}/report`), Icon: FileSliders, title: "What the client sees", body: "The client's goal, the figures and sections in their report." },
-            ].map(({ href, Icon, title, body }) => (
-              <Link key={title} href={href} className="flex min-h-10 flex-col gap-1 rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
-                <span className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-text-2" aria-hidden /> {title}</span>
-                <span className="text-xs text-text-3">{body}</span>
-              </Link>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={tabHref("report")} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-text hover:underline">
+              <ChevronLeft className="h-4 w-4" aria-hidden /> Report
+            </Link>
+            <h2 className="text-base font-semibold">Dashboards</h2>
           </div>
           <Suspense fallback={<SectionSkeleton tiles={6} cards={2} tallFirst={false} />}>
             <WithReport report={loadFull()}>{(rep) => <ClientDashboardsTab rep={rep} user={user} canEdit={canEdit} query={sp} />}</WithReport>
@@ -343,13 +427,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </>
       )}
 
-      {tab === "insights" && staff && (
+      {view === "insights" && staff && (
         // One place for every AI-written insight (content: components/ai/client-insights-panel.tsx).
         <ClientInsightsPanel user={user} clientId={id} query={sp} status={sp.status} reviewId={sp.review} report={loadFull()} hrefs={{ report: tabHref("report"), email: keep(`${base}/email`), share: keep(`${base}/share`) }} />
       )}
 
-      {tab === "settings" && staff && (
+      {view === "settings" && staff && (
+        // Opened from the Settings control in the header (and old ?tab=settings links).
         // The one place to configure this client (content: components/client-settings/client-settings-panel.tsx).
+        <>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><Settings className="h-4 w-4 text-text-2" aria-hidden /> Client settings</h2>
         <ClientSettingsPanel
           rep={rep}
           staff={staff}
@@ -371,6 +458,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             tabs: { paid: tabHref("paid"), seo: tabHref("seo"), analytics: tabHref("analytics"), callrail: tabHref("callrail"), report: tabHref("report") },
           }}
         />
+        </>
       )}
     </>
   );
@@ -393,7 +481,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <>
           <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
           <div className="md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
-          <ExportButtons base={exportBase} query={sp} />
+          <ExportButtons base={exportBase} query={view === "report" ? { ...sp, view: clientView } : sp} />
         </>
       }
     />
@@ -406,12 +494,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
         <ClientPreviewBanner clientName={client.name} exitHref={tabHref("report")} />
         {clientHeader}
-        <Suspense fallback={<SectionSkeleton tiles={6} cards={2} />}>
+        <Suspense fallback={<SectionSkeleton tiles={4} cards={2} />}>
           <WithReport report={loadFull()}>
             {(rep) => (
               <>
-                <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={base} query={sp} editHref={base} doneHref={base} />
-                <ClientFacingDashboards dashboards={sharedReportDashboards(id)} rep={rep} staff={false} basePath={base} query={sp} />
+                <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={base} query={sp} editHref={base} doneHref={base} view={clientView} viewHref={viewHref} />
+                <ClientFacingDashboards dashboards={sharedReportDashboards(id)} rep={rep} staff={false} basePath={base} query={sp} view={clientView} />
               </>
             )}
           </WithReport>
@@ -440,6 +528,31 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       {content}
     </div>
   );
+}
+
+/** The report's status word for the header. */
+function ReportStatusBadge({ facts }: { facts: WorkflowFacts }) {
+  const status = reportStatus(facts);
+  return <StatusLabel tone={STATUS_TONE[status]} variant="soft" detail={`Report status: ${REPORT_STATUS_LABEL[status]}`}>{REPORT_STATUS_LABEL[status]}</StatusLabel>;
+}
+
+/** Dashboards under Report: view one, see them all, or start a new one. */
+async function DashboardsMenu({ list, viewHref, allHref, newHref }: { list: Promise<{ id: string; name: string }[]>; viewHref: (id: string) => string; allHref: string; newHref: string | null }) {
+  const ds = await list;
+  return (
+    <Menu
+      label={`Dashboards${ds.length ? ` (${ds.length})` : ""}`}
+      icon={<LayoutDashboard className="h-4 w-4" aria-hidden />}
+      sections={[
+        ...(ds.length ? [{ heading: "View", items: ds.slice(0, 8).map((d) => ({ href: viewHref(d.id), label: d.name })) }] : []),
+        { items: [{ href: allHref, label: ds.length ? "All dashboards" : "Dashboards", hint: "View, edit and arrange", icon: <LayoutDashboard className="h-4 w-4" /> }, ...(newHref ? [{ href: newHref, label: "New dashboard", icon: <Plus className="h-4 w-4" /> }] : [])] },
+      ]}
+    />
+  );
+}
+
+async function WithFacts({ facts, children }: { facts: Promise<WorkflowFacts>; children: (f: WorkflowFacts) => ReactNode }) {
+  return <>{children(await facts)}</>;
 }
 
 /** Renders sections that need the full report once it has loaded; place inside a <Suspense> boundary. */
