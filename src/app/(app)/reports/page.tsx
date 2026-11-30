@@ -85,13 +85,16 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const rows = filter ? all.filter((r) => r.status === filter) : all;
   const actionHref = (r: (typeof all)[number]) => (r.status === "needs_setup" ? `/clients/${r.id}/share` : `/clients/${r.id}`);
   const attention = counts.needs_setup + counts.needs_review;
+  // When every client reports on the same period (the usual case), say it once in the header instead of on every row.
+  const periodText = (p: (typeof all)[number]["period"]) => `${p.label}: ${formatDate(p.from)} – ${formatDate(p.to, { month: "short", day: "numeric", year: "numeric" })}`;
+  const shared = all.length > 0 && all.every((r) => periodText(r.period) === periodText(all[0].period)) ? periodText(all[0].period) : null;
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5">
       <PageHeader
         className="mb-0"
         title="Reports"
-        meta={<span>{attention > 0 ? `${attention} need attention` : "Nothing needs attention"} · {counts.ready + counts.scheduled} ready · {counts.delivered} delivered</span>}
+        meta={<span>{shared && <>{shared} · </>}{attention > 0 ? `${attention} need attention` : "Nothing needs attention"} · {counts.ready + counts.scheduled} ready · {counts.delivered} delivered</span>}
         actions={user.role === "AGENCY_ADMIN" ? <Link href="/settings/reports" className={buttonVariants({ variant: "outline" })}>Report templates</Link> : undefined}
       />
 
@@ -133,7 +136,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                   <>
                     <Link href={`/clients/${r.id}`} className="min-w-0 truncate font-medium hover:underline max-sm:basis-full md:w-56">{r.name}</Link>
                     <StatusLabel tone={TONE[r.status]} className="md:w-36">{REPORTS_STATUS_LABEL[r.status]}</StatusLabel>
-                    <span className="text-xs text-text-3 max-lg:hidden">{r.period.label}: {formatDate(r.period.from)} – {formatDate(r.period.to, { month: "short", day: "numeric", year: "numeric" })}</span>
+                    {!shared && <span className="text-xs text-text-3 max-lg:hidden">{periodText(r.period)}</span>}
                   </>
                 }
                 action={
@@ -147,7 +150,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                   <div><p className="mb-1 text-xs font-medium text-text-3">Delivery</p><Delivery r={r} /></div>
                   <div><p className="mb-1 text-xs font-medium text-text-3">Engagement</p><Engagement r={r} /></div>
                 </div>
-                <p className="mt-2 text-xs text-text-3 lg:hidden">{r.period.label}: {formatDate(r.period.from)} – {formatDate(r.period.to, { month: "short", day: "numeric", year: "numeric" })}</p>
+                {!shared && <p className="mt-2 text-xs text-text-3 lg:hidden">{periodText(r.period)}</p>}
               </ReportRow>
             ))}
           </ul>

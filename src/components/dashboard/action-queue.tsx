@@ -37,7 +37,7 @@ export function TodaysPriorities({ rows, total }: { rows: RankedAttention[]; tot
               return (
                 // A thin severity edge (red for critical, amber for watch) plus the icon and the word.
                 <li key={r.id} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:gap-y-0.5 md:px-5 md:py-4", critical ? "edge-critical" : "edge-watch")}>
-                  <Link {...loadOnHover} href={`/clients/${r.id}`} className="col-start-1 row-start-1 truncate type-card-title text-text hover:underline">{r.name}</Link>
+                  <Link {...loadOnHover} href={`/clients/${r.id}`} className="col-start-1 row-start-1 flex min-h-11 min-w-0 items-center type-card-title text-text hover:underline md:min-h-0"><span className="truncate">{r.name}</span></Link>
                   <p className="col-span-2 row-start-2 type-small text-text-2 md:col-span-1">
                     <span className={cn("mr-1.5 inline-flex items-center gap-1 font-semibold whitespace-nowrap", tone.ink)}><tone.icon className="h-3.5 w-3.5 shrink-0" aria-hidden />{critical ? "Critical" : "Watch"}</span>
                     {issue.label}{r.reasons.length > 1 && <span className="text-text-3"> · +{r.reasons.length - 1} more</span>}

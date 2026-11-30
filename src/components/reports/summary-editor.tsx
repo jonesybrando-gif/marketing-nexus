@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { MessageSquarePlus, Pencil } from "lucide-react";
 import { editSummaryAction } from "@/app/(app)/clients/[id]/summary-actions";
+import { reloadAfterSave } from "@/lib/reload-after-save";
 import type { ReportParams } from "@/server/client-report";
 import { MAX_STEPS, SUMMARY_TITLES, type SummaryWithNotes } from "@/lib/exec-summary";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,6 @@ const area = "w-full rounded-md border border-border bg-surface px-3 py-2 text-s
  * under the takeaway. Shows `children` (the summary) while not editing.
  */
 export function SummaryEditor({ clientId, params, insightId, summary, approved, channelNames = [], children }: { clientId: string; params: ReportParams; insightId: string | null; summary: SummaryWithNotes; approved: boolean; channelNames?: string[]; children: ReactNode }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<false | "all" | "notes">(false);
   const [draft, setDraft] = useState(() => toDraft(summary, channelNames));
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +36,8 @@ export function SummaryEditor({ clientId, params, insightId, summary, approved, 
       const res = await editSummaryAction(clientId, params, insightId, { takeaway: draft.takeaway, happened: draft.happened, channels: draft.channels.filter((c) => c.update.trim()), meaning: draft.meaning, recommendations: steps, nextSteps: summary.nextSteps, notes: draft.notes }).catch(() => ({ ok: false as const, error: "Couldn't save. Check your connection and try again." }));
       if (!res.ok) return setError(res.error);
       setEditing(false);
-      router.refresh();
+      // Reload once saved: router.refresh() sometimes left the old text on screen (see lib/reload-after-save).
+      reloadAfterSave();
     });
 
   if (!editing) {

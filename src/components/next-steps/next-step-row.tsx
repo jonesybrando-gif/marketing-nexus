@@ -5,6 +5,7 @@ import { deleteNextStepAction, markStepDoneAction, saveNextStepAction, type Step
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/time";
+import { reloadAfterSave, withReloadOnSuccess } from "@/lib/reload-after-save";
 
 export interface StepView {
   id: string;
@@ -24,8 +25,8 @@ const PILL = {
 
 /** One next step: edit its wording and date, approve it for the client, mark it done, or remove it. */
 export function NextStepRow({ clientId, step, today, canEdit }: { clientId: string; step: StepView; today: string; canEdit: boolean }) {
-  const [state, save, saving] = useActionState<StepState, FormData>(saveNextStepAction.bind(null, clientId, step.id), undefined);
-  const [doneState, markDone, marking] = useActionState<StepState, FormData>(markStepDoneAction.bind(null, clientId, step.id), undefined);
+  const [state, save, saving] = useActionState<StepState, FormData>(withReloadOnSuccess(saveNextStepAction.bind(null, clientId, step.id)), undefined);
+  const [doneState, markDone, marking] = useActionState<StepState, FormData>(withReloadOnSuccess(markStepDoneAction.bind(null, clientId, step.id)), undefined);
   const [, startTransition] = useTransition();
   const [showDone, setShowDone] = useState(false);
   const pill = PILL[step.status];
@@ -66,7 +67,7 @@ export function NextStepRow({ clientId, step, today, canEdit }: { clientId: stri
             {step.status === "DRAFT" && <Button type="submit" size="sm" disabled={saving} onClick={submit("approve")}>Approve for client</Button>}
             <Button type="submit" size="sm" variant="outline" disabled={saving} onClick={submit("save")}>Save</Button>
             {step.status === "PLANNED" && <Button type="button" size="sm" variant="outline" onClick={() => setShowDone((v) => !v)}>Mark done…</Button>}
-            <Button type="button" size="sm" variant="ghost" onClick={() => startTransition(() => deleteNextStepAction(clientId, step.id))}>Remove</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => startTransition(async () => { await deleteNextStepAction(clientId, step.id); reloadAfterSave(); })}>Remove</Button>
           </div>
         </form>
       )}
@@ -96,7 +97,7 @@ export function NextStepRow({ clientId, step, today, canEdit }: { clientId: stri
 
 /** Adds a step written by a person (starts as a draft). */
 export function NewStepForm({ clientId }: { clientId: string }) {
-  const [state, save, saving] = useActionState<StepState, FormData>(saveNextStepAction.bind(null, clientId, null), undefined);
+  const [state, save, saving] = useActionState<StepState, FormData>(withReloadOnSuccess(saveNextStepAction.bind(null, clientId, null)), undefined);
   const [, startTransition] = useTransition();
   const ref = useRef<HTMLFormElement>(null);
   // Clear the box only once the step is saved, so a rejected draft isn't lost.

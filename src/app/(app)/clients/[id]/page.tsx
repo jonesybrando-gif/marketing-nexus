@@ -425,14 +425,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
             <ClientBudgetTable clientId={id} user={user} canEdit={canEdit} range={range} />
           </Suspense>
-          <CollapsibleSection storageKey="budget-history" title="View budget history" hint="Budget, actual spend and the final result for previous months" defaultOpen={false}>
+          <CollapsibleSection storageKey="budget-history" title="View budget history" hint="Previous months" defaultOpen={false}>
             <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
               <WithReport report={loadFull()}>{(rep) => <HistorySection rep={rep} hideEmpty bare />}</WithReport>
             </Suspense>
           </CollapsibleSection>
           {staff && <Link href={keep(`${base}/budgets`)} className="flex min-h-10 flex-col gap-1 self-start rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
             <span className="flex items-center gap-2 text-sm font-semibold"><Wallet className="h-4 w-4 text-text-2" aria-hidden /> Set up budgets</span>
-            <span className="text-xs text-text-3">Monthly amounts, how they&apos;re split across accounts and campaigns, and when pacing warns you.</span>
+            <span className="text-xs text-text-3">Amounts, splits and pacing alerts.</span>
           </Link>}
         </>
       )}
@@ -616,7 +616,7 @@ async function Annotations({ clientId, agencyId, defaultDate, range, card = fals
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-medium"><StickyNote className="h-4 w-4 text-text-2" aria-hidden /> Annotations{inRange.length > 0 && <span className="font-normal text-text-3">({inRange.length} in this period)</span>}</p>
       </div>
-      {inRange.length > 0 ? <ul className="divide-y divide-border">{inRange.map(item)}</ul> : <p className="text-xs text-text-3">No notes for this period. Pin one to a date to show it on the chart.</p>}
+      {inRange.length > 0 ? <ul className="divide-y divide-border">{inRange.map(item)}</ul> : <p className="text-xs text-text-3">No notes for this period.</p>}
       {others.length > 0 && (
         <details className="group">
           <summary className="cursor-pointer text-xs font-medium text-text-2 hover:text-text">Other notes ({others.length})</summary>

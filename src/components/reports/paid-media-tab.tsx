@@ -59,7 +59,7 @@ export function PaidMediaTab({ rep, basePath, params, annotations, staff = true 
         staff={staff}
         basePath={basePath}
         detail={{ clientId: rep.client.id, params: detailParams }}
-        description="Sorted by spend. Click a campaign for details; Columns adds figures."
+        description="Click a campaign for details."
       />
 
       {more.length > 0 && (

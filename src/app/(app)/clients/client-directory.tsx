@@ -118,7 +118,7 @@ function Status({ c, className }: { c: DirectoryClient; className?: string }) {
 
 /** This month's budget status in words (kept apart from the client's overall status). */
 function BudgetWords({ c, className }: { c: DirectoryClient; className?: string }) {
-  return <StatusLabel tone={c.budgetStatus.tone} detail={c.budgetStatus.detail} className={cn("text-xs font-normal", className)}>{c.budgetStatus.label}</StatusLabel>;
+  return <StatusLabel tone={c.budgetStatus.tone} className={cn("text-xs font-normal", className)}>{c.budgetStatus.label}</StatusLabel>;
 }
 
 /** The most important current issue, or a dash. */

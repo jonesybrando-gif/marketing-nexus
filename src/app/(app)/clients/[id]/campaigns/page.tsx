@@ -10,6 +10,7 @@ import { getClientTemplate } from "@/server/report-templates";
 import { formatMoney } from "@/lib/money";
 import { PlatformLabel } from "@/components/platform-badge";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -99,17 +100,23 @@ export default async function ClientCampaignsPage({ params, searchParams }: { pa
           <div className="relative">
           <Table>
             <THead>
-              <tr><TH className="pl-5">Campaign</TH><TH>Status</TH><TH className="text-right">Spend</TH><TH>In reports</TH><TH className="pr-5 text-right"><span className="sr-only">Action</span></TH></tr>
+              <tr><TH className="pl-5">Campaign</TH><TH className="hidden md:table-cell">Status</TH><TH className="hidden text-right md:table-cell">Spend</TH><TH className="hidden md:table-cell">In reports</TH><TH className="pr-5 text-right"><span className="sr-only">Action</span></TH></tr>
             </THead>
             <TBody>
               {rows.map((c) => {
                 const budgeted = c._count.budgets > 0;
                 return (
                   <TR key={c.id} className={c.excludedAt ? "text-text-3" : undefined}>
-                    <TD className="pl-5 font-medium">{c.name}</TD>
-                    <TD className="text-xs">{c.status.toLowerCase()}</TD>
-                    <TD className="text-right">{formatMoney(spendIn.get(c.id) ?? 0, a.currency, { whole: true })}</TD>
-                    <TD>{c.excludedAt ? <Badge>Removed</Badge> : <Badge variant="good">Included</Badge>}</TD>
+                    <TD className="pl-5 font-medium">
+                      {c.name}
+                      {/* Phones: status, spend and inclusion under the name instead of three more columns. */}
+                      <span className="mt-0.5 block text-xs font-normal text-text-2 md:hidden">
+                        {c.status.toLowerCase()} · {formatMoney(spendIn.get(c.id) ?? 0, a.currency, { whole: true })} · {c.excludedAt ? "Removed" : "Included"}
+                      </span>
+                    </TD>
+                    <TD className="hidden text-xs md:table-cell">{c.status.toLowerCase()}</TD>
+                    <TD className="hidden text-right md:table-cell">{formatMoney(spendIn.get(c.id) ?? 0, a.currency, { whole: true })}</TD>
+                    <TD className="hidden md:table-cell">{c.excludedAt ? <Badge>Removed</Badge> : <Badge variant="good">Included</Badge>}</TD>
                     <TD className="pr-5">
                       <div className="flex justify-end">
                         {c.excludedAt ? (
@@ -158,7 +165,7 @@ export default async function ClientCampaignsPage({ params, searchParams }: { pa
               </div>
             </CardHeader>
             {campaigns.length === 0 ? (
-              <CardContent className="text-sm text-text-3">No campaigns found yet. They appear after the account&apos;s next sync.</CardContent>
+              <CardContent><EmptyState kind="syncing" size="sm" message="No campaigns yet. They appear after the account's next sync." /></CardContent>
             ) : (
               <>
                 {active.length > 0 && table(active)}

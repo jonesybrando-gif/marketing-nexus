@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Download } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Download } from "lucide-react";
 import { loadOnHover } from "@/lib/link-hover";
 import { formatMoney, parseMoneyToMinor } from "@/lib/money";
 import { formatDate } from "@/lib/time";
@@ -309,9 +309,10 @@ export function BudgetPacingTable({
                     <div className="min-w-0">
                       {single ? (
                         <>
-                          <span className="block truncate font-medium text-text" title={accountText(r)}>{accountText(r)}</span>
-                          {accountText(r) !== platformText(r) && <span className="block truncate text-xs text-text-3">{platformText(r)}</span>}
-                          <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel></span>
+                          {/* Phones: names and statuses wrap instead of being cut off in the narrow first column. */}
+                          <span className="block font-medium break-words text-text sm:truncate" title={accountText(r)}>{accountText(r)}</span>
+                          {accountText(r) !== platformText(r) && <span className="block text-xs break-words text-text-3 sm:truncate">{platformText(r)}</span>}
+                          <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs whitespace-normal [&>span]:whitespace-normal">{ps.label}</StatusLabel></span>
                         </>
                       ) : (
                         <>
@@ -358,6 +359,7 @@ export function BudgetPacingTable({
                     <td className="py-1 pr-1 text-right max-sm:col-start-4 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center">
                       <button
                         type="button"
+                        id={`${detailId}-toggle`}
                         onClick={() => toggleRow(r.key)}
                         aria-expanded={open}
                         aria-controls={detailId}
@@ -372,7 +374,7 @@ export function BudgetPacingTable({
                 {!single && (
                   <tr id={detailId} hidden={!open} className="bg-surface-2/40 max-sm:[&:not([hidden])]:block">
                     <td colSpan={7} className="px-3 pt-1 pb-4 max-sm:block sm:px-5">
-                      {open && <RowDetails row={r} adj={adj} status={ps} />}
+                      {open && <RowDetails row={r} adj={adj} status={ps} onHide={() => { toggleRow(r.key); document.getElementById(`${detailId}-toggle`)?.focus(); }} />}
                     </td>
                   </tr>
                 )}
@@ -413,7 +415,8 @@ export function BudgetPacingTable({
           )}
         </table>
       </div>
-      {!single && <p className="type-small text-text-3">Marketing Nexus recommends; it doesn&apos;t change your ad accounts.</p>}
+      {/* Said once for the page, not in every row's details. */}
+      {!single && <p className="type-small text-text-3">Guidance only: Marketing Nexus doesn&apos;t change your ad accounts, and platforms can spend above the daily budget on some days.</p>}
     </div>
   );
 }
@@ -442,7 +445,7 @@ function toneOf(st: PlainBudgetStatus): SimpleTone {
  * daily-budget facts and links. Every figure comes from the pacing engine and
  * the daily-budget recommendation.
  */
-function RowDetails({ row: r, adj, status }: { row: SimpleRow; adj: Adjustment; status: PlainStatus }) {
+function RowDetails({ row: r, adj, status, onHide }: { row: SimpleRow; adj: Adjustment; status: PlainStatus; onHide: () => void }) {
   const m = money(r);
   const v = r.projectedVarianceMinor ?? null;
   // Forecast = budget + forecast difference (the engine's projected spend, restated).
@@ -475,8 +478,11 @@ function RowDetails({ row: r, adj, status }: { row: SimpleRow; adj: Adjustment; 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-small">
         <Link href={`/clients/${r.clientId}/budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget details</Link>
         <Link href={`/clients/${r.clientId}?tab=budgets`} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Budget history</Link>
-        <span className="text-xs text-text-3">Guidance only; platforms can spend above the daily budget on some days.</span>
       </div>
+      {/* Same as the Action Center: close long details from the bottom, focus goes back to the row's toggle. */}
+      <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-11 self-start text-text-2 md:min-h-8" onClick={onHide}>
+        <ChevronUp className="h-4 w-4" aria-hidden /> Hide details
+      </Button>
     </div>
   );
 }
@@ -499,11 +505,11 @@ function SubRow({ label, depth, budgetMinor, spendMinor, elapsedFraction, remain
   return (
     <tr className={cn(campaign && "text-[13px]")}>
       <td className="py-2 pl-3 pr-1.5 sm:pl-5 sm:pr-3">
-        <span className={cn("flex min-w-0 items-center gap-2", depth === 1 ? "pl-6" : "pl-12")}>
+        <span className={cn("flex min-w-0 items-center gap-2", depth === 1 ? "pl-1 sm:pl-6" : "pl-3 sm:pl-12")}>
           <span aria-hidden className="text-text-3">↳</span>
           <span className="min-w-0">
-            <span className={cn("block truncate", campaign ? "text-text-2" : "text-text")} title={label}>{campaign && <span className="text-text-3">Campaign · </span>}{label}</span>
-            {budgetMinor !== null && <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel></span>}
+            <span className={cn("block break-words sm:truncate", campaign ? "text-text-2" : "text-text")} title={label}>{campaign && <span className="text-text-3">Campaign · </span>}{label}</span>
+            {budgetMinor !== null && <span className="block sm:hidden"><StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs whitespace-normal [&>span]:whitespace-normal">{ps.label}</StatusLabel></span>}
           </span>
         </span>
       </td>
@@ -668,7 +674,6 @@ function AdjustmentCell({ row, adj, quiet = false }: { row: SimpleRow; adj: Adju
       {!ended && recent > 0 && <span className="opacity-80">Includes {m(recent)} spent since the last complete day.</span>}
       {adj.note && <span className="opacity-80">{adj.note}</span>}
       {row.warning && <span className="opacity-80">{row.warning}</span>}
-      {!ended && <span className="opacity-60">Guidance only; platforms can spend above the daily budget on some days.</span>}
     </span>
   );
   return (
