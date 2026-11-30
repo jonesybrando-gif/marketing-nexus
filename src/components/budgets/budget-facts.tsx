@@ -19,6 +19,9 @@ export interface BudgetFactsProps {
   projectedLabel?: string;
   /** Small note under Spent so far ("Through Nov 29"). */
   spentNote?: ReactNode;
+  /** Label and explanation for the per-day figure (default "Needed per day"). */
+  neededLabel?: string;
+  neededInfo?: string;
   /** "panel" (the budget's own page: larger figures) or "compact" (inside an expanded table row). */
   size?: "panel" | "compact";
   className?: string;
@@ -32,7 +35,7 @@ export interface BudgetFactsProps {
  * Every figure comes from the existing pacing calculations; nothing is computed here
  * except Remaining (budget − spent), as shown elsewhere.
  */
-export function BudgetFacts({ money, budgetMinor, spentMinor, projectedMinor, varianceMinor, neededDailyMinor, status, projectedLabel = "Expected month-end spend", spentNote, size = "panel", className }: BudgetFactsProps) {
+export function BudgetFacts({ money, budgetMinor, spentMinor, projectedMinor, varianceMinor, neededDailyMinor, status, projectedLabel = "Expected month-end spend", spentNote, neededLabel = "Needed per day", neededInfo, size = "panel", className }: BudgetFactsProps) {
   const left = budgetMinor !== null && spentMinor !== null ? budgetMinor - spentMinor : null;
   const adjust = needsAdjustment(status.status);
   const big = size === "panel" ? "text-xl leading-7" : "text-base leading-6";
@@ -49,10 +52,10 @@ export function BudgetFacts({ money, budgetMinor, spentMinor, projectedMinor, va
       tone: varianceMinor !== null && varianceMinor > 0 ? "text-critical-ink" : undefined,
     },
     {
-      k: "Needed per day",
+      k: neededLabel,
       v: neededDailyMinor === null ? "—" : neededDailyMinor <= 0 ? "Budget used up" : <>{money(neededDailyMinor)}<span className="text-sm font-normal text-text-3">/day</span></>,
       tone: neededDailyMinor !== null && neededDailyMinor <= 0 ? "text-critical-ink" : undefined,
-      info: "Remaining budget divided by the days left: what it takes per day to reach the monthly budget. Guidance only; Marketing Nexus doesn't change your ad accounts.",
+      info: neededInfo ?? "Remaining budget divided by the days left: what it takes per day to reach the monthly budget. Guidance only; Marketing Nexus doesn't change your ad accounts.",
       lead: adjust && neededDailyMinor !== null && neededDailyMinor > 0,
     },
   ];

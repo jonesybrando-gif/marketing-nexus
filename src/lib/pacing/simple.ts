@@ -65,6 +65,19 @@ export interface SimpleRow {
   recentDailySpendMinor: number | null;
   /** Pacing engine's month-end forecast minus budget (+ over, − under); null = unknown. Same figure as Home and alerts. */
   projectedVarianceMinor?: number | null;
+  /** The budget lines added up in this row, when there is more than one (account and campaign budgets, spend with no budget). */
+  parts?: RowPart[];
+}
+
+/** One budget line behind a row: its own budget and spend, as the pacing engine reports them. */
+export interface RowPart {
+  key: string;
+  label: string;
+  platforms: PlatformKey[];
+  level: LineInput["level"];
+  /** null = spend with no budget behind it. */
+  budgetMinor: number | null;
+  spendMinor: number | null;
 }
 
 export interface SimpleStatusInfo {
@@ -144,6 +157,8 @@ export function prioritySort<R extends SimpleRow>(rows: R[], info: (r: R) => Sim
 /** The parts of a pacing-engine budget line this page needs. */
 export interface LineInput {
   key: string;
+  /** The line's name (account or campaign); shown in a row's breakdown. */
+  label?: string;
   clientId: string;
   clientName: string;
   level: "CLIENT" | "ACCOUNT" | "CAMPAIGNS" | "UNBUDGETED";
@@ -243,6 +258,9 @@ export function buildSimpleRows(lines: LineInput[], monthFraction: (clientId: st
       platforms: [...new Set(group.flatMap((l) => l.platforms))],
       accountIds: [...new Set(counted.flatMap((l) => l.accountIds))],
       lineKeys: group.map((l) => l.key),
+      ...(group.length > 1
+        ? { parts: group.map((l) => ({ key: l.key, label: l.label ?? l.key, platforms: l.platforms, level: l.level, budgetMinor: l.level === "UNBUDGETED" ? null : l.budgetMinor, spendMinor: l.notConnected ? null : l.spendMinor })) }
+        : {}),
       currency: first.currency,
       budgetMinor,
       spendMinor,
