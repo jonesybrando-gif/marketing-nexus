@@ -188,7 +188,7 @@ function InsightCardView({ card: c, isNew, state, reason, clientId, canEdit }: {
   return (
     <Card className="overflow-hidden">
       <details className="group" open={(open && c.priority === "high") || undefined}>
-        <summary className="flex cursor-pointer list-none flex-col gap-2 px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60">
+        <summary className="flex cursor-pointer list-none flex-col gap-2 px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring">
           <span className="flex flex-wrap items-center gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${PILL[c.priority]}`}>
               <Dot tone={TONE[c.priority]} /> <span className="capitalize">{c.priority}</span><span className="sr-only"> priority</span>

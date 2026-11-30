@@ -31,7 +31,21 @@ export function inkFor(hex: string): "#000" | "#fff" {
   return contrastRatio(hex, "#000") > contrastRatio(hex, "#fff") ? "#000" : "#fff";
 }
 
-/** CSS custom properties for an agency brand colour: --brand and a readable --brand-ink. */
+/**
+ * CSS custom properties for an agency brand colour, for CLIENT-FACING views only (client portal,
+ * share links, "Preview as client", the branding preview). The staff workspace uses the fixed
+ * Marketing Nexus tokens in globals.css and never calls this.
+ * - --brand: the colour; --brand-ink: black or white text on it.
+ * - --brand-hover: a hover shade that moves away from the ink (so text on it keeps its contrast).
+ * - --brand-text: the colour as text, mixed toward the text colour so a light colour still reads
+ *   (the same mix the app used before Phase A).
+ */
 export function brandStyle(hex: string): Record<string, string> {
-  return { "--brand": hex, "--brand-ink": inkFor(hex) };
+  const ink = inkFor(hex);
+  return {
+    "--brand": hex,
+    "--brand-ink": ink,
+    "--brand-hover": `color-mix(in srgb, ${hex} 88%, ${ink === "#000" ? "#fff" : "#000"})`,
+    "--brand-text": `color-mix(in srgb, ${hex} 72%, var(--text))`,
+  };
 }

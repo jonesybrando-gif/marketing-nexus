@@ -104,7 +104,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               href={k ? `/reports?status=${k}` : "/reports"}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 md:min-h-9",
+                "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:min-h-9",
                 on ? "border-brand bg-selected font-medium text-text" : "border-border bg-surface text-text-2 hover:bg-surface-2 hover:text-text",
               )}
             >

@@ -40,7 +40,7 @@ export function DetailDisclosure({ storageKey, title, hint, children }: { storag
         onClick={toggle}
         aria-expanded={open}
         aria-controls={id}
-        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-surface px-5 py-3 text-left hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-surface px-5 py-3 text-left hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         <span className="flex flex-col">
           <span className="text-sm font-semibold">{title}</span>

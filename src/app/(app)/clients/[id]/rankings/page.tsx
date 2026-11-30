@@ -54,7 +54,7 @@ export default async function RankingsPage({ params, searchParams }: { params: P
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
       <div>
         <Link href={back} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}</Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Keyword rankings</h1>
+        <h1 className="mt-1 type-page-title">Keyword rankings</h1>
         <p className="flex items-center gap-1 text-sm text-text-2">
           Daily Google positions for {client.name}&apos;s keywords.
           <InfoTip label="About tracked keywords" text="Exact Google organic positions, checked once a day (top 100 results) through DataForSEO. Add the “Keyword rankings” dashboard template to show them to the client." />

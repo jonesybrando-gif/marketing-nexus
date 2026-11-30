@@ -19,7 +19,7 @@ export function ChartTable({ caption, columns, rows, className, overlay = false 
   if (!rows.length) return null;
   return (
     <details className={cn("mt-2 text-xs text-text-2", className)}>
-      <summary className="inline-flex min-h-8 cursor-pointer items-center rounded text-text-3 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">View as table</summary>
+      <summary className="inline-flex min-h-8 cursor-pointer items-center rounded text-text-3 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">View as table</summary>
       <div className={overlay ? "absolute inset-x-0 top-0 bottom-8 z-10 overflow-auto bg-surface" : "mt-2 max-h-64 overflow-auto"}>
         <table className="w-full tabular">
           <caption className="sr-only">{caption}</caption>
@@ -78,7 +78,7 @@ export function MetricToggle<K extends string>({ options, value, onChange, label
           aria-pressed={value === o.key}
           onClick={() => onChange(o.key)}
           className={cn(
-            "min-h-8 rounded-md px-2.5 py-1 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+            "min-h-8 rounded-md px-2.5 py-1 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
             value === o.key ? "bg-brand/10 font-medium text-text ring-1 ring-brand/50" : "text-text-2 hover:bg-surface-2 hover:text-text",
           )}
         >

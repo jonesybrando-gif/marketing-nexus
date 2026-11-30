@@ -71,7 +71,7 @@ export function OwnerDueControl({
         />
       </label>
       {due && (
-        <button type="button" onClick={() => saveDue("")} disabled={pending} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-text-3 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60" aria-label={`Clear due date for ${label}`}>
+        <button type="button" onClick={() => saveDue("")} disabled={pending} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-text-3 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring" aria-label={`Clear due date for ${label}`}>
           <X className="h-3.5 w-3.5" aria-hidden /> Clear
         </button>
       )}

@@ -53,7 +53,7 @@ export function FilterDrawer({ children, label = "Filters", title, activeCount =
             className="relative flex max-h-[85vh] w-full flex-col rounded-t-2xl border-t border-border bg-surface shadow-2xl md:h-full md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l"
           >
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-border pl-4 pr-2">
-              <h2 id={titleId} className="text-sm font-semibold">{title ?? label}</h2>
+              <h2 id={titleId} className="type-card-title">{title ?? label}</h2>
               <button type="button" onClick={close} aria-label="Close" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
                 <X className="h-5 w-5" aria-hidden />
               </button>

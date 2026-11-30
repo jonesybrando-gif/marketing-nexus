@@ -1,32 +1,52 @@
 @import "tailwindcss";
 
-/* Design tokens. Brand color is overridable per agency (white label) via --brand. */
+/* Design tokens (UX refinement Phase A: Marketing Nexus palette, aligned with
+   the public site in (marketing)/landing.css). The STAFF workspace always uses
+   these fixed tokens. Client-facing renderers (client portal, share links,
+   "Preview as client") override --brand, --brand-ink, --brand-hover and
+   --brand-text with the agency colour via brandStyle() in src/lib/brand-color.ts.
+   Contrast ratios (WCAG 2.x) are against --surface #fff and --background #f7f7f5. */
 :root {
   color-scheme: light;
-  --background: #f6f6f4;
+  --background: #f7f7f5;
   --surface: #ffffff;
-  --surface-2: #fcfcfb;
-  --border: #e4e3df;
-  --text: #0b0b0b;
-  --text-2: #52514e;
-  /* --text-3 contrast (WCAG): 5.42:1 on --surface #fff, 5.01:1 on --background
-     #f6f6f4, 5.28:1 on --surface-2. (Was #7a7974: 4.36 / 4.03, below 4.5.) */
-  --text-3: #6b6a65;
-  --brand: #e8792b;
-  /* Default (no agency brand): Marketing Nexus orange, same as the public site. */
-  /* Set per agency with inkFor() from src/lib/brand-color.ts (black or white). */
-  --brand-ink: #000000;
+  /* Hover and quiet fills (was #fcfcfb, too close to white to show a hover). */
+  --surface-2: #f3f3f0;
+  /* Card and divider lines: lighter, so content (not lines) carries the structure. */
+  --border: #e8e7e2;
+  /* Controls (inputs, outline buttons): a firmer edge so they read as clickable. */
+  --border-strong: #cfcec8;
+  /* Charcoal: 17.7:1 on #fff, 16.5:1 on #f7f7f5. */
+  --text: #18181b;
+  /* Secondary text: 9.6:1 / 9.0:1. */
+  --text-2: #46453f;
+  /* Tertiary text: 6.8:1 / 6.3:1 (was #6b6a65: 5.4 / 5.0). The brief's #64748B
+     gives only 4.44:1 on #f7f7f5, so a warm grey that passes everywhere is used. */
+  --text-3: #5c5b56;
+  /* Brand accent (fills only: primary buttons, active nav edge, progress).
+     2.87:1 against white, so never used for text on white. Text on it is
+     charcoal: 6.2:1. */
+  --brand: #ea7a2b;
+  --brand-ink: #18181b;
+  /* Primary button hover: charcoal on it 5.3:1. */
+  --brand-hover: #de6c1c;
+  /* Accent as text and links (same as the public site's --accent): 5.4:1 on
+     #fff, 5.1:1 on #f7f7f5, 5.0:1 on --brand-tint. */
+  --brand-text: #a9510d;
+  /* Light accent wash for the current nav item and selected rows. */
+  --brand-tint: #fdf1e7;
 
-  /* Selection and keyboard focus. --selected follows the agency brand as a
-     ~12% tint; selected items also get a brand edge (.ui-selected) so the state
-     never relies on the faint tint alone. --focus-ring is fixed (not the brand,
-     which may be light): 6.6:1 on #fff, 6.1:1 on #f6f6f4. */
+  /* Selection and keyboard focus. Selected items also get a brand edge
+     (.ui-selected) so the state never relies on the faint tint alone.
+     --focus-ring is fixed blue (distinct from the orange brand and from
+     status colours): 6.6:1 on #fff, 6.2:1 on #f7f7f5. */
   --selected: color-mix(in srgb, var(--brand) 12%, var(--surface));
   --focus-ring: #1c5cab;
-  /* Empty part of progress / pace bars: 1.4:1 against white so the bar's extent is visible. */
-  --track: #d9d8d3;
-  /* Amber status dot: darker than --warning so the dot is visible on white. Words carry the meaning. */
-  --dot-watch: #c98500;
+  /* Empty part of progress / pace bars: visible against white. */
+  --track: #dcdbd5;
+  /* Amber status dot: a yellow amber (hue 45) so it never reads as the orange
+     brand (hue 25). Decorative: words and a triangle icon carry the meaning. */
+  --dot-watch: #d9a300;
 
   /* Charts (validated reference palette) */
   --series-actual: #2a78d6;
@@ -36,11 +56,12 @@
 
   /* Status (fixed) */
   --good: #0ca30c;
-  --warning: #fab219;
+  /* Amber: yellower than before (#fab219) and paired with a triangle icon, so it is never mistaken for the orange brand. */
+  --warning: #f2c014;
   --serious: #ec835a;
   --critical: #d03b3b;
   --good-bg: #e8f6e8;
-  --warning-bg: #fff4dc;
+  --warning-bg: #fff6d6;
   --serious-bg: #fdeee7;
   --critical-bg: #fbe9e9;
   --info-bg: #eef3fb;
@@ -48,7 +69,8 @@
   --ai: #5b4fd9;
   --ai-bg: #f6f5ff;
   --good-ink: #0a6b0a;
-  --warning-ink: #7a5300;
+  /* 7.0:1 on #fff, 6.5:1 on --warning-bg. */
+  --warning-ink: #6e5600;
   --serious-ink: #9a4220;
   --critical-ink: #a52a2a;
   --info-ink: #1c5cab;
@@ -77,8 +99,13 @@
     --selected: color-mix(in srgb, var(--brand) 24%, var(--surface));
     /* 8.3:1 on #1a1a19, 8.9:1 on #121211 */
     --focus-ring: #86b6ef;
+    --border-strong: #42413d;
+    /* Accent as text on dark: 8.6:1 on #1a1a19. */
+    --brand-text: #f4a46a;
+    --brand-tint: #2a1d13;
+    --brand-hover: #f08a3e;
     --track: #3a3a37;
-    --dot-watch: #e0a32a;
+    --dot-watch: #e0b030;
     --series-actual: #3987e5;
     --series-projected: #d95926;
     --series-planned: #92918a;
@@ -113,8 +140,12 @@
   --text-3: #92918a;
   --selected: color-mix(in srgb, var(--brand) 24%, var(--surface));
   --focus-ring: #86b6ef;
+  --border-strong: #42413d;
+  --brand-text: #f4a46a;
+  --brand-tint: #2a1d13;
+  --brand-hover: #f08a3e;
   --track: #3a3a37;
-  --dot-watch: #e0a32a;
+  --dot-watch: #e0b030;
   --series-actual: #3987e5;
   --series-projected: #d95926;
   --series-planned: #92918a;
@@ -143,6 +174,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-text-2: var(--text-2);
   --color-text-3: var(--text-3);
@@ -151,9 +183,11 @@
   --color-selected: var(--selected);
   --color-focus-ring: var(--focus-ring);
   --color-track: var(--track);
-  /* Brand as text (links, suggestion labels): mixed toward the text colour so a light agency colour still reads.
-     Inline (not a :root variable) so it follows the per-agency --brand set on the app shell. */
-  --color-brand-text: color-mix(in srgb, var(--brand) 72%, var(--text));
+  /* Brand as text (links, suggestion labels). Staff: the fixed --brand-text. Client-facing views set
+     --brand-text from the agency colour in brandStyle() (mixed toward the text colour so a light colour still reads). */
+  --color-brand-text: var(--brand-text);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-tint: var(--brand-tint);
   --color-dot-watch: var(--dot-watch);
   --color-good: var(--good);
   --color-warning: var(--warning);
@@ -191,27 +225,58 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Type and spacing scale (app simplification, Phase 1). One hierarchy for
-   every screen: page title, section heading, body, small; and one card
-   padding and radius. New shared components use these; existing screens move
-   onto them as each phase touches them. Body is 15px on phones, 14px from md. */
+/* Type and spacing scale. Phase 1 set one hierarchy; UX refinement Phase A
+   (brief section 4) raises it so the purpose of each screen reads at a glance:
+     page title       24px phone, 26px from md   (brief 24 to 28)   type-page-title
+     section heading  18px                        (brief 18 to 20)   type-section-title
+     card heading     15px semibold                                  type-card-title
+     KPI value        28px phone, 32px from md   (brief 28 to 32)   type-kpi
+     body             15px phone, 14px from md   (brief 14 to 16; phone 15 to 16) type-body
+     table            14px, headers 12px semibold (brief 13 to 14)  type-table, type-th
+     secondary        13px                        (brief 12 to 13)   type-small
+   Shared components (PageHeader, Kpi/MetricCard, Card, Disclosure, EmptyState,
+   tables, menus, buttons) use these, so screens inherit them. */
 :root {
   --radius-card: 0.75rem;
   --card-pad: 1rem;
   --card-pad-lg: 1.25rem;
+  /* Cards sit on the warm background with a light line and a hairline shadow
+     instead of a heavy border. */
+  --card-shadow: 0 1px 2px rgb(24 24 27 / 0.04);
   /* Room the mobile bottom navigation takes (plus the iPhone home indicator). */
   --bottom-nav-h: 3.75rem;
 }
 @utility type-page-title {
   font-size: 1.5rem;
   line-height: 2rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  @media (width >= 48rem) {
+    font-size: 1.625rem;
+    line-height: 2.125rem;
+  }
 }
 @utility type-section-title {
-  font-size: 1rem;
-  line-height: 1.5rem;
+  font-size: 1.125rem;
+  line-height: 1.625rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@utility type-card-title {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+}
+@utility type-kpi {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  @media (width >= 48rem) {
+    font-size: 2rem;
+    line-height: 2.5rem;
+  }
 }
 @utility type-body {
   font-size: 0.9375rem;
@@ -221,6 +286,16 @@ body {
     line-height: 1.25rem;
   }
 }
+@utility type-table {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@utility type-th {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
 @utility type-small {
   font-size: 0.8125rem;
   line-height: 1.125rem;
@@ -229,6 +304,21 @@ body {
   border-radius: var(--radius-card);
   border: 1px solid var(--border);
   background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+/* A row or card that opens something: pointer, a hover wash, and (with
+   .row-chevron inside) a chevron that moves on hover, so clickable never
+   looks like informational. */
+@utility row-link {
+  cursor: pointer;
+  transition: background-color 120ms;
+  &:hover {
+    background: var(--surface-2);
+  }
+  &:hover .row-chevron {
+    color: var(--text);
+    transform: translateX(2px);
+  }
 }
 @utility card-pad {
   padding: var(--card-pad);
@@ -257,6 +347,17 @@ body {
   color: var(--text);
 }
 
+/* The chevron at the end of a clickable row (see the row-link utility). */
+.row-chevron {
+  color: var(--text-3);
+  transition: transform 120ms, color 120ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-chevron {
+    transition: none;
+  }
+}
+
 /* Focus ring for elements that sit flush in a list (menus, comboboxes), drawn inside the box. */
 .ui-focus-ring:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -277,7 +378,7 @@ body {
   select:not([multiple]):not([size]) {
     appearance: none;
     -webkit-appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b6a65' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235c5b56' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.6rem center;
     background-size: 14px 14px;

@@ -11,6 +11,7 @@ import { ClientSwitcher } from "@/components/client-switcher";
 import { LinkPending } from "@/components/link-pending";
 import { loadOnHover } from "@/lib/link-hover";
 import { prisma } from "@/server/db";
+import { brandStyle } from "@/lib/brand-color";
 import { completeClientReport, loadClientReportHead, type ClientReport } from "@/server/client-report";
 import { rangeLabel } from "@/lib/date-ranges";
 import { ClientAlertsStrip } from "@/components/alerts/client-alerts-strip";
@@ -218,7 +219,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {/* Name and current status. */}
         <div className="flex min-w-0 items-center gap-1 max-md:w-full">
           <ClientLogo name={client.name} logoUrl={client.logoUrl} size="md" className="mr-2" />
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{client.name}</h1>
+          <h1 className="truncate type-page-title">{client.name}</h1>
           <ClientSwitcher clientId={id} clients={switchable.map((c) => ({ value: c.id, label: c.name }))} />
           {isDemo && <DemoBadge />}
           {/* The report's status, on the views that load the full report anyway (SEO, traffic and calls don't need it). */}
@@ -270,7 +271,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           scroll={false}
           {...loadOnHover}
           aria-current={tab === t.key ? "page" : undefined}
-          className={`relative inline-flex min-h-11 items-center border-b-2 px-3 py-2 text-sm whitespace-nowrap md:px-2.5 lg:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60 ${tab === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}
+          className={`relative inline-flex min-h-11 items-center border-b-2 px-3 py-2 text-sm whitespace-nowrap md:px-2.5 lg:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring ${tab === t.key ? "border-brand font-medium text-text" : "border-transparent text-text-2 hover:text-text"}`}
         >
           {t.label}
           {/* Takes no room, so the tabs fit at tablet widths. */}
@@ -406,7 +407,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               <WithReport report={loadFull()}>{(rep) => <HistorySection rep={rep} hideEmpty bare />}</WithReport>
             </Suspense>
           </CollapsibleSection>
-          {staff && <Link href={keep(`${base}/budgets`)} className="flex min-h-10 flex-col gap-1 self-start rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+          {staff && <Link href={keep(`${base}/budgets`)} className="flex min-h-10 flex-col gap-1 self-start rounded-xl border border-border bg-surface px-5 py-4 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
             <span className="flex items-center gap-2 text-sm font-semibold"><Wallet className="h-4 w-4 text-text-2" aria-hidden /> Set up budgets</span>
             <span className="text-xs text-text-3">Monthly amounts, how they&apos;re split across accounts and campaigns, and when pacing warns you.</span>
           </Link>}
@@ -490,9 +491,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   if (previewing) {
     // Exactly the client-facing Report: the same component client logins and shared links render, with staff=false
     // (approved summary and next steps only, client sections only, no internal notes or AI suggestions).
+    // The preview wears the agency's colour (brandStyle), exactly as client logins and shared links do;
+    // the staff workspace around it keeps the Marketing Nexus palette.
+    const { brandColor } = await prisma.agency.findUniqueOrThrow({ where: { id: user.agencyId }, select: { brandColor: true } });
     return (
       <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
         <ClientPreviewBanner clientName={client.name} exitHref={tabHref("report")} />
+        <div className="flex flex-col gap-4" style={brandStyle(brandColor)} data-client-preview>
         {clientHeader}
         <Suspense fallback={<SectionSkeleton tiles={4} cards={2} />}>
           <WithReport report={loadFull()}>
@@ -504,6 +509,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             )}
           </WithReport>
         </Suspense>
+        </div>
       </div>
     );
   }

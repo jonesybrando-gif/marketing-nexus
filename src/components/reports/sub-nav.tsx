@@ -17,7 +17,7 @@ export function SubNav({ label, items, className }: { label: string; items: { hr
           scroll={false}
           aria-current={it.current ? "page" : undefined}
           className={cn(
-            "inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 md:min-h-9",
+            "inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:min-h-9",
             it.current ? "bg-surface font-medium text-text ring-1 ring-border" : "text-text-2 hover:bg-surface-2 hover:text-text",
           )}
         >

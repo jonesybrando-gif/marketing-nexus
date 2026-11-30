@@ -55,7 +55,7 @@ export function NextStepRow({ clientId, step, today, canEdit }: { clientId: stri
         <form className="flex flex-col gap-2" onSubmit={(e) => e.preventDefault()}>
           {step.sourceText && step.source === "recommendation" && <p className="text-xs text-text-3">Recommendation: {step.sourceText}</p>}
           <label className="sr-only" htmlFor={`step-${step.id}`}>What the client will read</label>
-          <textarea id={`step-${step.id}`} name="text" defaultValue={step.text} rows={2} maxLength={400} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60" />
+          <textarea id={`step-${step.id}`} name="text" defaultValue={step.text} rows={2} maxLength={400} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring" />
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-xs text-text-2">
               Update by <Input name="target" type="date" defaultValue={step.targetDate ?? ""} className="h-9 w-40" />
@@ -80,7 +80,7 @@ export function NextStepRow({ clientId, step, today, canEdit }: { clientId: stri
           }}
         >
           <label htmlFor={`done-${step.id}`} className="text-sm font-medium">What was done?</label>
-          <textarea id={`done-${step.id}`} name="doneText" rows={2} maxLength={400} placeholder="e.g. Moved $300 from Display into search." className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60" />
+          <textarea id={`done-${step.id}`} name="doneText" rows={2} maxLength={400} placeholder="e.g. Moved $300 from Display into search." className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring" />
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm">Date <Input name="doneOn" type="date" defaultValue={today} max={today} className="h-9 w-40" /></label>
             <Button type="submit" size="sm" disabled={marking}>Confirm done</Button>
@@ -114,7 +114,7 @@ export function NewStepForm({ clientId }: { clientId: string }) {
       }}
     >
       <label htmlFor="new-step" className="text-sm font-medium">Write a next step</label>
-      <textarea id="new-step" name="text" rows={2} maxLength={400} required placeholder="e.g. We'll test a new landing page for implant enquiries." className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60" />
+      <textarea id="new-step" name="text" rows={2} maxLength={400} required placeholder="e.g. We'll test a new landing page for implant enquiries." className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring" />
       <div><Button type="submit" size="sm" variant="outline" disabled={saving}>Add as draft</Button></div>
       {state?.error && <p role="alert" className="text-sm text-warning-ink">{state.error}</p>}
     </form>

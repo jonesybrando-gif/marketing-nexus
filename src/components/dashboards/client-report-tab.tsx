@@ -37,7 +37,7 @@ export function ReportViewSwitch({ view, hrefFor }: { view: ReportView; hrefFor:
           scroll={false}
           aria-current={v === view ? "true" : undefined}
           className={cn(
-            "inline-flex min-h-9 items-center rounded-md px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-md:min-h-11",
+            "inline-flex min-h-9 items-center rounded-md px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring max-md:min-h-11",
             v === view ? "bg-surface font-medium text-text shadow-sm ring-1 ring-border" : "text-text-2 hover:text-text",
           )}
         >

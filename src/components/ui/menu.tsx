@@ -58,7 +58,7 @@ export function Menu({ label, icon, sections, variant = "outline", align = "end"
     items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
   };
 
-  const itemClass = "ui-focus-ring flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-text hover:bg-selected focus:bg-selected";
+  const itemClass = "ui-focus-ring flex w-full cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-text hover:bg-surface-2 focus:bg-surface-2";
   return (
     <div
       ref={ref}
@@ -74,17 +74,17 @@ export function Menu({ label, icon, sections, variant = "outline", align = "end"
         <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180", compact && "max-md:hidden")} aria-hidden />
       </button>
       {open && (
-        <div id={id} role="menu" aria-label={label} onKeyDown={onMenuKey} className={cn("absolute z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-surface p-1 shadow-lg", align === "end" ? "right-0" : "left-0")}>
+        <div id={id} role="menu" aria-label={label} onKeyDown={onMenuKey} className={cn("absolute z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 shadow-[0_8px_24px_-8px_rgb(24_24_27/0.18)]", align === "end" ? "right-0" : "left-0")}>
           {sections.map((sec, si) => (
             <div key={si} className={cn(si > 0 && "mt-1 border-t border-border pt-1")} role="group" aria-label={sec.heading}>
-              {sec.heading && <p className="px-2.5 pt-1.5 pb-1 text-xs font-medium uppercase tracking-wide text-text-3">{sec.heading}</p>}
+              {sec.heading && <p className="px-2.5 pt-1.5 pb-1 text-xs font-semibold text-text-2">{sec.heading}</p>}
               {sec.items.map((it) => {
                 const body = (
                   <>
                     {it.icon && <span className="mt-0.5 shrink-0 text-text-2">{it.icon}</span>}
                     <span className="min-w-0">
                       <span className="block">{it.label}</span>
-                      {it.hint && <span className="block text-xs text-text-3">{it.hint}</span>}
+                      {it.hint && <span className="block type-small text-text-3">{it.hint}</span>}
                     </span>
                   </>
                 );

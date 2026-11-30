@@ -30,7 +30,7 @@ export function NewDashboardForm({ action, options, showVisibility, submitLabel 
       <input type="checkbox" name={value === "blank" ? undefined : "template"} value={value} checked={isOn(value)} onChange={() => toggle(value)} className="sr-only" />
       <span className="flex items-center gap-2 text-sm font-semibold">
         {icon} {title}
-        <span className={cn("ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded border", isOn(value) ? "border-brand bg-brand text-white" : "border-border bg-surface")} aria-hidden>
+        <span className={cn("ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded border", isOn(value) ? "border-brand bg-brand text-brand-ink" : "border-border bg-surface")} aria-hidden>
           {isOn(value) && <Check className="h-3 w-3" />}
         </span>
       </span>
