@@ -178,7 +178,7 @@ export function DashboardEditor({ dashboardId, name: initialName, widgets: initi
     <div className="flex flex-col gap-4">
       {/* Sticky, so Save, Cancel and Add widget stay in reach on a long dashboard. */}
       <div className="sticky top-14 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-4 py-3 shadow-sm backdrop-blur md:top-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
           {heading ? (
             <p className="text-sm font-semibold">{heading}</p>
           ) : (
@@ -203,7 +203,7 @@ export function DashboardEditor({ dashboardId, name: initialName, widgets: initi
         </div>
         {error && <p className="w-full text-sm text-critical-ink" role="alert">{error}</p>}
       </div>
-      <p className="text-xs text-text-3 md:hidden">Editing works best on a larger screen. On phones, widgets stack in order from top-left.</p>
+      <p className="text-xs text-text-3 md:hidden">On a phone you can change or remove widgets. Move and resize them on a larger screen.</p>
 
       {widgets.length === 0 && (
         <button type="button" onClick={() => setLibrary(true)} className="flex flex-col items-center gap-1 rounded-xl border border-dashed border-border px-6 py-12 text-center hover:bg-surface cursor-pointer">

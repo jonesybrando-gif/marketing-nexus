@@ -154,7 +154,7 @@ async function SeoContent({ clientId, range, cmpRange, canEdit, today, compareMo
       {trendMetrics.length > 0 && <DashboardGrid widgets={[trend]} data={trendData} currency="USD" staff={staff} hideEmpty />}
 
       {ranked.length > 0 && (
-        <Section title="Tracked keywords" aside={<span className="flex items-center gap-1">Biggest moves first · <Link href={`/clients/${clientId}/rankings`} className="text-brand-text hover:underline">All {ranked.length}</Link><InfoTip label="About tracked keywords" align="end" text="Positions are checked daily for each keyword's location and device. Clicks come from Search Console when Google reports that exact search." /></span>}>
+        <Section title="Tracked keywords" aside={<span className="flex items-center gap-1">Biggest moves first · <Link href={`/clients/${clientId}/rankings`} className="inline-flex min-w-11 justify-center text-brand-text hover:underline md:min-w-0">All {ranked.length}</Link><InfoTip label="About tracked keywords" align="end" text="Positions are checked daily for each keyword's location and device. Clicks come from Search Console when Google reports that exact search." /></span>}>
           <ResponsiveRows
             rows={movedKeywords}
             rowKey={(k) => k.keywordId}

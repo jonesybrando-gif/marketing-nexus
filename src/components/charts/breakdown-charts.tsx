@@ -49,9 +49,10 @@ export function MetricPieChart({ rows, metric, currency = "USD" }: { rows: Break
     <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
       <div className="h-40 min-h-0 sm:h-full sm:min-w-0 sm:flex-1" aria-hidden>
         <ResponsiveContainer width="100%" height="100%">
+          {/* Hidden from screen readers (the list and table carry the figures), so not focusable either. */}
           <PieChart>
             <Tooltip content={<Tip />} />
-            <Pie data={slices} dataKey="value" nameKey="label" innerRadius="58%" outerRadius="90%" paddingAngle={1} stroke="var(--surface)" strokeWidth={2} isAnimationActive={false}>
+            <Pie rootTabIndex={-1} data={slices} dataKey="value" nameKey="label" innerRadius="58%" outerRadius="90%" paddingAngle={1} stroke="var(--surface)" strokeWidth={2} isAnimationActive={false}>
               {slices.map((s) => <Cell key={s.label} fill={s.color} />)}
             </Pie>
           </PieChart>

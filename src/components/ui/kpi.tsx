@@ -65,7 +65,7 @@ export function Kpi({
       <span className="inline-flex min-w-0 max-w-full items-center gap-1">
         <Icon className={`h-3.5 w-3.5 shrink-0 ${TONE[tone]}`} aria-hidden />
         <span className={`shrink-0 ${TONE[tone]}`}>{label}</span>
-        {comparison && <span className="truncate text-text-3">{comparison}</span>}
+        {comparison && <span className="min-w-0 text-text-3 max-md:line-clamp-2 md:truncate">{comparison}</span>}
         {verdict && <span className="sr-only">{verdict}</span>}
       </span>
     );

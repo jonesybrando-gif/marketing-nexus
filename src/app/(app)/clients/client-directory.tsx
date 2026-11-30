@@ -209,7 +209,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
         {actions && <div className="ml-auto">{actions}</div>}
       </div>
 
-      <div role="group" aria-label="Filter clients by status" className="flex gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap">
+      <div role="group" aria-label="Filter clients by status" className="flex gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap scroll-cue [--cue-bg:var(--background)]">
         {STATUS_FILTERS.filter((f) => f.key !== "unavailable" || counts.unavailable > 0).map((f) => (
           <button
             key={f.key}

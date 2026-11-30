@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
+import { useOverflows } from "@/components/ui/scroll-area";
 import { PlayCircle, Plug } from "lucide-react";
 import { formatMetric } from "@/lib/dashboards/metrics";
 import { widgetTitle } from "@/lib/dashboards/describe";
@@ -55,10 +56,21 @@ export function WidgetView({ widget, data, currency, slots, staff = false, fill 
           <h3 className="truncate text-sm font-semibold" title={title}>{title}</h3>
         </header>
       )}
-      <div className={cn("min-h-0 flex-1 px-4 pb-3", !title && "pt-3", (widget.kind === "table" || widget.kind === "rankings" || widget.kind === "calllog" || widget.kind === "formlog" || widget.kind === "audit_issues") && "overflow-auto px-0", (widget.kind === "audit_summary" || widget.kind === "audit_fixed") && "overflow-auto", widget.kind === "text" && "overflow-auto")}>
+      <WidgetScroll label={title || "Widget"} className={cn("min-h-0 flex-1 px-4 pb-3", !title && "pt-3", (widget.kind === "table" || widget.kind === "rankings" || widget.kind === "calllog" || widget.kind === "formlog" || widget.kind === "audit_issues") && "overflow-auto px-0", (widget.kind === "audit_summary" || widget.kind === "audit_fixed") && "overflow-auto", widget.kind === "text" && "overflow-auto")}>
         <WidgetBody widget={widget} data={data} currency={currency} staff={staff} />
-      </div>
+      </WidgetScroll>
     </section>
+  );
+}
+
+/** A widget's body; when its content scrolls (a long table in a fixed-height tile) it can be focused and scrolled with the keyboard. */
+function WidgetScroll({ label, className, children }: { label: string; className: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const overflows = useOverflows(ref, "both");
+  return (
+    <div ref={ref} className={cn(className, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring")} tabIndex={overflows ? 0 : undefined} role={overflows ? "region" : undefined} aria-label={overflows ? `${label}, scrolls` : undefined}>
+      {children}
+    </div>
   );
 }
 
@@ -286,7 +298,7 @@ function KpiWidget({ title, data, currency, fillCls, hideChange = false, sparkli
           <span className="text-text-3" title={data.notTracked ? "None of the included ad accounts report this, so there's nothing to show." : undefined}>{data.notTracked ? "Not tracked for this client" : data.value === null ? "Not reported" : data.hasComparison ? "No comparison data" : "No comparison"}</span>
         ) : (
           // Short label on the tile; the full wording ("Up 93% from 14 · better") on hover and for screen readers.
-          <span className={cn("relative min-w-0 truncate", verdict === "few" || verdict === "same" ? "text-text-3" : TONE_TEXT[data.tone ?? "neutral"])} title={words.text}>
+          <span className={cn("relative min-w-0 max-md:line-clamp-2 md:truncate", verdict === "few" || verdict === "same" ? "text-text-3" : TONE_TEXT[data.tone ?? "neutral"])} title={words.text}>
             <span aria-hidden>{shortChangeWords(verdict, data.changePct, data.vsLabel ?? "previous period")}</span>
             <span className="sr-only">{words.aria}</span>
           </span>
@@ -320,7 +332,7 @@ function EmptyState({ data, staff }: { data: Extract<WidgetData, { kind: "empty"
     <div className="flex h-full min-h-16 flex-col items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 py-4 text-center">
       {connect && <Plug className="h-4 w-4 text-text-3" aria-hidden />}
       <p className="text-xs text-text-2">{connect && !staff ? "Not connected yet" : data.message}</p>
-      {connect && staff && href && <Link href={href} className="text-xs font-medium text-brand-text hover:underline">Go to Integrations</Link>}
+      {connect && staff && href && <Link href={href} className="text-xs font-medium text-brand-text hover:underline">Go to Connections</Link>}
     </div>
   );
 }

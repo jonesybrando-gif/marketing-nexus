@@ -31,10 +31,10 @@ export interface ConnectionRow {
 export const CONNECTION_KEYS: ConnectionKey[] = ["google-ads", "meta-ads", "microsoft-ads", "google-lsa", "google", "meta-organic", "callrail", "dataforseo"];
 
 const TILE: Record<ConnectionKey, { glyph: string; color: string }> = {
-  "google-ads": { glyph: "G", color: "#2a78d6" },
+  "google-ads": { glyph: "G", color: "#2569c2" },
   "meta-ads": { glyph: "M", color: "#6250d6" },
-  "microsoft-ads": { glyph: "Ms", color: "#1baf7a" },
-  "google-lsa": { glyph: "L", color: "#eda100" },
+  "microsoft-ads": { glyph: "Ms", color: "#0e7c56" },
+  "google-lsa": { glyph: "L", color: "#9a6200" },
   google: { glyph: "GA", color: "#c2410c" },
   "meta-organic": { glyph: "FB", color: "#1d4ed8" },
   callrail: { glyph: "CR", color: "#0f766e" },

@@ -268,7 +268,7 @@ Use only what is in the data. Results are each platform's own conversion counts,
 
 export const EMAIL_PURPOSES = {
   monthly_update: "Monthly performance update",
-  pacing_update: "Budget pacing update",
+  pacing_update: "Budget update",
   results_highlight: "Highlight a strong result",
   custom: "Something else (describe in notes)",
 } as const;

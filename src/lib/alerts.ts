@@ -241,7 +241,7 @@ export function evaluateAlerts(input: {
         severity: "critical",
         dedupeKey: `ACCOUNT_DISCONNECTED:${a.id}`,
         title: alertTitle(a.status === "PENDING_APPROVAL" ? "waiting on platform approval" : "account disconnected", a.name),
-        detail: a.status === "PENDING_APPROVAL" ? "The platform hasn't approved API access yet; no new data is arriving." : "Reconnect the platform login under Integrations. No new data is arriving.",
+        detail: a.status === "PENDING_APPROVAL" ? "The platform hasn't approved API access yet; no new data is arriving." : "Reconnect the platform login in Settings, Connections. No new data is arriving.",
       });
       continue; // sync and spend alerts would only repeat this
     }

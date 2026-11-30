@@ -8,6 +8,14 @@ export const PLATFORM_DOT: Record<PlatformKey, string> = {
   GOOGLE_LSA: "#eda100",
 };
 
+/** Tile backgrounds: the platform hue, darkened where needed so the white glyph meets 4.5:1 (WCAG AA). */
+export const PLATFORM_TILE: Record<PlatformKey, string> = {
+  GOOGLE_ADS: "#2569c2",
+  META_ADS: "#6250d6",
+  MICROSOFT_ADS: "#0e7c56",
+  GOOGLE_LSA: "#9a6200",
+};
+
 /** Short glyph shown inside the platform tile (a monogram, not the platform's trademarked logo). */
 const GLYPH: Record<PlatformKey, string> = {
   GOOGLE_ADS: "G",
@@ -24,7 +32,7 @@ export function PlatformIcon({ platform, size = "sm", className }: { platform: P
       aria-hidden
       title={PLATFORM_LABEL[platform]}
       className={cn("inline-flex shrink-0 items-center justify-center rounded-[5px] font-bold leading-none text-white", dims, className)}
-      style={{ background: PLATFORM_DOT[platform] }}
+      style={{ background: PLATFORM_TILE[platform] }}
     >
       {GLYPH[platform]}
     </span>

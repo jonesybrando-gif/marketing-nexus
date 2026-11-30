@@ -1,11 +1,12 @@
 import * as React from "react";
 import { cn } from "./cn";
+import { ScrollArea } from "./scroll-area";
 
 export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto">
+    <ScrollArea label={props["aria-label"]}>
       <table className={cn("w-full text-sm tabular", className)} {...props} />
-    </div>
+    </ScrollArea>
   );
 }
 export function THead(props: React.HTMLAttributes<HTMLTableSectionElement>) {

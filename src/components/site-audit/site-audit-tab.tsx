@@ -14,6 +14,7 @@ import { AuditScoreBody, AuditSummaryBody, type AuditTarget } from "./audit-widg
 import { AuditAutoRefresh, AuditIssueTable, AuditSettingsDrawer, AuditSettingsForm, ReanalyzeButton, RunAuditButton, StopCrawlButton } from "./site-audit-controls";
 import { SCORE_EXPLANATION, scoreBand } from "@/lib/site-audit/score";
 import { Disclosure } from "@/components/ui/disclosure";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Figure, FigureRow } from "@/components/channel/parts";
 import { AiUnavailable } from "@/components/ai/ai-unavailable";
@@ -96,7 +97,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
             <div className="min-w-0">
               <CardTitle>{latest ? "Health score over time" : "Website health"}</CardTitle>
               <CardDescription>
-                <a href={config.targetUrl} target="_blank" rel="noreferrer noopener" className="text-brand-text hover:underline">{config.targetUrl.replace(/^https?:\/\//, "")}</a>
+                <a href={config.targetUrl} target="_blank" rel="noreferrer noopener" className="text-brand-text underline">{config.targetUrl.replace(/^https?:\/\//, "")}</a>
                 {" · "}{config.active ? describeAuditSchedule(config) : "Scheduled crawls off"}
                 {config.active && config.nextRunAt && <> · next crawl {when(config.nextRunAt)}</>}
                 {" · "}up to {config.maxPages.toLocaleString("en-US")} pages
@@ -194,7 +195,8 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
             <CardTitle>Page speed</CardTitle>
             <CardDescription>{view.lighthouse.some((r) => r.tester === "pagespeed") ? "Google PageSpeed Insights (Lighthouse) on mobile." : "Google Lighthouse on mobile, run by DataForSEO."} {" "}<InfoTip label="What these mean" text="Performance 0–100 (90+ is good); LCP = when the main content shows (under 2.5 s is good); CLS = how much the layout jumps (under 0.1); TBT = time the page is unresponsive (under 200 ms)." /></CardDescription>
           </CardHeader>
-          <CardContent className="overflow-x-auto">
+          <CardContent>
+            <ScrollArea label="Page speed">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-text-2"><th className="py-1 pr-3 font-medium">Page</th><th className="py-1 pr-3 text-right font-medium">Performance</th><th className="py-1 pr-3 text-right font-medium">LCP</th><th className="py-1 pr-3 text-right font-medium">CLS</th><th className="py-1 text-right font-medium">TBT</th></tr></thead>
               <tbody className="divide-y divide-border">
@@ -213,6 +215,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
                 ))}
               </tbody>
             </table>
+            </ScrollArea>
           </CardContent>
         </Card>
         </Disclosure>

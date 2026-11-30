@@ -11,6 +11,14 @@ import { cn } from "./cn";
  * described by the text (aria-describedby), so screen readers announce it.
  * Never hover-only, so it works on phones.
  */
+/** The button's name: "What is ad spend?", or "About these figures" for labels that are already a phrase. */
+export function infoTipName(label: string): string {
+  const l = label.trim();
+  if (/^about\s/i.test(l)) return `About ${l.slice(6)}`;
+  if (/^(what|who|how|why|when|where|which)\s/i.test(l)) return `About ${l.charAt(0).toLowerCase()}${l.slice(1)}`;
+  return `What is ${l.toLowerCase()}?`;
+}
+
 export function InfoTip({ label, text, className, align = "start" }: { label: string; text: string; className?: string; align?: "start" | "end" }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -39,7 +47,7 @@ export function InfoTip({ label, text, className, align = "start" }: { label: st
     <span ref={root} className={cn("relative inline-flex align-middle", className)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
       <button
         type="button"
-        aria-label={`What is ${label.toLowerCase()}?`}
+        aria-label={infoTipName(label)}
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
         onClick={() => setOpen((o) => !o)}
@@ -51,7 +59,7 @@ export function InfoTip({ label, text, className, align = "start" }: { label: st
             // Older browsers without :focus-visible: click still works.
           }
         }}
-        className="-m-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-3 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+        className="tap-expand -m-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-3 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
       >
         <Info className="h-3.5 w-3.5" aria-hidden />
       </button>

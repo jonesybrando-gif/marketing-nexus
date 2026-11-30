@@ -14,6 +14,10 @@ import { WidgetSettings } from "./widget-settings";
 
 export const ROW = 64;
 export const GAP = 12;
+/** Below this grid width (phones) widgets stack instead of sitting on the 12-column canvas. */
+const STACK_BELOW = 560;
+/** Tallest a stacked widget preview gets on a phone. */
+const STACK_MAX_H = 360;
 
 type Drag = { id: string; mode: "move" | "resize"; px: number; py: number; base: DashboardWidget[]; orig: DashboardWidget };
 
@@ -115,6 +119,41 @@ export function EditableGrid({
   const height = (bottom + minRows) * (ROW + GAP);
   const ordered = sortByPosition(widgets);
   const active = drag?.id;
+  // Phones: a 12-column canvas is too narrow to read or drag, so widgets stack
+  // full width in reading order with Settings and Remove. Positions and sizes
+  // are kept as saved; arranging is done on a larger screen.
+  const stacked = width > 0 && width < STACK_BELOW;
+
+  if (stacked) {
+    return (
+      <div ref={gridRef} className="flex flex-col gap-3">
+        {ordered.map((w) => {
+          const title = widgetTitle(w) || KIND_LABEL[w.kind];
+          return (
+            <div key={w.id} id={`widget-${w.id}`} className={cn("relative rounded-xl border border-border bg-surface", w.kind === "text" && "border-dashed")}>
+              <div className="flex items-center gap-1 border-b border-border py-1 pr-1 pl-3">
+                <p className="min-w-0 flex-1 truncate text-sm font-medium">{title}</p>
+                <button type="button" className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-text-2 hover:bg-surface-2 hover:text-text" aria-label={`Settings for ${title}`} aria-expanded={settingsFor === w.id} onClick={() => setSettingsFor(settingsFor === w.id ? null : w.id)}>
+                  <Settings2 className="h-4 w-4" aria-hidden />
+                </button>
+                <button type="button" className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-text-2 hover:bg-critical-bg hover:text-critical-ink" aria-label={`Remove ${title}`} onClick={() => remove(w.id)}>
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
+              {settingsFor === w.id && (
+                <div className="p-2">
+                  <WidgetSettings widget={w} linked={clientId ? linked : undefined} onApply={applySettings} onRemove={() => remove(w.id)} onClose={() => setSettingsFor(null)} />
+                </div>
+              )}
+              <div className="pointer-events-none overflow-hidden" style={{ height: Math.min(w.h * ROW + (w.h - 1) * GAP, STACK_MAX_H) }} inert>
+                <WidgetView widget={w} data={data[w.id]} currency={currency} slots={slots} staff fill="always" />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div
