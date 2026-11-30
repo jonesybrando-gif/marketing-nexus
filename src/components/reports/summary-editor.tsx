@@ -33,7 +33,8 @@ export function SummaryEditor({ clientId, params, insightId, summary, approved, 
     start(async () => {
       setError(null);
       const steps = draft.steps.map((x) => x.trim()).filter(Boolean);
-      const res = await editSummaryAction(clientId, params, insightId, { takeaway: draft.takeaway, happened: draft.happened, channels: draft.channels.filter((c) => c.update.trim()), meaning: draft.meaning, recommendations: steps, nextSteps: summary.nextSteps, notes: draft.notes }).catch(() => ({ ok: false as const, error: "Couldn't save. Check your connection and try again." }));
+      // Steps edited here are the agency-voice proposals (What We're Working On Next); the internal recommendations are kept as they are.
+      const res = await editSummaryAction(clientId, params, insightId, { takeaway: draft.takeaway, happened: draft.happened, channels: draft.channels.filter((c) => c.update.trim()), meaning: draft.meaning, recommendations: summary.recommendations, nextSteps: steps, analysis: draft.analysis, notes: draft.notes }).catch(() => ({ ok: false as const, error: "Couldn't save. Check your connection and try again." }));
       if (!res.ok) return setError(res.error);
       setEditing(false);
       // Reload once saved: router.refresh() sometimes left the old text on screen (see lib/reload-after-save).
@@ -67,12 +68,30 @@ export function SummaryEditor({ clientId, params, insightId, summary, approved, 
       {editing === "all" && (
         <>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="es-takeaway">Takeaway (shown while the summary is collapsed)</Label>
+            <Label htmlFor="es-takeaway">Opening</Label>
             <textarea id="es-takeaway" rows={2} maxLength={600} value={draft.takeaway} onChange={(e) => set("takeaway", e.target.value)} autoFocus className={area} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="es-happened">{SUMMARY_TITLES.happened}</Label>
             <textarea id="es-happened" rows={4} maxLength={1500} value={draft.happened} onChange={(e) => set("happened", e.target.value)} className={area} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="es-meaning">{SUMMARY_TITLES.meaning}</Label>
+            <textarea id="es-meaning" rows={3} maxLength={1500} value={draft.meaning} onChange={(e) => set("meaning", e.target.value)} className={area} />
+          </div>
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="text-sm font-medium">{SUMMARY_TITLES.next}</legend>
+            {draft.steps.map((x, i) => (
+              <div key={i} className="flex items-start gap-2">
+                <span className="pt-2 text-sm text-text-3" aria-hidden>•</span>
+                <textarea aria-label={`Next step ${i + 1}`} rows={2} maxLength={400} value={x} onChange={(e) => setStep(i, e.target.value)} className={area} placeholder={i === 0 ? "We'll…" : "Optional"} />
+              </div>
+            ))}
+            <p className="text-xs text-text-3">Drafts. Clients see only the next steps you approve.</p>
+          </fieldset>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="es-analysis">{SUMMARY_TITLES.analysis}</Label>
+            <textarea id="es-analysis" rows={4} maxLength={3000} value={draft.analysis} onChange={(e) => set("analysis", e.target.value)} className={area} placeholder="Campaign detail behind the summary (optional)" />
           </div>
           {draft.channels.length > 0 && (
             <fieldset className="flex flex-col gap-2">
@@ -85,26 +104,12 @@ export function SummaryEditor({ clientId, params, insightId, summary, approved, 
               ))}
             </fieldset>
           )}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="es-meaning">{SUMMARY_TITLES.meaning}</Label>
-            <textarea id="es-meaning" rows={4} maxLength={1500} value={draft.meaning} onChange={(e) => set("meaning", e.target.value)} className={area} />
-          </div>
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="text-sm font-medium">{SUMMARY_TITLES.next}</legend>
-            {draft.steps.map((x, i) => (
-              <div key={i} className="flex items-start gap-2">
-                <span className="pt-2 text-sm text-text-3 tabular">{i + 1}.</span>
-                <textarea aria-label={`Step ${i + 1}`} rows={2} maxLength={400} value={x} onChange={(e) => setStep(i, e.target.value)} className={area} placeholder={i === 0 ? "What to do and why it matters" : "Optional"} />
-              </div>
-            ))}
-            <p className="text-xs text-text-3">Up to {MAX_STEPS}. Clients see the next steps you approve under Next steps, not these.</p>
-          </fieldset>
         </>
       )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="es-notes">{SUMMARY_TITLES.notes}</Label>
         <textarea id="es-notes" rows={3} maxLength={2000} value={draft.notes} onChange={(e) => set("notes", e.target.value)} autoFocus={editing === "notes"} className={area} placeholder="Anything the figures don't show: a new landing page went live, the office was closed for a holiday, a promotion started…" />
-        <p className="text-xs text-text-3">Shown under the takeaway, in your words. Kept when the AI summary is regenerated.</p>
+        <p className="text-xs text-text-3">Shown under the opening. Kept when the summary is regenerated.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
@@ -120,7 +125,7 @@ export function SummaryEditor({ clientId, params, insightId, summary, approved, 
 function toDraft(s: SummaryWithNotes, channelNames: string[]) {
   const have = s.channels ?? [];
   const names = [...channelNames, ...have.map((c) => c.channel).filter((n) => !channelNames.includes(n))];
-  const steps = [...s.recommendations.slice(0, MAX_STEPS)];
+  const steps = [...s.nextSteps.slice(0, MAX_STEPS)];
   while (steps.length < MAX_STEPS) steps.push("");
-  return { takeaway: s.takeaway, happened: s.happened, channels: names.map((channel) => ({ channel, update: have.find((c) => c.channel === channel)?.update ?? "" })), meaning: s.meaning, steps, notes: s.notes ?? "" };
+  return { takeaway: s.takeaway, happened: s.happened, channels: names.map((channel) => ({ channel, update: have.find((c) => c.channel === channel)?.update ?? "" })), meaning: s.meaning, steps, analysis: s.analysis ?? "", notes: s.notes ?? "" };
 }

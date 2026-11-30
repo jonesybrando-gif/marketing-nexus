@@ -5,7 +5,7 @@ import { NewStepForm, NextStepRow } from "./next-step-row";
 import { AddDraftsButton } from "./add-drafts-button";
 
 /**
- * Reports tab: the next steps the client reads under "What we're doing next".
+ * Reports tab: the next steps the client reads under "What We're Working On Next".
  * AI and recommendations only create drafts; a person approves each one
  * (Planned) and later marks it done with a date.
  */
@@ -22,7 +22,7 @@ export async function NextStepsSection({ rep, canEdit }: { rep: ClientReport; ca
       <div className="flex flex-col gap-1 px-5 pt-5 pb-3">
         <h2 id="next-steps" className="text-[15px] font-semibold">Next steps for the client</h2>
         <p className="max-w-[75ch] text-sm text-text-2">
-          What the client reads under “What we&apos;re doing next” in their report, PDF and emails. Drafts stay hidden until you approve them. Only you mark a step done.
+          What the client reads under “What We&apos;re Working On Next” in their report, PDF and emails. Drafts stay hidden until you approve them.
           {" "}{visible === 0 ? "Nothing is shown to the client yet." : `${visible} shown to the client.`}
         </p>
       </div>

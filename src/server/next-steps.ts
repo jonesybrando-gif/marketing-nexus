@@ -30,7 +30,7 @@ export async function listNextSteps(clientId: string): Promise<NextStepRow[]> {
 }
 
 /**
- * The lines a client reads under "What we're doing next": only steps a person
+ * The lines a client reads under "What We're Working On Next": only steps a person
  * approved (planned) or marked done recently. Never AI drafts.
  */
 export async function clientNextStepLines(clientId: string, timezone: string, now: Date = new Date()): Promise<string[]> {

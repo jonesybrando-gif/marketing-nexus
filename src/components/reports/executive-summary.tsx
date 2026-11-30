@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import type { ClientReport } from "@/server/client-report";
 import { clientFacingSummary, getExecutiveSummary, summaryKey, type ExecSummary } from "@/server/exec-summary";
-import { SUMMARY_APPROVAL_LABEL, SUMMARY_TITLES, summaryApprovalState, summaryAsHtml, summaryAsText, summaryOutline, type SummaryApprovalState, type SummarySection } from "@/lib/exec-summary";
+import Link from "next/link";
+import { SUMMARY_APPROVAL_LABEL, SUMMARY_TITLES, summaryApprovalState, summaryAsHtml, summaryAsText, summaryOutline, supportingAnalysis, type SummaryApprovalState, type SummarySection } from "@/lib/exec-summary";
+import { reportQuery } from "@/lib/client-nav";
+import { Disclosure } from "@/components/ui/disclosure";
 import { SummaryEditor } from "./summary-editor";
 import { formatDate } from "@/lib/time";
 import { clientNextStepLines } from "@/server/next-steps";
@@ -12,101 +15,91 @@ import { CopySummaryButton } from "./copy-summary-button";
 import { RefreshWhenReady } from "./refresh-when-ready";
 import { SummaryApproval } from "./summary-approval";
 
-/** The three questions: What happened?, What does this mean?, What should we do next? */
-function Sections({ summary, clientFacing }: { summary: ExecSummary; clientFacing: boolean }) {
-  const outline = summaryOutline(summary, clientFacing);
+/**
+ * What Happened, What This Means and What We're Working On Next: light
+ * sections (a thin accent rule and a heading, no boxes), side by side on wide
+ * screens and stacked on phones, each only as tall as its own text.
+ */
+function Sections({ outline, stepsNote }: { outline: SummarySection[]; stepsNote?: ReactNode }) {
   if (!outline.length) return null;
-  // "By channel" belongs to What happened: shown inside it, so the summary reads as three answers.
-  const groups: { main: SummarySection; extra?: SummarySection }[] = [];
-  for (const sec of outline) {
-    const prev = groups[groups.length - 1];
-    if (sec.labelled && prev && !prev.extra && prev.main.title === SUMMARY_TITLES.happened) prev.extra = sec;
-    else groups.push({ main: sec });
-  }
-  // Side by side on wide screens so the summary scans as three answers, not one wall of text.
   return (
-    <article className={`grid gap-3 text-sm leading-relaxed text-text ${groups.length === 3 ? "xl:grid-cols-3" : groups.length >= 2 ? "lg:grid-cols-2" : ""}`}>
-      {groups.map(({ main, extra }, n) => (
-        <section key={main.title} className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2/60 p-4">
-          <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-text-2 uppercase">
-            <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] text-brand-ink">{n + 1}</span>
-            {main.title}
-          </h3>
-          <SectionBody sec={main} />
-          {extra && (
-            <div className="flex flex-col gap-2 border-t border-border pt-2">
-              <h4 className="text-xs font-semibold text-text-2">{extra.title}</h4>
-              <SectionBody sec={extra} />
-            </div>
-          )}
+    <div className={`grid items-start gap-x-8 gap-y-5 text-sm leading-relaxed text-text ${outline.length === 3 ? "xl:grid-cols-3" : outline.length === 2 ? "lg:grid-cols-2" : ""}`}>
+      {outline.map((sec) => (
+        <section key={sec.title} className="flex max-w-[75ch] flex-col gap-1.5 border-t-2 border-brand pt-2.5">
+          <h3 className="type-card-title text-text">{sec.title}</h3>
+          {sec.text && <p>{sec.text}</p>}
+          {sec.items.length > 0 &&
+            (sec.numbered ? (
+              <ol className="flex list-decimal flex-col gap-1.5 pl-5 marker:text-text-3">{sec.items.map((x, i) => <li key={i}>{x}</li>)}</ol>
+            ) : (
+              <ul className="flex list-disc flex-col gap-1.5 pl-5 marker:text-brand">{sec.items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            ))}
+          {sec.title === SUMMARY_TITLES.next && stepsNote}
         </section>
       ))}
-    </article>
+    </div>
   );
 }
 
-function SectionBody({ sec }: { sec: SummarySection }) {
+/** "View supporting analysis": the campaign detail behind the summary, closed until asked for. */
+function SupportingAnalysis({ summary }: { summary: ExecSummary }) {
+  const a = supportingAnalysis(summary);
+  if (!a) return null;
   return (
-    <>
-      {sec.text && <p>{sec.text}</p>}
-      {sec.labelled && (
-        <dl className="flex flex-col gap-2">
-          {sec.labelled.map((l) => (
-            <div key={l.label}>
-              <dt className="text-xs font-semibold text-text-2">{l.label}</dt>
-              <dd>{l.text}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {sec.items.length > 0 && (
-        <ol className="flex flex-col gap-2">
-          {sec.items.map((x, i) => (
-            <li key={i} className="flex gap-2">
-              <span aria-hidden className="mt-0.5 shrink-0 text-xs font-semibold text-brand-text tabular">{i + 1}.</span>
-              <span>{x}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </>
+    <Disclosure summary={SUMMARY_TITLES.viewAnalysis} className="max-md:[&>button]:min-h-11">
+      <div className="flex max-w-[85ch] flex-col gap-2 text-sm leading-relaxed text-text-2">
+        {a.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+        {a.channels.length > 0 && (
+          <dl className="flex flex-col gap-1.5">
+            {a.channels.map((c) => (
+              <div key={c.label}>
+                <dt className="font-medium text-text">{c.label}</dt>
+                <dd>{c.text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </Disclosure>
   );
 }
 
 /**
- * One summary: the takeaway, the agency's own updates, then What happened /
- * What this means / What's next, all visible (the answers clients need are
- * never folded away). `compact` (the Report tab) only tightens the layout.
+ * One summary: the opening (takeaway), the agency's own updates, the three
+ * sections and the supporting analysis on request. The same on the Report
+ * tab, the client preview, client logins and shared links.
  */
-function SummaryText({ summary, heading, pending, copyable, clientFacing = false }: { summary: ExecSummary; heading: string; pending?: boolean; copyable: boolean; compact?: boolean; clientFacing?: boolean }) {
-  const takeaway = summary.takeaway.trim() && <p className="max-w-[90ch] text-lg leading-snug font-semibold tracking-tight text-text">{summary.takeaway.trim()}</p>;
-  // The agency's own updates, in their words, right under the takeaway (also while collapsed).
+function SummaryText({ summary, steps, stepsNote, heading, pending, copy, clientFacing = false }: { summary: ExecSummary; steps: string[]; stepsNote?: ReactNode; heading: string; pending?: boolean; copy?: ExecSummary; compact?: boolean; clientFacing?: boolean }) {
+  const takeaway = summary.takeaway.trim() && <p className="max-w-[80ch] text-[17px] leading-snug font-medium text-text">{summary.takeaway.trim()}</p>;
+  // The agency's own updates, in their words, right under the takeaway.
   const notes = summary.notes?.trim() && (
     <section className="max-w-[85ch] rounded-lg border-l-2 border-brand bg-surface-2 px-3 py-2">
-      <h3 className="mb-0.5 text-xs font-semibold tracking-wide text-text-2 uppercase">{SUMMARY_TITLES.notes}</h3>
+      <h3 className="mb-0.5 text-xs font-semibold text-text-2">{SUMMARY_TITLES.notes}</h3>
       {summary.notes.trim().split(/\n{2,}/).map((p, i) => <p key={i} className="text-sm leading-relaxed whitespace-pre-line text-text">{p}</p>)}
     </section>
   );
+  const source = pending
+    ? "An AI-written summary is on its way and will replace this in a moment."
+    : summary.source === "ai"
+      ? summary.edited ? "Written by AI from this report's figures, edited by your team." : "Written by AI from this report's figures."
+      : summary.source === "edited"
+        ? "Written by your team from this report's figures."
+        : "Worked out automatically from this report's figures.";
   const footer = (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
       <p className="text-xs text-text-3" aria-live="polite">
-        {pending
-          ? "An AI-written summary is on its way and will replace this in a moment."
-          : summary.source === "ai"
-            ? summary.edited ? "Written by AI from the figures in this report, edited by your team." : "Written by AI from the figures in this report."
-            : summary.source === "edited"
-              ? "Written by your team from the figures in this report."
-              : "Worked out automatically from the figures in this report."}
-        {clientFacing ? " Calls, ad results and website goals are counted separately, so the same customer can appear in more than one." : " Recommendations are suggestions; nothing has been changed in the ad accounts."}
+        {source}
+        {clientFacing ? " Calls, ad results and website goals are counted separately, so the same customer can appear in more than one." : " Nothing has been changed in the ad accounts."}
       </p>
-      {copyable && !pending && <CopySummaryButton html={summaryAsHtml(summary, heading, { clientFacing })} text={summaryAsText(summary, heading, { clientFacing })} />}
+      {copy && !pending && <CopySummaryButton html={summaryAsHtml(copy, heading, { clientFacing: true })} text={summaryAsText(copy, heading, { clientFacing: true })} />}
     </div>
   );
   return (
-    <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
+    <div className="flex flex-col gap-4" aria-busy={pending || undefined}>
       {takeaway}
       {notes}
-      <Sections summary={summary} clientFacing={clientFacing} />
+      <Sections outline={summaryOutline({ ...summary, nextSteps: steps }, true)} stepsNote={stepsNote} />
+      <SupportingAnalysis summary={summary} />
       {footer}
     </div>
   );
@@ -123,28 +116,38 @@ const reportParams = (rep: ClientReport) => ({
   accounts: rep.accountScope?.selected?.length ? rep.accountScope.selected.join(",") : undefined,
 });
 
-/** For client-facing copies, "What we're doing next" is the agency's approved steps, never the AI's drafts. */
-function withSteps(s: ExecSummary, steps: string[] | undefined): ExecSummary {
-  return steps === undefined ? s : { ...s, nextSteps: steps };
-}
-
 /**
- * The executive summary for the selected date range: a one-line takeaway and
- * What happened?, What does this mean?, What should we do next?. Shows the saved AI-written summary when
- * there is one; otherwise the automatic version at once while the AI writes
- * one in the background, which then replaces it without a reload. The page
- * never waits on the AI.
+ * The Performance Summary for the selected date range. Clients (client logins,
+ * shared links, "Preview as client") read only text the agency approved, or the
+ * automatic summary, and under What We're Working On Next only the next steps a
+ * person approved. Staff see the newest summary with its approval state; until
+ * next steps are approved, the AI's proposed steps show there marked as drafts.
+ * The page never waits on the AI: an AI summary on its way replaces the
+ * automatic one without a reload.
  */
-/** `clientFacing` (client logins, shared links): "What we're doing next" in agency voice replaces Recommendations. */
 export async function ExecutiveSummary({ rep, marker, copyable = false, compact = false, title = "Performance Summary", actions, bare = false, clientFacing = false }: { rep: ClientReport; marker?: ReactNode; copyable?: boolean; compact?: boolean; title?: string; actions?: ReactNode; bare?: boolean; clientFacing?: boolean }) {
   // Clients only ever read next steps a person approved; AI-drafted ones stay with the agency.
-  const steps = clientFacing ? await clientNextStepLines(rep.client.id, rep.client.timezone) : undefined;
+  const approvedSteps = await clientNextStepLines(rep.client.id, rep.client.timezone);
   // Clients only ever read AI-written text the agency approved; otherwise the automatic summary.
   const shown: ExecSummary & { pending?: boolean; insightId?: string; approved?: boolean } = clientFacing ? await clientFacingSummary(rep) : await getExecutiveSummary(rep, { generate: "background" });
   const { pending, insightId, approved, ...summary } = shown;
   const heading = `${rep.client.name}: performance summary, ${formatDate(rep.range.from)} – ${formatDate(rep.range.to, { month: "short", day: "numeric", year: "numeric" })}`;
   // Agency views say plainly whether clients get this text: only approved AI-written or edited text reaches them.
   const state = clientFacing ? null : summaryApprovalState({ source: summary.source, approved, pending, insightId });
+  // Staff: the approved steps clients read, or (none approved yet) the summary's proposed steps, marked as drafts.
+  const drafts = !clientFacing && approvedSteps.length === 0 ? summary.nextSteps.filter((x) => x.trim()) : [];
+  const steps = clientFacing || approvedSteps.length ? approvedSteps : drafts;
+  const rq = reportQuery(reportParams(rep), { tab: false });
+  const stepsHref = `/clients/${rep.client.id}?${rq ? `${rq}&` : ""}steps=open#next-steps`;
+  const stepsNote = drafts.length ? (
+    <p className="flex flex-wrap items-center gap-x-2 text-xs text-text-3">
+      Drafts · not shown to clients.
+      <Link href={stepsHref} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Approve next steps</Link>
+    </p>
+  ) : undefined;
+  // "Copy for email" copies what clients read: approved next steps only.
+  const copy = copyable && !clientFacing ? { ...summary, nextSteps: approvedSteps } : undefined;
+  const text = <SummaryText summary={summary} steps={steps} stepsNote={stepsNote} heading={heading} copy={copy} compact={compact} clientFacing={clientFacing} pending={pending} />;
   const body = (
     <div className="flex flex-col gap-3">
       {state && (
@@ -155,10 +158,10 @@ export async function ExecutiveSummary({ rep, marker, copyable = false, compact 
       {copyable && !clientFacing && !pending ? (
         // Staff who see the copy controls can also edit the wording and add their own updates.
         <SummaryEditor clientId={rep.client.id} params={reportParams(rep)} insightId={insightId ?? null} summary={summary} approved={!!approved} channelNames={await summaryChannels(rep).catch(() => [])}>
-          <SummaryText summary={summary} heading={heading} copyable={copyable} compact={compact} clientFacing={false} pending={pending} />
+          {text}
         </SummaryEditor>
       ) : (
-        <SummaryText summary={withSteps(summary, steps)} heading={heading} copyable={copyable} compact={compact} clientFacing={clientFacing} pending={pending} />
+        text
       )}
       {pending && <RefreshWhenReady summaryKey={summaryKey(rep)} />}
       {!clientFacing && insightId && <SummaryApproval clientId={rep.client.id} insightId={insightId} approved={!!approved} />}

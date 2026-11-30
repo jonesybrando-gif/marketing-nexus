@@ -56,25 +56,32 @@ describe("automatic executive summary", () => {
 describe("three-question summary", () => {
   const s = { takeaway: "You got 42 leads, 8 more than last month.", happened: "Spend was $5,750 <about the same> & leads rose.", meaning: "Leads are getting cheaper.", recommendations: ["Move budget.", "Fix tracking.", "Test a new ad.", "Fourth."], nextSteps: ["We'll move budget."] };
 
-  it("outlines What happened?, What does this mean? and at most three next steps, without the takeaway", async () => {
+  it("outlines What Happened, What This Means and at most three steps, without the takeaway", async () => {
     const { summaryOutline } = await import("../exec-summary");
+    // Internal copies (the internal PDF): the agency's own recommendations, numbered.
     const out = summaryOutline(s, false);
-    expect(out.map((x) => x.title)).toEqual(["What happened", "What this means", "What's next"]);
+    expect(out.map((x) => x.title)).toEqual(["What Happened", "What This Means", "Recommendations"]);
+    expect(out[2].numbered).toBe(true);
     expect(out[2].items).toEqual(["Move budget.", "Fix tracking.", "Test a new ad."]);
     expect(JSON.stringify(out)).not.toContain("42 leads");
     // Clients see the agency's approved steps, or no steps section at all.
-    expect(summaryOutline(s, true)[2].items).toEqual(["We'll move budget."]);
-    expect(summaryOutline({ ...s, nextSteps: [] }, true).map((x) => x.title)).not.toContain("What's next");
+    expect(summaryOutline(s, true).map((x) => x.title)).toEqual(["What Happened", "What This Means", "What We're Working On Next"]);
+    expect(summaryOutline(s, true)[2]).toMatchObject({ items: ["We'll move budget."], numbered: false });
+    expect(summaryOutline({ ...s, nextSteps: [] }, true).map((x) => x.title)).not.toContain("What We're Working On Next");
   });
 
   it("formats text and HTML for email with the takeaway once", async () => {
     const { summaryAsText, summaryAsHtml } = await import("../exec-summary");
     const text = summaryAsText(s, "ABC: summary");
-    expect(text.startsWith("ABC: summary\n\nYou got 42 leads, 8 more than last month.\n\nWhat happened\n")).toBe(true);
+    expect(text.startsWith("ABC: summary\n\nYou got 42 leads, 8 more than last month.\n\nWhat Happened\n")).toBe(true);
     expect(text.match(/42 leads/g)).toHaveLength(1);
     const html = summaryAsHtml(s, "ABC: summary");
     expect(html).toContain("&lt;about the same&gt; &amp;");
     expect(html).toContain("<ol ");
+    // Client copies: the agency's next steps as bullets under What We're Working On Next.
+    const client = summaryAsText(s, "ABC: summary", { clientFacing: true });
+    expect(client).toContain("What We're Working On Next\n- We'll move budget.");
+    expect(summaryAsHtml(s, "ABC: summary", { clientFacing: true })).toContain("<ul ");
     expect(html).toMatch(/style="[^"]*font-family:Arial/);
   });
 
@@ -90,7 +97,7 @@ describe("three-question summary", () => {
 
 describe("by channel", () => {
   it("gives one plain update per ad platform from the figures", async () => {
-    const { autoChannelUpdates, summaryOutline, summaryAsText } = await import("../exec-summary");
+    const { autoChannelUpdates, summaryOutline, summaryAsText, supportingAnalysis } = await import("../exec-summary");
     const ch = autoChannelUpdates({
       ...base,
       accounts: [
@@ -104,8 +111,10 @@ describe("by channel", () => {
     expect(ch[1].update).toContain("12 leads");
     expect(ch[2].update).toBe("No figures were reported for this period yet.");
     const s = { takeaway: "T.", happened: "H.", channels: ch.slice(0, 1), meaning: "M.", recommendations: [], nextSteps: [] };
-    expect(summaryOutline(s, false).map((x) => x.title)).toEqual(["What happened", "By channel", "What this means"]);
-    expect(summaryAsText(s, "Head")).toContain("By channel\nGoogle Ads: $3,000 spent");
+    // Channel detail is supporting analysis: behind "View supporting analysis", not one of the three sections or the email copy.
+    expect(summaryOutline(s, false).map((x) => x.title)).toEqual(["What Happened", "What This Means"]);
+    expect(supportingAnalysis(s)?.channels[0]).toEqual({ label: "Google Ads", text: ch[0].update });
+    expect(summaryAsText(s, "Head")).not.toContain("By channel");
   });
 });
 

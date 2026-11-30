@@ -5,7 +5,7 @@ import { contextInput } from "../ai/context";
 import { analyzePerformance } from "@/lib/insights";
 import { attentionLines, headlineSentence, pacingHeadline } from "@/lib/at-a-glance";
 import { displayPacingStatus } from "@/lib/pacing/display-status";
-import { summaryOutline } from "@/lib/exec-summary";
+import { SUMMARY_TITLES, summaryOutline, supportingAnalysis } from "@/lib/exec-summary";
 import { rangeLabel } from "@/lib/date-ranges";
 import type { AgencySummary, ClientPacing } from "../pacing-service";
 import { derive } from "@/lib/metrics";
@@ -279,8 +279,8 @@ export async function renderClientReportPdf(
         doc.moveDown(0.25);
       });
     };
-    // The client's copy shows "What we're doing next" (agency voice) instead of the agency's recommendations, or nothing when empty.
-    // What happened?, What does this mean?, then What should we do next? (the client's copy: approved next steps only).
+    // What Happened, What This Means, then What We're Working On Next (the client's copy: approved next steps only,
+    // in the agency's voice) or, in the internal copy, the agency's recommendations.
     for (const sec of summaryOutline(es, !opts.internal)) {
       if (sec.text) {
         doc.moveDown(0.3);
@@ -289,16 +289,23 @@ export async function renderClientReportPdf(
         doc.moveDown(0.2);
         paragraph(doc, sec.text, { size: 9.5, color: C.text });
         doc.moveDown(0.25);
-      } else if (sec.labelled) {
-        doc.moveDown(0.3);
-        ensureSpace(doc, 40);
-        doc.font("Helvetica-Bold").fontSize(10).fillColor(C.text).text(pdfText(sec.title), doc.page.margins.left, doc.y);
-        doc.moveDown(0.2);
-        for (const l of sec.labelled) {
-          paragraph(doc, `${l.label}: ${l.text}`, { size: 9.5, color: C.text });
-          doc.moveDown(0.25);
-        }
       } else list(sec.title, sec.items, sec.numbered);
+    }
+    // The supporting analysis: on the page it opens on request; on paper it follows, in smaller type.
+    const analysis = supportingAnalysis(es);
+    if (analysis) {
+      doc.moveDown(0.3);
+      ensureSpace(doc, 40);
+      doc.font("Helvetica-Bold").fontSize(9).fillColor(C.text2).text(pdfText(SUMMARY_TITLES.analysis), doc.page.margins.left, doc.y);
+      doc.moveDown(0.2);
+      for (const para of analysis.paragraphs) {
+        paragraph(doc, para, { size: 8.5 });
+        doc.moveDown(0.2);
+      }
+      for (const l of analysis.channels) {
+        paragraph(doc, `${l.label}: ${l.text}`, { size: 8.5 });
+        doc.moveDown(0.2);
+      }
     }
     doc.moveDown(0.3);
     paragraph(doc, `${es.source === "ai" ? (es.edited ? "Written by AI and reviewed by your team" : "Written by AI") : es.source === "edited" ? "Written by your team" : "Worked out automatically"} from the figures in this report.${opts.internal ? " Recommendations are suggestions; nothing has been changed in the ad accounts." : ""}`, { size: 7.5 });

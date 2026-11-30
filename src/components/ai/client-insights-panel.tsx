@@ -1,24 +1,28 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Mail, Share2, Sparkles } from "lucide-react";
 import type { SessionUser } from "@/lib/access";
 import type { ClientReport } from "@/server/client-report";
+import { prisma } from "@/server/db";
+import { userCanEditClient } from "@/server/access";
 import { aiConfigured } from "@/server/ai/assistant";
 import { SectionSkeleton } from "@/components/ui/skeleton";
 import { buttonVariants } from "@/components/ui/button";
-import { SummaryRow } from "./summary-row";
+import { PerformanceOverview } from "./summary-row";
 import { AskPanel } from "./ask-panel";
 import { AiUnavailable } from "./ai-unavailable";
 import { ClientInsightCards } from "./insight-cards";
+import { GenerateSuggestionsButton } from "./generate-button";
 
 /**
- * A client's Insights, organised around three questions, each answered by
- * something that already exists: How is this client performing? (the
- * Performance Summary, with the tools to tell the client), What should I
- * improve? (the AI suggestions review) and Ask about this client (the
- * assistant, on request only). Nothing here generates on its own.
+ * A client's Insights: "how is this client performing and what should I do
+ * next?", in three sections. Performance overview (the Performance Summary,
+ * briefly, with the tools to tell the client), Recommended actions (the AI
+ * review, three first) and Ask AI (answered only when asked). Before the first
+ * review there is one "Generate insights" action instead of an empty section.
+ * Nothing here generates on its own; approval rules are unchanged.
  */
-export function ClientInsightsPanel({
+export async function ClientInsightsPanel({
   user,
   clientId,
   query,
@@ -36,45 +40,55 @@ export function ClientInsightsPanel({
   hrefs: { report: string; email: string; share: string };
 }) {
   const ai = aiConfigured();
-  const questions = [
-    { href: "#insight-performance", label: "How is this client performing?" },
-    { href: "#insight-investigate", label: "What should I improve?" },
-    { href: "#insight-ask", label: "Ask about this client" },
-  ];
+  const [hasReview, canEdit] = await Promise.all([
+    prisma.aiInsight.findFirst({ where: { clientId, kind: "suggestions" }, select: { id: true } }).then(Boolean),
+    userCanEditClient(user, clientId),
+  ]);
+  // Telling the client: the email composer and the share link (approval rules unchanged).
+  const tools = (
+    <span id="insight-tell" className="flex scroll-mt-20 flex-wrap items-center gap-2">
+      <Link href={hrefs.email} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:min-h-11" })}><Mail className="h-4 w-4" aria-hidden /> Draft an email</Link>
+      <Link href={hrefs.share} className={buttonVariants({ variant: "ghost", size: "sm", className: "max-md:min-h-11" })}><Share2 className="h-4 w-4" aria-hidden /> Share the report</Link>
+    </span>
+  );
   return (
     <section className="card-frame card-pad flex flex-col gap-6" aria-labelledby="insights-heading">
-      <div className="flex flex-col gap-3">
-        <div>
-          <h2 id="insights-heading" className="flex items-center gap-1.5 type-section-title text-text"><Sparkles className="h-4 w-4 text-ai" aria-hidden /> Insights</h2>
-          <p className="type-small text-text-3">Only your team sees these.</p>
-        </div>
-        <nav aria-label="Questions" className="flex flex-wrap gap-2">
-          {questions.map((q) => (
-            <a key={q.href} href={q.href} className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-sm text-text-2 hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:min-h-9">
-              {q.label}
-            </a>
-          ))}
-        </nav>
+      <div>
+        <h2 id="insights-heading" className="flex items-center gap-1.5 type-section-title text-text"><Sparkles className="h-4 w-4 text-ai" aria-hidden /> Insights</h2>
+        <p className="type-small text-text-3">Only your team sees these.</p>
       </div>
 
-      <section id="insight-performance" aria-labelledby="q-performance" className="flex scroll-mt-20 flex-col gap-3">
-        <h3 id="q-performance" className="type-card-title">How is this client performing?</h3>
+      {!hasReview && (
+        // No review yet: one clear action rather than empty sections.
+        <section id="insight-investigate" aria-labelledby="insights-empty" className="flex scroll-mt-20 flex-col items-center gap-3 rounded-xl border border-dashed border-border px-5 py-8 text-center">
+          <Sparkles className="h-6 w-6 text-ai" aria-hidden />
+          <div className="flex flex-col gap-1">
+            <h3 id="insights-empty" className="type-card-title">Understand your client&apos;s performance</h3>
+            <p className="max-w-[55ch] text-sm text-text-2">AI reviews this client&apos;s data and recommends what to do next.</p>
+          </div>
+          {!ai ? (
+            <AiUnavailable admin={user.role === "AGENCY_ADMIN"} align="center" />
+          ) : canEdit ? (
+            <GenerateSuggestionsButton clientId={clientId} query={query} hasExisting={false} prominent />
+          ) : (
+            <p className="text-sm text-text-3">Only the client&apos;s team can generate insights.</p>
+          )}
+        </section>
+      )}
+
+      <section id="insight-performance" aria-labelledby="q-performance" className={`flex scroll-mt-20 flex-col gap-3 ${hasReview ? "" : "border-t border-border pt-5"}`}>
         <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-          <Summary report={report} reportHref={hrefs.report} />
+          <Overview report={report} reportHref={hrefs.report} tools={tools} />
         </Suspense>
-        {/* Telling the client: the email composer and the share link (approval rules unchanged). */}
-        <div id="insight-tell" className="flex scroll-mt-20 flex-wrap items-center gap-2">
-          <Link href={hrefs.email} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:min-h-11" })}><Mail className="h-4 w-4" aria-hidden /> Draft an email</Link>
-          <Link href={hrefs.share} className={buttonVariants({ variant: "ghost", size: "sm", className: "max-md:min-h-11" })}><Share2 className="h-4 w-4" aria-hidden /> Share the report</Link>
-        </div>
       </section>
 
-      <section id="insight-investigate" aria-labelledby="q-improve" className="flex scroll-mt-20 flex-col gap-3 border-t border-border pt-5">
-        <h3 id="q-improve" className="type-card-title">What should I improve?</h3>
-        <Suspense fallback={<SectionSkeleton cards={2} tallFirst={false} />}>
-          <ClientInsightCards user={user} clientId={clientId} query={query} status={status} reviewId={reviewId} />
-        </Suspense>
-      </section>
+      {hasReview && (
+        <section id="insight-investigate" className="flex scroll-mt-20 flex-col gap-3 border-t border-border pt-5">
+          <Suspense fallback={<SectionSkeleton cards={2} tallFirst={false} />}>
+            <ClientInsightCards user={user} clientId={clientId} query={query} status={status} reviewId={reviewId} />
+          </Suspense>
+        </section>
+      )}
 
       {/* Questions are answered only when someone asks; nothing is generated in advance. */}
       <section id="insight-ask" aria-labelledby="ask-heading" className="flex scroll-mt-20 flex-col gap-3 border-t border-border pt-5">
@@ -82,7 +96,7 @@ export function ClientInsightsPanel({
           <AskPanel clientId={clientId} query={query} />
         ) : (
           <>
-            <h3 id="ask-heading" className="type-card-title">Ask about this client</h3>
+            <h3 id="ask-heading" className="type-card-title">Ask AI</h3>
             <AiUnavailable admin={user.role === "AGENCY_ADMIN"} />
           </>
         )}
@@ -91,6 +105,6 @@ export function ClientInsightsPanel({
   );
 }
 
-async function Summary({ report, reportHref }: { report: Promise<ClientReport>; reportHref: string }) {
-  return <SummaryRow rep={await report} reportHref={reportHref} />;
+async function Overview({ report, reportHref, tools }: { report: Promise<ClientReport>; reportHref: string; tools: ReactNode }) {
+  return <PerformanceOverview rep={await report} reportHref={reportHref} tools={tools} />;
 }

@@ -117,3 +117,36 @@ export function droppedSinceLastReview(latest: { title: string }[], previous: { 
   const now = new Set(latest.map((l) => insightFingerprint(l.title)));
   return previous.filter((p) => !now.has(insightFingerprint(p.title))).map((p) => clean(p.title));
 }
+
+/** Where a recommendation's one next action goes: a client tab (old tab keys, which keep working) or a client sub-page. */
+export interface RecommendationLink {
+  /** A `?tab=` key on the client page, or a client sub-page path ("rankings"). */
+  target: { tab: "budgets" | "paid" | "analytics" | "seo" | "callrail" | "settings" } | { page: "rankings" };
+  label: string;
+}
+
+/**
+ * The one action shown with a recommendation (brief s.5): the reporting
+ * section it concerns, e.g. a budget card links to Budgets ("Review budget").
+ * Chosen from the card's category and the data sources it rests on; the
+ * evidence and controls stay in the card's details.
+ */
+export function recommendationLink(c: { category: Category; sources: string[] }): RecommendationLink {
+  const src = c.sources.map((s) => s.toLowerCase());
+  const has = (re: RegExp) => src.some((s) => re.test(s));
+  const ads = has(/ads|advertising|campaign/);
+  if (c.category === "budget" || (!ads && has(/budget|pacing/))) return { target: { tab: "budgets" }, label: "Review budget" };
+  if (c.category === "data") return { target: { tab: "settings" }, label: "Check connections" };
+  if (has(/callrail|calls?\b/)) return { target: { tab: "callrail" }, label: "Review calls" };
+  if (!ads && has(/ranking/)) return { target: { page: "rankings" }, label: "Review rankings" };
+  if (!ads && has(/search console/)) return { target: { tab: "seo" }, label: "Review Search Console" };
+  if (!ads && has(/analytics|ga4|website/)) return { target: { tab: "analytics" }, label: "Review Google Analytics" };
+  return { target: { tab: "paid" }, label: c.category === "tracking" ? "Review conversions" : "Review campaigns" };
+}
+
+/** The first sentence of a card's explanation: what the data shows, or why it matters. */
+export function oneLine(c: Pick<InsightCard, "observation" | "whyItMatters" | "action">): string {
+  const t = c.observation ?? c.whyItMatters ?? "";
+  const m = /^(.+?[.!?])(\s|$)/.exec(t.trim());
+  return (m ? m[1] : t).trim();
+}
