@@ -13,6 +13,7 @@ import { previewWidgetAction, type DashboardResult } from "@/server/dashboards/a
 import { setReportFirstViewAction } from "@/server/dashboards/report-actions";
 import { REPORT_VIEW_LABEL, REPORT_VIEWS, type ReportView } from "@/lib/report-view";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Label } from "@/components/ui/input";
 import { cn } from "@/components/ui/cn";
 import type { AdSlots } from "./widget-view";
@@ -578,18 +579,15 @@ export function ReportEditor({
         />
       )}
 
-      {leaveTo && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center" role="presentation" onClick={() => setLeaveTo(null)}>
-          <div role="alertdialog" aria-modal="true" aria-labelledby="leave-title" className="flex w-full max-w-sm flex-col gap-3 rounded-xl border border-border bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <p id="leave-title" className="font-semibold">Discard unsaved changes?</p>
-            <p className="text-sm text-text-2">Your changes to this report haven&apos;t been saved.</p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" autoFocus onClick={() => setLeaveTo(null)}>Keep editing</Button>
-              <Button type="button" variant="destructive" onClick={() => go(leaveTo)}>Discard changes</Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={!!leaveTo}
+        title="Discard unsaved changes?"
+        message="Your changes to this report haven't been saved."
+        confirmLabel="Discard changes"
+        tone="destructive"
+        onConfirm={() => leaveTo && go(leaveTo)}
+        onCancel={() => setLeaveTo(null)}
+      />
     </div>
   );
 }
