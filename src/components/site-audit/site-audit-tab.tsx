@@ -9,7 +9,6 @@ import { onPageRates } from "@/server/data-sources/dataforseo/pricing";
 import { describeAuditSchedule } from "@/lib/site-audit/schedule";
 import { formatDate, relativeTime } from "@/lib/time";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { buttonVariants } from "@/components/ui/button";
 import { AuditScoreBody, AuditSummaryBody, type AuditTarget } from "./audit-widgets";
 import { AuditAutoRefresh, AuditIssueTable, AuditSettingsDrawer, AuditSettingsForm, ReanalyzeButton, RunAuditButton, StopCrawlButton } from "./site-audit-controls";
 import { SCORE_EXPLANATION, scoreBand } from "@/lib/site-audit/score";
@@ -19,40 +18,59 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { Figure, FigureRow } from "@/components/channel/parts";
 import { AiUnavailable } from "@/components/ai/ai-unavailable";
 import { AI_UNAVAILABLE } from "@/lib/ai-status";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SetupDrawer } from "@/components/client-setup/setup-panel";
+import { adminNames } from "@/components/client-setup/source-setup";
+import { searchConsoleDomain } from "@/server/metrics/rank-suggestions";
+
+/** The client's website as far as we know it (Search Console site, else the keyword-tracking domain), to prefill the audit. */
+async function clientWebsite(clientId: string): Promise<string | null> {
+  const fromGsc = await searchConsoleDomain(clientId);
+  if (fromGsc) return fromGsc;
+  const rank = await prisma.dataAsset.findFirst({ where: { clientId, kind: "RANK_PROJECT" }, select: { externalId: true } });
+  return rank?.externalId.replace(/^https?:\/\//, "").replace(/\/.*$/, "") || null;
+}
 
 const when = (d: Date | null | undefined) => (d ? formatDate(d.toISOString().slice(0, 10), { month: "short", day: "numeric", year: "numeric" }) : "—");
 const fmtMs = (ms: number | null) => (ms === null ? "—" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);
 
 /**
- * Client → Site Audit: health score and trend, what changed, the AI summary,
- * issues by severity, page speed, and (staff) settings and "Run audit now".
+ * Client → Site Audits: the answer first (health score, critical issues,
+ * warnings, the most important fixes and when the last audit ran), with the
+ * full issue list, score history, page speed and settings one tap away.
+ * Not set up: one heading, one sentence and "Set up site audit" (staff who can
+ * edit the client), which opens this client's audit settings with the website
+ * filled in when it's known. The agency-wide Site Audits page is unchanged.
  */
-export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff }: { clientId: string; agencyId: string; canEdit: boolean; isAdmin: boolean; staff: boolean }) {
-  const [view, client, connection] = await Promise.all([
+export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff, setupOpen = false }: { clientId: string; agencyId: string; canEdit: boolean; isAdmin: boolean; staff: boolean; /** ?setup=audit asked for the settings panel. */ setupOpen?: boolean }) {
+  const [view, connection] = await Promise.all([
     siteAuditView(clientId),
-    prisma.client.findUniqueOrThrow({ where: { id: clientId }, select: { name: true, timezone: true } }),
     staff ? agencyDataForSeoConnection(agencyId) : Promise.resolve(null),
   ]);
   const rates = onPageRates();
   const { config, latest, running, lastAttempt } = view;
 
   if (!config) {
-    if (!staff) return <Card><CardContent className="py-6 text-sm text-text-2">No site audit has been set up yet.</CardContent></Card>;
+    if (!staff) return <div className="card-frame"><EmptyState kind="not-configured" headingLevel={2} title="Website health isn't set up yet" message="Your agency can set it up." /></div>;
+    const website = canEdit ? await clientWebsite(clientId) : null;
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Gauge className="h-5 w-5 text-text-2" aria-hidden /> Set up the Site Auditor</CardTitle>
-          <CardDescription>
-            Crawls {client.name}&apos;s website on a schedule with DataForSEO and turns what it finds into a health score, a list of technical SEO issues with how to fix each, and what changed since the last crawl.
-            {!connection && " DataForSEO isn't connected yet: an administrator can add the API login in Settings › Connections."}
-          </CardDescription>
-        </CardHeader>
-        {canEdit && (
-          <CardContent className="max-w-xl">
-            <AuditSettingsForm clientId={clientId} rates={rates} value={{ targetUrl: "", schedule: "weekly", dayOfWeek: 1, dayOfMonth: 1, maxPages: 500, enableJs: false, lighthouse: "homepage", active: true, ignorePatterns: [] }} />
-          </CardContent>
-        )}
-      </Card>
+      <div className="card-frame">
+        <EmptyState kind="not-configured" headingLevel={2} title="Check your website's health" message={<>Find technical issues that can hurt how the site performs and shows up in search.{!canEdit && " Someone who manages this client can set it up."}</>}>
+          {canEdit && (
+            <SetupDrawer panel="audit" label="Set up site audit" title="Set up site audit" defaultOpen={setupOpen} icon={<Gauge className="h-4 w-4" aria-hidden />}>
+              <div className="flex flex-col gap-4">
+                {!connection && (
+                  <p className="rounded-md bg-surface-2 px-3 py-2 type-small text-text-2">
+                    Crawls run on your agency&apos;s DataForSEO account, which isn&apos;t connected yet.{" "}
+                    {isAdmin ? <Link href="/integrations/dataforseo" className="font-medium text-brand-text underline">Connect DataForSEO</Link> : `Ask ${await adminNames(agencyId)} to connect it.`} You can save these settings now.
+                  </p>
+                )}
+                <AuditSettingsForm clientId={clientId} rates={rates} value={{ targetUrl: website ?? "", schedule: "weekly", dayOfWeek: 1, dayOfMonth: 1, maxPages: 500, enableJs: false, lighthouse: "homepage", active: true, ignorePatterns: [] }} />
+              </div>
+            </SetupDrawer>
+          )}
+        </EmptyState>
+      </div>
     );
   }
 
@@ -77,119 +95,150 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
     ? `Health score ${latest.healthScore ?? "—"}${band && latest.healthScore !== null ? ` (${band.label.toLowerCase()})` : ""}: ${critical ? `${critical} critical issue${critical === 1 ? "" : "s"} to fix` : "no critical issues"}${warnings ? `, ${warnings} warning${warnings === 1 ? "" : "s"}` : ""}.${view.previous && view.changes.fixed ? ` ${view.changes.fixed} fixed since the last crawl.` : ""}`
     : null;
 
+  // The most important fixes: the AI's list when there is one, else the biggest critical issues, then warnings.
+  const topIssues = [...view.issues].filter((i) => i.count > 0 && i.severity !== "notice").sort((a, b) => (a.severity === b.severity ? b.count - a.count : a.severity === "error" ? -1 : 1)).slice(0, 3);
+  const lastAuditAt = latest ? (latest.finishedAt ?? latest.createdAt) : null;
+  const controls = staff && (
+    <div className="flex flex-wrap items-start gap-2">
+      {canEdit && <AuditSettingsDrawer clientId={clientId} value={settingsValue} rates={rates} />}
+      {isAdmin && <RunAuditButton clientId={clientId} estimate={estimate} capLeft={capLeft} disabled={!!running || !connection} disabledReason={running ? "A crawl is already running." : "Connect DataForSEO first."} />}
+    </div>
+  );
+  const site = (
+    <>
+      <a href={config.targetUrl} target="_blank" rel="noreferrer noopener" className="text-brand-text underline">{config.targetUrl.replace(/^https?:\/\//, "")}</a>
+      {" · "}{config.active ? describeAuditSchedule(config) : "Scheduled crawls off"}
+      {config.active && config.nextRunAt && <> · next crawl {when(config.nextRunAt)}</>}
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <AuditAutoRefresh active={!!running} />
-      {latest && (
-        <>
-          <p className="max-w-[68ch] text-lg leading-snug font-medium tracking-[-0.01em]">{lead}</p>
-          <FigureRow>
-            <Figure label="Health score" info={SCORE_EXPLANATION} value={<>{latest.healthScore ?? "—"}<span className="text-base font-medium text-text-3">/100</span></>} sub={view.previous?.healthScore != null && latest.healthScore != null && <span className="text-[13px] text-text-2">was {view.previous.healthScore}</span>} />
-            <Figure label="Critical issues" info="Issue types marked as errors in the latest crawl." value={critical} />
-            <Figure label="Warnings" info="Issue types marked as warnings in the latest crawl." value={warnings} />
-            <Figure label="Fixed" info="Issue types fixed since the previous crawl." value={view.previous ? view.changes.fixed : "—"} sub={!view.previous && <span className="text-[13px] text-text-3">After the next crawl</span>} />
-          </FigureRow>
-        </>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+          {lead && <p className="max-w-[68ch] text-lg leading-snug font-medium tracking-[-0.01em]">{lead}</p>}
+          <p className="type-small text-text-2">
+            {lastAuditAt ? <>Last audit <span className="font-medium text-text">{when(lastAuditAt)}</span> · </> : null}
+            {site}
+          </p>
+        </div>
+        {controls}
+      </div>
+
+      {running && (
+        <div className="flex flex-wrap items-start justify-between gap-2 rounded-md bg-info-bg px-3 py-2 text-sm text-info-ink" role="status">
+          <p>
+            {running.status === "processing" ? "Crawl finished; analysing the results…" : running.stopRequestedAt ? `Stopping after ${running.pagesCrawled ?? 0} pages; analysing what was crawled…` : `Crawling… ${running.pagesCrawled ?? 0} of up to ${running.maxPages} pages so far`} (started {relativeTime(running.startedAt?.toISOString() ?? running.createdAt.toISOString())}). This page updates on its own.
+          </p>
+          {isAdmin && running.status === "crawling" && <StopCrawlButton clientId={clientId} stopping={!!running.stopRequestedAt} />}
+        </div>
       )}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <CardTitle>{latest ? "Health score over time" : "Website health"}</CardTitle>
-              <CardDescription>
-                <a href={config.targetUrl} target="_blank" rel="noreferrer noopener" className="text-brand-text underline">{config.targetUrl.replace(/^https?:\/\//, "")}</a>
-                {" · "}{config.active ? describeAuditSchedule(config) : "Scheduled crawls off"}
-                {config.active && config.nextRunAt && <> · next crawl {when(config.nextRunAt)}</>}
-                {" · "}up to {config.maxPages.toLocaleString("en-US")} pages
-              </CardDescription>
-            </div>
-            {staff && (
-              <div className="flex flex-wrap items-start gap-2">
-                {canEdit && <AuditSettingsDrawer clientId={clientId} value={settingsValue} rates={rates} />}
-                {isAdmin && <RunAuditButton clientId={clientId} estimate={estimate} capLeft={capLeft} disabled={!!running || !connection} disabledReason={running ? "A crawl is already running." : "Connect DataForSEO first."} />}
-              </div>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {running && (
-            <div className="flex flex-wrap items-start justify-between gap-2 rounded-md bg-info-bg px-3 py-2 text-sm text-info-ink" role="status">
-              <p>
-                {running.status === "processing" ? "Crawl finished; analysing the results…" : running.stopRequestedAt ? `Stopping after ${running.pagesCrawled ?? 0} pages; analysing what was crawled…` : `Crawling… ${running.pagesCrawled ?? 0} of up to ${running.maxPages} pages so far`} (started {relativeTime(running.startedAt?.toISOString() ?? running.createdAt.toISOString())}). This page updates on its own.
-              </p>
-              {isAdmin && running.status === "crawling" && <StopCrawlButton clientId={clientId} stopping={!!running.stopRequestedAt} />}
-            </div>
-          )}
-          {latest?.stopRequestedAt && latest.errorMessage && staff && <p className="text-xs text-text-2">{latest.errorMessage}</p>}
-          {failedSince && staff && (
-            <p className="rounded-md bg-warning-bg px-3 py-2 text-sm text-warning-ink" role="alert">
-              {failedSince.status === "skipped" ? "Last crawl skipped" : "Last crawl failed"} on {when(failedSince.createdAt)}: {failedSince.errorMessage ?? ERROR_HELP[failedSince.errorCode as AuditErrorCode] ?? "unknown error"}
-            </p>
-          )}
-          {latest ? (
-            <AuditScoreBody
-              score={latest.healthScore}
-              previous={view.previous?.healthScore ?? null}
-              comparedAt={view.previous ? (view.previous.finishedAt ?? view.previous.createdAt).toISOString() : null}
-              pages={latest.pagesCrawled}
-              errorPages={latest.errorPages}
-              crawledAt={(latest.finishedAt ?? latest.createdAt).toISOString()}
-              trend={{ dates: view.trend.map((t) => t.date.slice(0, 10)), scores: view.trend.map((t) => t.score) }}
-              chartClassName="h-56"
-            />
+      {latest?.stopRequestedAt && latest.errorMessage && staff && <p className="text-xs text-text-2">{latest.errorMessage}</p>}
+      {failedSince && staff && (
+        <p className="rounded-md bg-warning-bg px-3 py-2 text-sm text-warning-ink" role="alert">
+          {failedSince.status === "skipped" ? "Last crawl skipped" : "Last crawl failed"} on {when(failedSince.createdAt)}: {failedSince.errorMessage ?? ERROR_HELP[failedSince.errorCode as AuditErrorCode] ?? "unknown error"}
+        </p>
+      )}
+
+      {!latest && !running && (
+        <div className="card-frame">
+          {staff && !connection ? (
+            <EmptyState kind="not-connected" headingLevel={2} title="Connect DataForSEO to start crawling" message={isAdmin ? "Crawls run on your agency's DataForSEO account." : `Crawls run on your agency's DataForSEO account. Ask ${await adminNames(agencyId)} to connect it.`} action={isAdmin ? { href: "/integrations/dataforseo", label: "Connect DataForSEO" } : undefined} />
           ) : (
-            !running && <p className="text-sm text-text-2">No crawl has finished yet. {isAdmin ? "Run one now, or wait for the schedule." : "The first one runs on the schedule above."}</p>
+            <EmptyState kind="insufficient-data" headingLevel={2} title="No audit has finished yet" message={isAdmin ? "Run one now, or wait for the schedule." : "The first one runs on the schedule above."} />
           )}
-          {latest && isAdmin && !running && (
-            <div className="flex flex-col gap-1">
-              {outdated && <p className="text-xs text-warning-ink">These results were analysed with older rules or before the current ignore patterns. Re-check them for free (no new crawl).</p>}
-              <ReanalyzeButton clientId={clientId} outdated={outdated} />
-            </div>
-          )}
-          {latest && view.previous && (
-            <p className="text-xs text-text-2">
-              Since {when(view.previous.finishedAt ?? view.previous.createdAt)}: <span className="font-medium text-critical-ink">{view.changes.new} new</span>, <span className="font-medium text-warning-ink">{view.changes.worse} worse</span>, <span className="font-medium text-good-ink">{view.changes.fixed} fixed</span>, {view.changes.better} better.
-            </p>
-          )}
-          {staff && (
-            <p className="flex items-center gap-1 text-xs text-text-3">
-              This month: ${spent.toFixed(2)} of ${(agency?.siteAuditMonthlyCapUsd ?? 0).toFixed(2)} cap
-              {isAdmin && <> (<Link href="/integrations" className="tap-expand underline hover:text-text">change</Link>)</>}
-              <InfoTip label="Crawl cost" text={`Each crawl costs up to about $${estimate.toFixed(2)} (DataForSEO)${latest?.actualCost != null ? `; the last one cost $${latest.actualCost.toFixed(3)}` : ""}.`} />
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {latest && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Issues</CardTitle>
-            <CardDescription>By severity. Open one for how to fix it and the pages affected.{latest.detailPrunedAt && " Example pages are kept for the last 6 crawls."}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {view.issues.length ? <AuditIssueTable rows={view.issues} sampleUrls={samples} targets={targets} hasPrevious={!!view.previous} /> : <p className="text-sm text-text-2">No issues found in the latest crawl.</p>}
-          </CardContent>
-        </Card>
+        </div>
       )}
 
-      {latest && (view.aiSummary || (staff && latest.aiSummaryError)) && (
+      {latest && (
+        <FigureRow>
+          <Figure label="Health score" info={SCORE_EXPLANATION} value={<>{latest.healthScore ?? "—"}<span className="text-base font-medium text-text-3">/100</span></>} sub={view.previous?.healthScore != null && latest.healthScore != null && <span className="text-[13px] text-text-2">was {view.previous.healthScore}</span>} />
+          <Figure label="Critical issues" info="Issue types marked as errors in the latest crawl." value={critical} />
+          <Figure label="Warnings" info="Issue types marked as warnings in the latest crawl." value={warnings} />
+          <Figure label="Fixed" info="Issue types fixed since the previous crawl." value={view.previous ? view.changes.fixed : "—"} sub={!view.previous && <span className="text-[13px] text-text-3">After the next crawl</span>} />
+        </FigureRow>
+      )}
+
+      {latest && (view.aiSummary || topIssues.length > 0 || (staff && latest.aiSummaryError)) && (
         <Card>
-          <CardHeader><CardTitle>Recommended fixes</CardTitle></CardHeader>
-          <CardContent>
+          <CardHeader><CardTitle>Top fixes</CardTitle></CardHeader>
+          <CardContent className="flex flex-col gap-3">
             {view.aiSummary ? (
               <AuditSummaryBody {...view.aiSummary} />
-            ) : latest.aiSummaryError?.startsWith(AI_UNAVAILABLE) ? (
-              <AiUnavailable admin={isAdmin} detail={latest.aiSummaryError.slice(AI_UNAVAILABLE.length).trim() || undefined} />
             ) : (
-              <p className="text-sm text-text-3">AI summary not available: {latest.aiSummaryError}</p>
+              <>
+                {topIssues.length > 0 && (
+                  <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
+                    {topIssues.map((i) => (
+                      <li key={i.key}>
+                        <span className="font-medium">{i.label}</span>{" "}
+                        <span className="text-text-2">({i.count.toLocaleString("en-US")} {i.count === 1 ? "page" : "pages"}, {i.severity === "error" ? "critical" : "warning"})</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {staff && latest.aiSummaryError && (latest.aiSummaryError.startsWith(AI_UNAVAILABLE)
+                  ? <AiUnavailable admin={isAdmin} detail={latest.aiSummaryError.slice(AI_UNAVAILABLE.length).trim() || undefined} />
+                  : <p className="text-xs text-text-3">AI summary not available: {latest.aiSummaryError}</p>)}
+              </>
             )}
           </CardContent>
         </Card>
+      )}
+
+      {latest && (
+        <Disclosure summary="All issues" hint={`${view.issues.length} issue type${view.issues.length === 1 ? "" : "s"}, how to fix each and pages affected`}>
+          <Card className="mt-2">
+            <CardContent className="pt-5">
+              {latest.detailPrunedAt && <p className="mb-2 text-xs text-text-3">Example pages are kept for the last 6 crawls.</p>}
+              {view.issues.length ? <AuditIssueTable rows={view.issues} sampleUrls={samples} targets={targets} hasPrevious={!!view.previous} /> : <p className="text-sm text-text-2">No issues found in the latest crawl.</p>}
+            </CardContent>
+          </Card>
+        </Disclosure>
+      )}
+
+      {(latest || staff) && (
+        <Disclosure summary="Score history and crawl details" hint={latest ? `up to ${config.maxPages.toLocaleString("en-US")} pages per crawl` : undefined}>
+          <Card className="mt-2">
+            <CardContent className="flex flex-col gap-3 pt-5">
+              {latest && (
+                <AuditScoreBody
+                  score={latest.healthScore}
+                  previous={view.previous?.healthScore ?? null}
+                  comparedAt={view.previous ? (view.previous.finishedAt ?? view.previous.createdAt).toISOString() : null}
+                  pages={latest.pagesCrawled}
+                  errorPages={latest.errorPages}
+                  crawledAt={(latest.finishedAt ?? latest.createdAt).toISOString()}
+                  trend={{ dates: view.trend.map((t) => t.date.slice(0, 10)), scores: view.trend.map((t) => t.score) }}
+                  chartClassName="h-56"
+                />
+              )}
+              {latest && isAdmin && !running && (
+                <div className="flex flex-col gap-1">
+                  {outdated && <p className="text-xs text-warning-ink">These results were analysed with older rules or before the current ignore patterns. Re-check them for free (no new crawl).</p>}
+                  <ReanalyzeButton clientId={clientId} outdated={outdated} />
+                </div>
+              )}
+              {latest && view.previous && (
+                <p className="text-xs text-text-2">
+                  Since {when(view.previous.finishedAt ?? view.previous.createdAt)}: <span className="font-medium text-critical-ink">{view.changes.new} new</span>, <span className="font-medium text-warning-ink">{view.changes.worse} worse</span>, <span className="font-medium text-good-ink">{view.changes.fixed} fixed</span>, {view.changes.better} better.
+                </p>
+              )}
+              {staff && (
+                <p className="flex items-center gap-1 text-xs text-text-3">
+                  This month: ${spent.toFixed(2)} of ${(agency?.siteAuditMonthlyCapUsd ?? 0).toFixed(2)} cap
+                  {isAdmin && <> (<Link href="/integrations" className="tap-expand underline hover:text-text">change</Link>)</>}
+                  <InfoTip label="Crawl cost" text={`Each crawl costs up to about $${estimate.toFixed(2)} (DataForSEO)${latest?.actualCost != null ? `; the last one cost $${latest.actualCost.toFixed(3)}` : ""}.`} />
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </Disclosure>
       )}
 
       {latest && view.lighthouse.length > 0 && (
-        <Disclosure summary="View all metrics" hint="page speed">
+        <Disclosure summary="Page speed" hint="mobile">
         <Card className="mt-2">
           <CardHeader>
             <CardTitle>Page speed</CardTitle>
@@ -219,10 +268,6 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
           </CardContent>
         </Card>
         </Disclosure>
-      )}
-
-      {staff && !latest && !running && !connection && (
-        <p className="text-sm text-text-2">Connect DataForSEO in <Link href="/integrations" className={buttonVariants({ variant: "outline", size: "sm" })}>Settings › Connections</Link> to start crawling.</p>
       )}
     </div>
   );

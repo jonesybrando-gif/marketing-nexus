@@ -33,14 +33,14 @@ export interface ClientSettingsLinks {
   email: string;
   manage: string;
   /** Performance tabs, for "View data" links (settings show no metrics themselves). */
-  tabs: { paid: string; seo: string; analytics: string; callrail: string; report: string };
+  tabs: { paid: string; gsc: string; rankings: string; analytics: string; callrail: string; report: string };
 }
 
 /** The client tab where each linked data source's figures appear. */
 const KIND_TAB: Record<DataAssetKind, keyof ClientSettingsLinks["tabs"]> = {
   GA4_PROPERTY: "analytics",
-  GSC_SITE: "seo",
-  RANK_PROJECT: "seo",
+  GSC_SITE: "gsc",
+  RANK_PROJECT: "rankings",
   CALLRAIL_COMPANY: "callrail",
   GBP_LOCATION: "report",
   FB_PAGE: "report",

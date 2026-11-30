@@ -1,7 +1,8 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { isAccountDisconnected, isAccountRetired } from "@/lib/account-health";
 import type { ReactNode } from "react";
-import { AlertTriangle, CalendarRange, EyeOff, Plug, RefreshCw, Unplug } from "lucide-react";
+import { AlertTriangle, CalendarRange, EyeOff, RefreshCw, Unplug } from "lucide-react";
 import type { PacingRow } from "@/server/pacing-service";
 import type { ClientReport, ReportParams } from "@/server/client-report";
 import type { PlatformKey } from "@/lib/platforms";
@@ -621,28 +622,22 @@ export function DataFreshness({ rep, staff, setupHref }: { rep: Pick<ClientRepor
 }
 
 /** Empty state for a client with no ad accounts: says what to do next instead of showing $0 everywhere. */
-export function NoAccountsState({ rep, staff }: { rep: ClientReport; staff: boolean }) {
-  const href = `/clients/${rep.client.id}/accounts`;
+/**
+ * Advertising with no ad account linked: what it shows, and one action for the people who can link one
+ * (agency admins), on this client's own Ad accounts page, which returns here once an account is linked.
+ */
+export function NoAccountsState({ rep, staff, admin = false, ask }: { rep: ClientReport; staff: boolean; admin?: boolean; /** For staff who can't connect: who can. */ ask?: string }) {
   return (
-    <Card>
-      <CardContent className="flex flex-col items-start gap-3 py-8 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-3">
-          <Plug className="mt-0.5 h-5 w-5 shrink-0 text-text-3" aria-hidden />
-          <div>
-            <p className="font-medium">{staff ? `No ad accounts are linked to ${rep.client.name} yet` : "Your report is being set up"}</p>
-            <p className="text-sm text-text-2">
-              {staff ? "Connect Google Ads, Meta, Microsoft Advertising or Local Services Ads and link this client's account. About 13 months of history imports automatically." : "Figures appear here once your agency connects your advertising accounts."}
-            </p>
-          </div>
-        </div>
-        {staff && (
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <Link href={href} className={buttonVariants()}>Connect Google Ads</Link>
-            <Link href={href} className={buttonVariants({ variant: "outline" })}>Other platforms</Link>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <div className="card-frame">
+      <EmptyState
+        kind="not-connected"
+        headingLevel={2}
+        title={staff ? "Connect an ad account" : "Your report is being set up"}
+        message={staff ? <>See spend, clicks and conversions from Google Ads, Meta, Microsoft Advertising or Local Services Ads.{!admin && ask ? ` Only ${ask} can connect ad accounts.` : ""}</> : "Figures appear here once your agency connects your advertising accounts."}
+      >
+        {staff && admin && <Link href={`/clients/${rep.client.id}/accounts?tab=paid`} className={buttonVariants({ className: "max-md:min-h-11" })}>Connect Account</Link>}
+      </EmptyState>
+    </div>
   );
 }
 
