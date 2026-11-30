@@ -12,6 +12,7 @@ import { DEFAULT_DEVICE, DEFAULT_LOCATION_CODE, DEFAULT_LOCATION_NAME, rankCostE
 import { relativeTime } from "@/lib/time";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/ui/info-tip";
 import { ActionButton } from "@/components/action-button";
 import { setRankProjectPaused } from "./actions";
 import { AddKeywordsPanel, RankProjectForm } from "./forms";
@@ -54,9 +55,9 @@ export default async function RankingsPage({ params, searchParams }: { params: P
       <div>
         <Link href={back} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}</Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Keyword rankings</h1>
-        <p className="text-sm text-text-2">
-          Exact Google organic positions for {client.name}&apos;s keywords, checked once a day (top 100 results) through DataForSEO.
-          Add the “Keyword rankings” dashboard template to show them to the client.
+        <p className="flex items-center gap-1 text-sm text-text-2">
+          Daily Google positions for {client.name}&apos;s keywords.
+          <InfoTip label="About tracked keywords" text="Exact Google organic positions, checked once a day (top 100 results) through DataForSEO. Add the “Keyword rankings” dashboard template to show them to the client." />
         </p>
       </div>
 
@@ -66,7 +67,7 @@ export default async function RankingsPage({ params, searchParams }: { params: P
             <CardTitle>Connect DataForSEO first</CardTitle>
             <CardDescription>Rank checks run on your agency&apos;s DataForSEO account. {user.role === "AGENCY_ADMIN" ? "Add the API login in Settings › Connections." : "Ask an administrator to connect it in Settings › Connections."}</CardDescription>
           </CardHeader>
-          {user.role === "AGENCY_ADMIN" && <CardContent><Link href="/integrations" className={buttonVariants({ size: "sm" })}>Open Integrations</Link></CardContent>}
+          {user.role === "AGENCY_ADMIN" && <CardContent><Link href="/integrations" className={buttonVariants({ size: "sm" })}>Open Connections</Link></CardContent>}
         </Card>
       ) : (
         <Card>
@@ -97,7 +98,7 @@ export default async function RankingsPage({ params, searchParams }: { params: P
           <Card>
             <CardHeader>
               <CardTitle>Add keywords</CardTitle>
-              <CardDescription>Paste a batch, pick where the searcher is and the device, then add. Each keyword × location × device is tracked on its own.</CardDescription>
+              <CardDescription className="flex items-center gap-1">One per line, with a location and device. <InfoTip label="About adding keywords" text="Paste a batch, pick where the searcher is and the device, then add. Each keyword × location × device is tracked on its own." /></CardDescription>
             </CardHeader>
             <CardContent>
               <AddKeywordsPanel clientId={id} tracked={tracked} defaultLocation={defaultLocation} defaultDevice={defaultDevice} pricePerCheck={price} agencyItems={agencyItems} />
@@ -105,7 +106,7 @@ export default async function RankingsPage({ params, searchParams }: { params: P
                 {rankCostLine(tracked, price)}
                 Agency balance: <span className={`font-semibold tabular ${balance !== null && balance < 1 ? "text-critical-ink" : "text-text"}`}>{formatUsd(balance)}</span>
                 {balance !== null && balance > 0 && cost.perDay > 0 && <> · covers this client for about {Math.floor(balance / cost.perDay).toLocaleString("en-US")} days</>}
-                {balanceError && <span className="text-warning-ink"> · couldn&apos;t read the balance: {balanceError}</span>}
+                {balanceError && <span className="text-warning-ink" title={user.role === "AGENCY_ADMIN" ? balanceError : undefined}> · balance unavailable</span>}
               </p>
             </CardContent>
           </Card>
@@ -113,7 +114,7 @@ export default async function RankingsPage({ params, searchParams }: { params: P
           <Card>
             <CardHeader>
               <CardTitle>Positions</CardTitle>
-              <CardDescription>Latest check per tracked item. Changes compare with 7 and 30 days earlier; ▲ means it moved up. “&gt;100” means the site isn&apos;t in the top 100. Select items to change their location or device, pause, archive or delete them.</CardDescription>
+              <CardDescription className="flex items-center gap-1">Latest check for each keyword. <InfoTip label="About positions" text="Changes compare with 7 and 30 days earlier; ▲ means it moved up. “>100” means the site isn't in the top 100. Select items to change their location or device, pause, archive or delete them." /></CardDescription>
               {settings.taskErrors.length > 0 && (
                 <details className="mt-1 text-xs text-warning-ink">
                   <summary className="cursor-pointer">{settings.taskErrors.length} keyword check{settings.taskErrors.length === 1 ? "" : "s"} failed on the last run (retried automatically)</summary>

@@ -323,7 +323,7 @@ export function ReportEditor({
         {error && <p className="w-full text-sm text-critical-ink" role="alert">{error}</p>}
       </div>
       {summary}
-      <p className="text-xs text-text-3 md:hidden">Editing works best on a larger screen. On phones, widgets stack in order from top-left.</p>
+      <p className="text-xs text-text-3 md:hidden">On a phone you can change or remove widgets. Move and resize them on a larger screen.</p>
 
       {layout.sections.length === 0 && (
         <button type="button" onClick={() => setAddOpen(true)} data-report-menu className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-border px-6 py-12 text-center hover:bg-surface">

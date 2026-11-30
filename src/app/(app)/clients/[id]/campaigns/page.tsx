@@ -11,6 +11,7 @@ import { formatMoney } from "@/lib/money";
 import { PlatformLabel } from "@/components/platform-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { setAllCampaignsIncludedAction, setCampaignIncludedAction, setIncludeNewCampaignsAction } from "./actions";
 import { ActionButton } from "@/components/action-button";
@@ -67,7 +68,8 @@ export default async function ClientCampaignsPage({ params, searchParams }: { pa
         <Link href={clientBackHref(id, { ...sp, range: preset }, "settings")} className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" /> {client.name}</Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Campaigns</h1>
         <p className="text-sm text-text-2">
-          Choose which campaigns count for {client.name}. A removed campaign is left out of the dashboard, reports, share links, exports, budget pacing and alerts. Nothing changes in the ad account, and its data keeps syncing, so you can add it back at any time.
+          Choose which campaigns count for {client.name}. Nothing changes in the ad account.{" "}
+          <InfoTip label="About campaigns to track" text="A removed campaign is left out of the dashboard, reports, share links, exports, budgets and alerts. Its data keeps syncing, so you can add it back at any time." />
         </p>
         <p className="mt-1 text-sm text-text-3">
           Spend shown for {rangeText}, the same dates as the report.
@@ -94,7 +96,7 @@ export default async function ClientCampaignsPage({ params, searchParams }: { pa
         const idle = campaigns.filter((c) => !active.includes(c));
         const table = (rows: typeof campaigns) => (
           // relative: the visually hidden "Action" header stays inside the scroll area on phones.
-          <div className="relative overflow-x-auto">
+          <div className="relative">
           <Table>
             <THead>
               <tr><TH className="pl-5">Campaign</TH><TH>Status</TH><TH className="text-right">Spend</TH><TH>In reports</TH><TH className="pr-5 text-right"><span className="sr-only">Action</span></TH></tr>
@@ -174,7 +176,7 @@ export default async function ClientCampaignsPage({ params, searchParams }: { pa
           </Card>
         );
       })}
-      <p className="text-xs text-text-3">New campaigns created in the ad platform show up here after the next sync (hourly). Marketing Nexus only reads reporting data; to create or delete a campaign itself, use the ad platform.</p>
+      <p className="text-xs text-text-3">New campaigns appear after the next hourly sync. Create or delete campaigns in the ad platform.</p>
     </div>
   );
 }

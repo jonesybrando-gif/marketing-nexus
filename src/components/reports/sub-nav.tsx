@@ -9,7 +9,7 @@ import { cn } from "@/components/ui/cn";
 export function SubNav({ label, items, className }: { label: string; items: { href: string; label: string; current: boolean }[]; className?: string }) {
   if (items.length < 2) return null;
   return (
-    <nav aria-label={label} className={cn("-mt-1 flex gap-1 overflow-x-auto", className)}>
+    <nav aria-label={label} className={cn("-mt-1 flex gap-1 overflow-x-auto scroll-cue [--cue-bg:var(--background)]", className)}>
       {items.map((it) => (
         <Link
           key={it.label}

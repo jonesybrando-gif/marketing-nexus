@@ -151,7 +151,7 @@ export function AddKeywordsPanel({ clientId, tracked, defaultLocation, defaultDe
         <p className="rounded-md bg-surface-2 px-3 py-2 text-sm" aria-live="polite">
           {items
             ? <><span className="font-medium">{items} tracked item{items === 1 ? "" : "s"}</span> ({keywords} keyword{keywords === 1 ? "" : "s"} × {device === "both" ? "2 devices" : "1 device"} in {shortLocationName(location.name, location.code)}) {` × 1 check/day ≈ ${usd(cost.perMonth)}/month. This client would then be about ${usd(after.perMonth)}/month.`}</>
-            : <>Each keyword × location × device is one tracked item, checked once a day at about {usd(pricePerCheck, 4)} per check. This client: {tracked} item{tracked === 1 ? "" : "s"} ≈ {usd(rankCostEstimate(tracked, pricePerCheck).perMonth)}/month; all clients: {agencyItems} ≈ {usd(rankCostEstimate(agencyItems, pricePerCheck).perMonth)}/month.</>}
+            : <>About {usd(pricePerCheck, 4)} per daily check. This client: {tracked} item{tracked === 1 ? "" : "s"} ≈ {usd(rankCostEstimate(tracked, pricePerCheck).perMonth)}/month; all clients: {agencyItems} ≈ {usd(rankCostEstimate(agencyItems, pricePerCheck).perMonth)}/month.</>}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" disabled={pending || room === 0 || !keywords}>{pending ? "Adding…" : items ? `Add ${items} item${items === 1 ? "" : "s"}` : "Add keywords"}</Button>

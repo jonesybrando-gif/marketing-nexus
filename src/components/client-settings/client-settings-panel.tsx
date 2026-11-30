@@ -185,7 +185,7 @@ function Group({ title, children, action, secondary }: { title: string; children
         {(action || secondary) && (
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {secondary && <Link href={secondary.href} className="inline-flex min-h-11 items-center text-sm text-text-2 hover:text-text hover:underline md:min-h-8">{secondary.label}</Link>}
-            {action && <Link href={action.href} className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline md:min-h-8">{action.label}</Link>}
+            {action && <Link href={action.href} className="inline-flex min-h-11 min-w-11 items-center justify-end text-sm font-medium text-brand-text hover:underline md:min-h-8 md:min-w-0">{action.label}</Link>}
           </span>
         )}
       </div>
@@ -201,7 +201,7 @@ function Summary({ title, value, empty, action }: { title: string; value: string
         <h2 className="type-section-title text-text">{title}</h2>
         {value ? <p className="type-small text-text-2">{value}</p> : <StatusLabel tone="setup" className="type-small">{empty}</StatusLabel>}
       </div>
-      <Link href={action.href} className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline md:min-h-8">
+      <Link href={action.href} className="inline-flex min-h-11 min-w-11 items-center justify-end text-sm font-medium text-brand-text hover:underline md:min-h-8 md:min-w-0">
         {action.label}<span className="sr-only"> {title.toLowerCase()}</span>
       </Link>
     </section>

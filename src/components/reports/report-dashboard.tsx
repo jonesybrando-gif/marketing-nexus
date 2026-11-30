@@ -5,6 +5,7 @@ import { budgetTile } from "@/lib/at-a-glance";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/time";
 import { DailyResultsChart } from "./daily-results-chart";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 export { changeBadge } from "@/server/report-dashboard-data";
 
@@ -153,7 +154,7 @@ export function CampaignPerformance({ rep }: { rep: ClientReport }) {
   const cellClass = (i: number) => `py-3.5 text-right align-top tabular ${i === heads.length - 1 ? "pr-5 pl-3" : "px-3"}`;
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-surface">
-      <div className="overflow-x-auto">
+      <ScrollArea label="Campaign performance">
         <table className="w-full min-w-[880px] border-collapse text-[13px]">
           <caption className="sr-only">Campaign performance with the change from the previous period</caption>
           <thead>
@@ -190,7 +191,7 @@ export function CampaignPerformance({ rep }: { rep: ClientReport }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollArea>
       {rep.cmpRange && <p className="border-t border-border px-5 py-2.5 text-xs text-text-3">Change compared with {formatDate(rep.cmpRange.from)} – {formatDate(rep.cmpRange.to, { month: "short", day: "numeric", year: "numeric" })}.</p>}
     </div>
   );

@@ -30,7 +30,7 @@ export default async function SiteAuditsPage() {
         meta={
           <>
             <span>Lowest scores first</span>
-            <span>This month: <span className="font-semibold tabular text-text-2">${spent.toFixed(2)}</span> of ${agency.siteAuditMonthlyCapUsd.toFixed(2)} cap{user.role === "AGENCY_ADMIN" && <> · <Link href="/integrations" className="text-brand-text hover:underline">change</Link></>}</span>
+            <span>This month: <span className="font-semibold tabular text-text-2">${spent.toFixed(2)}</span> of ${agency.siteAuditMonthlyCapUsd.toFixed(2)} cap{user.role === "AGENCY_ADMIN" && <> · <Link href="/integrations" className="text-brand-text underline">change</Link></>}</span>
             <InfoTip label="About site audits" text="Technical SEO health of each client's website from scheduled DataForSEO crawls. Each audit flags broken pages, slow pages and missing tags. Crawls count toward the monthly cap." />
           </>
         }

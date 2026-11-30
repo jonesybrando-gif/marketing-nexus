@@ -68,7 +68,7 @@ export function Menu({ label, icon, sections, variant = "outline", align = "end"
         if (open && !ref.current?.contains(e.relatedTarget as Node | null) && e.relatedTarget) setOpen(false);
       }}
     >
-      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={buttonVariants({ variant, className: compact ? "max-md:min-h-11 max-md:px-3" : undefined })}>
+      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={buttonVariants({ variant, className: compact ? "max-md:min-h-11 max-md:min-w-11 max-md:px-3" : undefined })}>
         {icon}
         {compact ? <span className="max-md:sr-only">{label}</span> : label}
         <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180", compact && "max-md:hidden")} aria-hidden />

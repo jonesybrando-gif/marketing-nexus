@@ -12,12 +12,12 @@ export const KIND_LABEL: Record<WidgetKind, string> = {
   calllog: "Call log",
   formlog: "Form log",
   text: "Text",
-  pacing: "Budget pacing",
+  pacing: "Budgets",
   campaigns: "Campaigns table",
   audit_score: "Site health score",
   audit_issues: "Top site issues",
   audit_fixed: "Issues fixed",
-  audit_summary: "Site audit summary",
+  audit_summary: "Website health summary",
 };
 
 /** The widget's title, or a sensible one from its metrics and breakdown. */
@@ -44,7 +44,7 @@ export function widgetTitle(w: Pick<DashboardWidget, "kind" | "title" | "metrics
     case "text":
       return "";
     case "pacing":
-      return "Budget pacing";
+      return "Budgets";
     case "campaigns":
       return "Campaigns";
     case "audit_score":
@@ -54,6 +54,6 @@ export function widgetTitle(w: Pick<DashboardWidget, "kind" | "title" | "metrics
     case "audit_fixed":
       return "Issues fixed since last audit";
     case "audit_summary":
-      return "Site audit summary";
+      return "Website health summary";
   }
 }

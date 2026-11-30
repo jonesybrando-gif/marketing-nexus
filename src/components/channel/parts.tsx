@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { describeChange, type ChangeWords } from "@/lib/portfolio";
 import { cn } from "@/components/ui/cn";
+import { InfoTip } from "@/components/ui/info-tip";
 
 // Small shared pieces for the client's channel tabs (SEO, Analytics): the
 // plain-English lead sentence, a figure with its change, a section card, and
@@ -34,7 +35,7 @@ export function LeadSentence({ children, note }: { children: ReactNode; note?: R
 export function Figure({ label, value, sub, info }: { label: string; value: ReactNode; sub?: ReactNode; info?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 px-5 py-1 max-sm:py-3">
-      <p className="text-xs font-medium text-text-2" title={info}>{label}{info && <span className="sr-only">: {info}</span>}</p>
+      <p className="flex items-center gap-1 text-xs font-medium text-text-2">{label}{info && <InfoTip label={label} text={info} />}</p>
       <p className="text-2xl font-semibold tracking-tight tabular">{value}</p>
       {sub && <div className="min-h-5">{sub}</div>}
     </div>

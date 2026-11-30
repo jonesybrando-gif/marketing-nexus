@@ -167,7 +167,7 @@ export function sectionTemplate(type: SectionType, p: string, linked?: MetricSou
       ];
     case "pacing":
       // The existing pacing block: budget, spent, left, % used, spend vs plan by day and the daily spend needed.
-      return [{ id: `${p}-pacing`, kind: "pacing", title: "Budget pacing", x: 0, y: 0, w: 12, h: 6 }];
+      return [{ id: `${p}-pacing`, kind: "pacing", title: "Budgets", x: 0, y: 0, w: 12, h: 6 }];
   }
 }
 

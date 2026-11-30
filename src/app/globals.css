@@ -285,3 +285,82 @@ body {
     cursor: pointer;
   }
 }
+
+/* Phones (app simplification, Phase 5): every control is at least 44px to tap.
+   Zero specificity (:where), so a component that sets its own min-height still
+   wins. Inline text links inside sentences are exempt (WCAG 2.5.8 inline
+   exception). Small icon buttons that sit inside text (the ⓘ tips) keep their
+   look and get an invisible 44px hit area from .tap-expand instead. */
+@media (width < 48rem) {
+  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, select, textarea,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]),
+    a[href]:is(.flex, .inline-flex, .inline-block, .block, .grid),
+    label:has(> input[type="checkbox"], > input[type="radio"])):not(.sr-only, .tap-expand, table *) {
+    min-height: 2.75rem;
+  }
+  /* Width only for icon-only controls: a minimum width on text controls would
+     let flex rows squeeze them below their text. */
+  :where(button, [role="button"], summary, a[href]):has(> svg:only-child):not(.sr-only, .tap-expand, table *),
+  input[type="color"] {
+    min-width: 2.75rem;
+  }
+  /* Inside data tables, rows stay compact: small buttons and links (sort headers,
+     an amount to edit, a client name) get the invisible 44px hit area
+     instead of growing. */
+  table :is(button, a[href]):not(.sr-only, [class*="absolute"], [class*="after:"]) {
+    position: relative;
+  }
+  table :is(button, a[href]):not(.sr-only, [class*="absolute"], [class*="after:"])::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+  /* Text links laid out as flex items (a client name in a row, "Review
+     campaigns" in a banner): taller hit area, same layout. */
+  :where(.flex, .inline-flex) > a[href]:not([class*="flex"], [class*="grid"], [class*="block"], .sr-only, .tap-expand) {
+    --tap-pad: max(0.75rem, calc((2.75rem - 1lh) / 2));
+    padding-block: var(--tap-pad);
+    margin-block: calc(var(--tap-pad) * -1);
+  }
+  /* Sticky top bar and the bottom navigation never cover the field or link the
+     browser scrolls to (focus, anchors). */
+  html {
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 1rem);
+  }
+}
+
+/* An invisible hit area of at least 44 x 44px around a small control, without
+   changing its size or the layout around it. */
+@utility tap-expand {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Visible cue that a region scrolls sideways: soft shadows appear at the edge
+   that has more content, and disappear at the ends. Pure CSS (the cover
+   gradients scroll with the content, the shadows stay put). Set --cue-bg to
+   the background behind the region when it isn't a card. */
+@utility scroll-cue {
+  background-image:
+    linear-gradient(to right, var(--cue-bg, var(--surface)) 40%, transparent),
+    linear-gradient(to left, var(--cue-bg, var(--surface)) 40%, transparent),
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.16), transparent),
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.16), transparent);
+  background-position: left center, right center, left center, right center;
+  background-size: 2rem 100%, 2rem 100%, 0.75rem 100%, 0.75rem 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}

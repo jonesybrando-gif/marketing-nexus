@@ -235,7 +235,7 @@ export function BudgetPacingTable({
       )}
 
       {!single && (
-        <div role="group" aria-label="Filter by status" className="flex gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap">
+        <div role="group" aria-label="Filter by status" className="flex gap-2 overflow-x-auto pb-0.5 max-sm:-mx-1 max-sm:px-1 sm:flex-wrap scroll-cue [--cue-bg:var(--background)]">
           {(["", ...STATUS_CHIPS] as const).map((key) => {
             const n = key ? rows.filter((r) => plain(r).status === key).length : rows.length;
             if (key && n === 0 && status !== key) return null;
@@ -326,7 +326,7 @@ export function BudgetPacingTable({
                   <td className={cn("py-2.5 pl-1.5 pr-3 text-right font-semibold whitespace-nowrap sm:px-3", left !== null && left < 0 ? "text-critical-ink" : "text-text", !single && CELL(3))}>
                     {left === null ? <span className="font-normal text-text-3">—</span> : formatSignedMoney(left, money(r))}
                   </td>
-                  <td className="hidden py-2.5 pr-5 pl-3 whitespace-nowrap sm:table-cell">
+                  <td className={cn("hidden py-2.5 pr-5 pl-3 sm:table-cell", single ? "break-words" : "whitespace-nowrap")}>
                     {single ? (
                       <span className="flex flex-col items-start gap-1">
                         <StatusLabel tone={ps.tone} detail={ps.detail} className="text-xs">{ps.label}</StatusLabel>
@@ -548,7 +548,7 @@ function BudgetCell({ row, month, canEdit, onSaved }: { row: SimpleRow; month: s
           setEditing(true);
         }}
         className={cn("cursor-text rounded-sm border-b border-dashed border-transparent hover:border-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring", row.budgetMinor === null && "text-text-3")}
-        aria-label={`Edit ${month} budget for ${row.clientName}, ${platformText(row)}${shown ? `, currently ${shown}` : ""}`}
+        aria-label={shown ? `Edit ${month} budget for ${row.clientName}, ${platformText(row)}, currently ${shown}` : `Set budget for ${row.clientName}, ${platformText(row)}, ${month}`}
       >
         {shown ?? "Set budget"}
       </button>

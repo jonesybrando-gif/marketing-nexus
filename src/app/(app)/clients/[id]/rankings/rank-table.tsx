@@ -96,7 +96,7 @@ function Rows({ rows, selected, toggle }: { rows: KeywordRankRow[]; selected: Se
         const features = r.serpFeatures.filter((f) => !SKIP_FEATURES.has(f));
         return (
           <TR key={r.keywordId} className={r.paused ? "opacity-60" : undefined}>
-            <TD className="w-8"><input type="checkbox" aria-label={`Select ${r.keyword} in ${r.locationName} on ${r.device}`} checked={selected.has(r.keywordId)} onChange={() => toggle(r.keywordId)} /></TD>
+            <TD className="w-8"><label className="-m-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center md:m-0 md:h-auto md:w-auto"><input type="checkbox" aria-label={`Select ${r.keyword} in ${r.locationName} on ${r.device}`} checked={selected.has(r.keywordId)} onChange={() => toggle(r.keywordId)} /></label></TD>
             <TD className="max-w-[240px] whitespace-normal">
               <span className="font-medium">{r.keyword}</span>
               {r.paused && <Badge variant="warning" className="ml-2">paused</Badge>}
@@ -168,11 +168,11 @@ export function RankTable({ clientId, rows, archived, defaultLocation }: { clien
       </div>
       {notice && <p className="text-xs text-good-ink" role="status">{notice}</p>}
       {selected.size > 0 && <BulkBar clientId={clientId} ids={[...selected]} defaultLocation={defaultLocation} onDone={(m) => { setSelected(new Set()); setNotice(m); }} />}
-      <div className="overflow-x-auto">
+      <div>
         <Table>
           <THead>
             <TR>
-              <TH className="w-8"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={toggleAll} /></TH>
+              <TH className="w-8"><label className="-m-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center md:m-0 md:h-auto md:w-auto"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={toggleAll} /></label></TH>
               <TH>Keyword</TH>
               <TH>Location</TH>
               <TH>Device</TH>
@@ -226,7 +226,7 @@ function ArchivedList({ clientId, items }: { clientId: string; items: ArchivedIt
       <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border">
         {items.map((a) => (
           <li key={a.id} className="flex items-center gap-2 px-3 py-1.5">
-            <input type="checkbox" name="ids" value={a.id} aria-label={`Select archived ${a.keyword} in ${a.locationName}`} />
+            <label className="-m-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center md:m-0 md:h-auto md:w-auto"><input type="checkbox" name="ids" value={a.id} aria-label={`Select archived ${a.keyword} in ${a.locationName}`} /></label>
             <span className="font-medium">{a.keyword}</span>
             <span className="text-text-2">{a.locationName} · {a.device}</span>
             <span className="ml-auto text-xs text-text-3">archived {a.archivedAt.slice(0, 10)}</span>

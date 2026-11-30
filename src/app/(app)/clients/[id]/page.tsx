@@ -239,7 +239,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <Link
               href={tabHref("settings")}
               aria-current={view === "settings" ? "page" : undefined}
-              className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: "max-md:min-h-11 max-md:px-3" })}
+              className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: "max-md:min-h-11 max-md:min-w-11 max-md:px-3" })}
             >
               <Settings className="h-4 w-4" aria-hidden /> <span className="max-md:sr-only">Settings</span>
             </Link>
@@ -262,7 +262,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   );
 
   const tabNav = (
-    <nav className="sticky top-12 z-20 -mx-4 flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 backdrop-blur max-md:-mt-3 md:top-0 md:-mx-10 md:flex-wrap md:gap-x-0 md:px-6 lg:flex-nowrap lg:gap-x-1 lg:px-10" aria-label="Client sections">
+    <nav className="sticky top-12 z-20 -mx-4 flex gap-1 overflow-x-auto border-b border-border bg-background/95 px-4 scroll-cue backdrop-blur [--cue-bg:var(--background)] max-md:-mt-3 md:top-0 md:-mx-10 md:flex-wrap md:gap-x-0 md:px-6 lg:flex-nowrap lg:gap-x-1 lg:px-10" aria-label="Client sections">
       {visibleTabs.map((t) => (
         <Link
           key={t.key}
@@ -592,7 +592,7 @@ async function Annotations({ clientId, agencyId, defaultDate, range, card = fals
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-medium"><StickyNote className="h-4 w-4 text-text-2" aria-hidden /> Annotations{inRange.length > 0 && <span className="font-normal text-text-3">({inRange.length} in this period)</span>}</p>
       </div>
-      {inRange.length > 0 ? <ul className="divide-y divide-border">{inRange.map(item)}</ul> : <p className="text-xs text-text-3">No notes in this period. Pin one to a date (a budget change, a launch, a tracking fix) and it shows on the chart.</p>}
+      {inRange.length > 0 ? <ul className="divide-y divide-border">{inRange.map(item)}</ul> : <p className="text-xs text-text-3">No notes for this period. Pin one to a date to show it on the chart.</p>}
       {others.length > 0 && (
         <details className="group">
           <summary className="cursor-pointer text-xs font-medium text-text-2 hover:text-text">Other notes ({others.length})</summary>

@@ -213,7 +213,7 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
     </FilterDrawer>
   );
   const toggle = (on: boolean, href: string, label: React.ReactNode) => (
-    <Link href={href} aria-pressed={on} className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap md:min-h-9 ${on ? "border-text bg-text text-surface" : "border-border bg-surface text-text-2 hover:text-text"}`}>
+    <Link href={href} aria-current={on ? "true" : undefined} className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap md:min-h-9 ${on ? "border-text bg-text text-surface" : "border-border bg-surface text-text-2 hover:text-text"}`}>
       {label}
     </Link>
   );
@@ -321,7 +321,7 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
             <>
               <span className={`font-medium ${sev.cls}`}>{sev.label}</span>
               <span aria-hidden>·</span>
-              {single && client ? <Link href={`/clients/${client.id}`} className="relative font-medium text-text hover:underline">{client.name}</Link> : <span className="font-medium text-text">{clientText}</span>}
+              {single && client ? <Link href={`/clients/${client.id}`} className="relative py-1 font-medium text-text hover:underline">{client.name}</Link> : <span className="font-medium text-text">{clientText}</span>}
               <span aria-hidden>·</span>
               <span>{owner === "mixed" ? "Mixed owners" : ownerName(owner)}</span>
               {overdue && <span className="font-medium text-critical-ink">· {dueLabel(due!, dueAlert.today, dueAlert.workflow)}</span>}
@@ -394,7 +394,7 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
               </Link>
             ))}
           </nav>
-          <div className="flex min-w-0 gap-2 overflow-x-auto max-sm:w-full max-sm:pb-0.5">{quick}</div>
+          <div className="flex min-w-0 gap-2 overflow-x-auto max-sm:w-full max-sm:pb-0.5 scroll-cue [--cue-bg:var(--background)]">{quick}</div>
           {/* Bulk action stays quiet: look at alerts before claiming them. */}
           {tab.status === "needs_review" && openIds.length > 1 && <span className="ml-auto"><AcknowledgeButton alertIds={openIds} variant="ghost" label={`I'm on all ${openIds.length}`} title={I_AM_ON_IT} /></span>}
         </div>

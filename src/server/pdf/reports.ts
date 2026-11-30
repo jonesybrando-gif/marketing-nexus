@@ -416,7 +416,7 @@ export async function renderClientReportPdf(
       );
     }
   } else {
-    sectionTitle(doc, "Budget pacing");
+    sectionTitle(doc, "Budgets");
     paragraph(doc, "No budget is set for this period.");
   }
 
