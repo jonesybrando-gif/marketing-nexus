@@ -81,8 +81,8 @@ describe("recommendation links (Insights: one next action each)", () => {
     expect(recommendationLink({ category: "performance", sources: ["Google Ads"] })).toEqual({ target: { tab: "paid" }, label: "Review campaigns" });
     expect(recommendationLink({ category: "tracking", sources: ["Google Ads"] })).toEqual({ target: { tab: "paid" }, label: "Review conversions" });
     expect(recommendationLink({ category: "tracking", sources: ["Google Analytics"] })).toEqual({ target: { tab: "analytics" }, label: "Review Google Analytics" });
-    expect(recommendationLink({ category: "performance", sources: ["Keyword rankings"] })).toEqual({ target: { page: "rankings" }, label: "Review rankings" });
-    expect(recommendationLink({ category: "performance", sources: ["Search Console"] })).toEqual({ target: { tab: "seo" }, label: "Review Search Console" });
+    expect(recommendationLink({ category: "performance", sources: ["Keyword rankings"] })).toEqual({ target: { tab: "rankings" }, label: "Review rankings" });
+    expect(recommendationLink({ category: "performance", sources: ["Search Console"] })).toEqual({ target: { tab: "gsc" }, label: "Review Search Console" });
     expect(recommendationLink({ category: "tracking", sources: ["CallRail", "Google Ads"] })).toEqual({ target: { tab: "callrail" }, label: "Review calls" });
     expect(recommendationLink({ category: "data", sources: ["Microsoft Ads"] })).toEqual({ target: { tab: "settings" }, label: "Check connections" });
     // Older suggestions without sources still get an action.

@@ -118,10 +118,10 @@ export function droppedSinceLastReview(latest: { title: string }[], previous: { 
   return previous.filter((p) => !now.has(insightFingerprint(p.title))).map((p) => clean(p.title));
 }
 
-/** Where a recommendation's one next action goes: a client tab (old tab keys, which keep working) or a client sub-page. */
+/** Where a recommendation's one next action goes: a client tab (see lib/client-tabs.ts) or a client sub-page. */
 export interface RecommendationLink {
-  /** A `?tab=` key on the client page, or a client sub-page path ("rankings"). */
-  target: { tab: "budgets" | "paid" | "analytics" | "seo" | "callrail" | "settings" } | { page: "rankings" };
+  /** A `?tab=` key on the client page, or a client sub-page path. */
+  target: { tab: "budgets" | "paid" | "analytics" | "gsc" | "rankings" | "audit" | "callrail" | "settings" } | { page: string };
   label: string;
 }
 
@@ -138,8 +138,8 @@ export function recommendationLink(c: { category: Category; sources: string[] })
   if (c.category === "budget" || (!ads && has(/budget|pacing/))) return { target: { tab: "budgets" }, label: "Review budget" };
   if (c.category === "data") return { target: { tab: "settings" }, label: "Check connections" };
   if (has(/callrail|calls?\b/)) return { target: { tab: "callrail" }, label: "Review calls" };
-  if (!ads && has(/ranking/)) return { target: { page: "rankings" }, label: "Review rankings" };
-  if (!ads && has(/search console/)) return { target: { tab: "seo" }, label: "Review Search Console" };
+  if (!ads && has(/ranking/)) return { target: { tab: "rankings" }, label: "Review rankings" };
+  if (!ads && has(/search console/)) return { target: { tab: "gsc" }, label: "Review Search Console" };
   if (!ads && has(/analytics|ga4|website/)) return { target: { tab: "analytics" }, label: "Review Google Analytics" };
   return { target: { tab: "paid" }, label: c.category === "tracking" ? "Review conversions" : "Review campaigns" };
 }
