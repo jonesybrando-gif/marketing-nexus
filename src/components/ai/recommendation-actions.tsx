@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { planRecommendationAction, setInsightStatusAction } from "@/app/(app)/clients/[id]/next-steps-actions";
 import { Button } from "@/components/ui/button";
+import { reloadAfterSave } from "@/lib/reload-after-save";
 
 const REASONS = ["Not relevant to this client", "Already handled", "Disagree with the data", "Not now"];
 
@@ -14,7 +15,8 @@ const REASONS = ["Not relevant to this client", "Already handled", "Disagree wit
 export function RecommendationActions({ clientId, title, status }: { clientId: string; title: string; status: string }) {
   const [pending, start] = useTransition();
   const [dismissing, setDismissing] = useState(false);
-  const act = (fn: () => Promise<void>) => start(fn);
+  // Reload once saved: the in-place refresh sometimes never finished (see lib/reload-after-save).
+  const act = (fn: () => Promise<void>) => start(async () => { await fn(); reloadAfterSave(); });
   if (status === "PLANNED" || status === "DONE" || status === "DISMISSED") {
     return (
       <div className="flex flex-wrap items-center gap-2">

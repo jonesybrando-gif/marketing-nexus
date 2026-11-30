@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { approveSummaryAction, type ApprovalState } from "@/app/(app)/clients/[id]/summary-actions";
 import { Button } from "@/components/ui/button";
+import { withReloadOnSuccess } from "@/lib/reload-after-save";
 
 /**
  * Agency only. AI-written summaries reach clients (client logins, shared
@@ -11,13 +12,8 @@ import { Button } from "@/components/ui/button";
  * until then clients see the summary built directly from the figures.
  */
 export function SummaryApproval({ clientId, insightId, approved }: { clientId: string; insightId: string; approved: boolean }) {
-  const [state, act, pending] = useActionState<ApprovalState, FormData>(async (prev, form) => {
-    const result = await approveSummaryAction(clientId, insightId, prev, form);
-    // A full reload once it's saved: the in-place refresh of this streamed page sometimes never finished,
-    // leaving "Approving…" on screen although the approval was saved (seen on main too).
-    if (!result?.error) window.location.reload();
-    return result;
-  }, undefined);
+  // Reload once saved (see lib/reload-after-save): the in-place refresh sometimes left "Approving…" on screen.
+  const [state, act, pending] = useActionState<ApprovalState, FormData>(withReloadOnSuccess(approveSummaryAction.bind(null, clientId, insightId)), undefined);
   return (
     <form action={act} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
       <input type="hidden" name="approve" value={approved ? "0" : "1"} />
