@@ -13,6 +13,7 @@ import { AuditScoreBody, AuditSummaryBody, type AuditTarget } from "./audit-widg
 import { AuditAutoRefresh, AuditIssueTable, AuditSettingsDrawer, AuditSettingsForm, ReanalyzeButton, RunAuditButton, StopCrawlButton } from "./site-audit-controls";
 import { SCORE_EXPLANATION, scoreBand } from "@/lib/site-audit/score";
 import { Disclosure } from "@/components/ui/disclosure";
+import { ScrollTarget } from "@/components/scroll-target";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Figure, FigureRow } from "@/components/channel/parts";
@@ -42,7 +43,7 @@ const fmtMs = (ms: number | null) => (ms === null ? "—" : ms >= 1000 ? `${(ms 
  * edit the client), which opens this client's audit settings with the website
  * filled in when it's known. The agency-wide Site Audits page is unchanged.
  */
-export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff, setupOpen = false }: { clientId: string; agencyId: string; canEdit: boolean; isAdmin: boolean; staff: boolean; /** ?setup=audit asked for the settings panel. */ setupOpen?: boolean }) {
+export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff, setupOpen = false, findings = null }: { clientId: string; agencyId: string; canEdit: boolean; isAdmin: boolean; staff: boolean; /** ?setup=audit asked for the settings panel. */ setupOpen?: boolean; /** ?findings=critical (an issue link from Clients): open the issue list, critical first, and scroll to it. */ findings?: "critical" | null }) {
   const [view, connection] = await Promise.all([
     siteAuditView(clientId),
     staff ? agencyDataForSeoConnection(agencyId) : Promise.resolve(null),
@@ -188,7 +189,9 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
       )}
 
       {latest && (
-        <Disclosure summary="All issues" hint={`${view.issues.length} type${view.issues.length === 1 ? "" : "s"}`}>
+        <div id="audit-findings" tabIndex={-1} className="scroll-mt-24 rounded-lg focus:outline-none">
+        {findings === "critical" && <ScrollTarget targetId="audit-findings" />}
+        <Disclosure summary="All issues" hint={`${view.issues.length} type${view.issues.length === 1 ? "" : "s"}`} defaultOpen={findings === "critical"}>
           <Card className="mt-2">
             <CardContent className="pt-5">
               {latest.detailPrunedAt && <p className="mb-2 text-xs text-text-3">Example pages are kept for the last 6 crawls.</p>}
@@ -196,6 +199,7 @@ export async function SiteAuditTab({ clientId, agencyId, canEdit, isAdmin, staff
             </CardContent>
           </Card>
         </Disclosure>
+        </div>
       )}
 
       {(latest || staff) && (

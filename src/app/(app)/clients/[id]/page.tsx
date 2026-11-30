@@ -139,7 +139,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const visibleTabs = TABS.filter((t) => allowed(t.key));
   const usesRange = !["budgets", "settings", "audit"].includes(view);
   const base = `/clients/${id}`;
-  const DROP = ["tab", "line", "edit", "review", "preview", "view", "steps", "d", "setup", "error", "linked", "replaced", "calls"];
+  const DROP = ["tab", "line", "edit", "review", "preview", "view", "steps", "d", "setup", "error", "linked", "replaced", "calls", "budget", "findings", "campaign"];
   // ?setup=<panel>: open that tab's setup panel on arrival (e.g. back from Google's sign-in, or the header's action).
   const setupOpen = (panel: SetupPanel) => staff && sp.setup === panel;
   const tabHref = (t: View, extra: Record<string, string> = {}) => {
@@ -466,7 +466,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {view === "audit" && (
         <Suspense fallback={<SectionSkeleton cards={2} tallFirst />}>
-          <SiteAuditTab clientId={id} agencyId={user.agencyId} canEdit={canEdit} isAdmin={user.role === "AGENCY_ADMIN"} staff={staff} setupOpen={setupOpen("audit")} />
+          <SiteAuditTab clientId={id} agencyId={user.agencyId} canEdit={canEdit} isAdmin={user.role === "AGENCY_ADMIN"} staff={staff} setupOpen={setupOpen("audit")} findings={sp.findings === "critical" ? "critical" : null} />
         </Suspense>
       )}
 
@@ -477,7 +477,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       {view === "budgets" && (
         <>
           <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>
-            <ClientBudgetTable clientId={id} user={user} canEdit={canEdit} range={range} setupOpen={setupOpen("budget")} />
+            <ClientBudgetTable clientId={id} user={user} canEdit={canEdit} range={range} setupOpen={setupOpen("budget")} focusBudget={staff ? sp.budget?.slice(0, 80) ?? null : null} />
           </Suspense>
           <CollapsibleSection storageKey="budget-history" title="View budget history" hint="Previous months" defaultOpen={false}>
             <Suspense fallback={<SectionSkeleton cards={1} tallFirst={false} />}>

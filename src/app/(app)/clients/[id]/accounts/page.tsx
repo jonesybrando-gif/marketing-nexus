@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ScrollTarget } from "@/components/scroll-target";
+import { cn } from "@/components/ui/cn";
 import { clientBackHref } from "@/lib/client-nav";
 import { ChevronLeft } from "lucide-react";
 import type { Platform } from "@prisma/client";
@@ -82,8 +84,11 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                   {linked.map((a) => {
                     const st = badge(a);
+                    const picked = sp.account === a.id;
                     return (
-                      <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                      // ?account= (an issue link from Clients): this account is marked and scrolled to.
+                      <li key={a.id} id={`account-${a.id}`} tabIndex={picked ? -1 : undefined} aria-current={picked ? "true" : undefined} className={cn("flex scroll-mt-24 flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm focus:outline-none", picked && "ui-selected")}>
+                        {picked && <ScrollTarget targetId={`account-${a.id}`} />}
                         <span className="flex min-w-0 flex-col gap-0.5">
                           <span className="font-medium">{a.name}</span>
                           <span className="text-xs text-text-3">

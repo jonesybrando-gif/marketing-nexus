@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import type { AttentionKind, AttentionReason } from "@/lib/portfolio";
 import { Dot } from "../status-dot";
+import { issueHref, type IssueKind } from "@/lib/issue-links";
 
 export interface AttentionClient {
   id: string;
@@ -17,19 +18,26 @@ export interface AttentionClient {
  * so the action follows what it says.
  */
 export function actionFor(kind: AttentionKind, id: string, label = ""): { href: string; label: string } {
+  // Destinations from the shared issue mapping (lib/issue-links), the same places Clients › Needs attention opens.
+  const to = (k: IssueKind) => issueHref({ kind: k, clientId: id });
   switch (kind) {
     case "disconnected":
-      return { href: `/clients/${id}/accounts`, label: "Reconnect" };
+      return { href: to("ads_disconnected"), label: "Reconnect" };
     case "alerts":
-      if (/disconnected|sync failing/i.test(label)) return { href: `/clients/${id}/accounts`, label: "Reconnect" };
-      if (/spend stopped/i.test(label)) return { href: `/clients/${id}?tab=paid`, label: "Review campaigns" };
-      if (/overspending/i.test(label)) return { href: `/clients/${id}/budgets`, label: "Review budget" };
-      return { href: `/insights?client=${id}`, label: "View alert" };
+      if (/disconnected|sync failing/i.test(label)) return { href: to("ads_disconnected"), label: "Reconnect" };
+      if (/spend stopped/i.test(label)) return { href: to("spend_stopped"), label: "Review campaigns" };
+      if (/overspending/i.test(label)) return { href: to("budget_adjust"), label: "Review budget" };
+      if (/no conversions/i.test(label)) return { href: to("tracking"), label: "Check tracking" };
+      return { href: to("alert"), label: "View alert" };
     case "over":
     case "under":
-      return { href: `/clients/${id}/budgets`, label: "Review budget" };
+      return { href: to("budget_adjust"), label: "Review budget" };
     case "stale":
-      return { href: `/clients/${id}?tab=settings`, label: "Check data" };
+      return { href: to("stale_data"), label: "Check data" };
+    case "cpr_up":
+      return { href: to("cpa_up"), label: "Investigate" };
+    case "results_down":
+      return { href: to("results_down"), label: "Investigate" };
     default:
       return { href: `/clients/${id}`, label: "Investigate" };
   }

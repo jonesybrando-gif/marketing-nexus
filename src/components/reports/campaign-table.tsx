@@ -2,6 +2,7 @@
 
 import { displayCampaignName } from "@/lib/campaign-name";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, Columns3 } from "lucide-react";
 import { PLATFORM_LABEL, type PlatformKey } from "@/lib/platforms";
 import { formatKpi, KPI_BY_KEY, type KpiKey } from "@/lib/kpis";
@@ -78,7 +79,9 @@ export function CampaignTable({ rows, currency, detail }: { rows: CampaignRow[];
   const [showInactive, setShowInactive] = useState(false);
   const [sort, setSort] = useState<{ key: ColKey | "name"; dir: 1 | -1 }>({ key: "spend", dir: -1 });
   const [cols, setCols] = useState<ColKey[]>(DEFAULT_COLS);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // ?campaign= (an issue link from Clients, e.g. a campaign that stopped spending) opens that campaign's details.
+  const linked = useSearchParams()?.get("campaign") ?? null;
+  const [openId, setOpenId] = useState<string | null>(() => (detail && linked && rows.some((r) => r.id === linked) ? linked : null));
 
   useEffect(() => {
     try {

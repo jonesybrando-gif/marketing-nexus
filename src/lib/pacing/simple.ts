@@ -39,6 +39,8 @@ export interface SimpleRow {
   platforms: PlatformKey[];
   /** Ad accounts behind the row (names shown on a client's Budgets tab). */
   accountIds?: string[];
+  /** The pacing lines behind the row (Budget ids, campaigns:<accountId>…), so a link to one budget finds its row. */
+  lineKeys?: string[];
   currency: string;
   /** null = no budget set for this client/platform and month. */
   budgetMinor: number | null;
@@ -240,6 +242,7 @@ export function buildSimpleRows(lines: LineInput[], monthFraction: (clientId: st
       clientName: first.clientName,
       platforms: [...new Set(group.flatMap((l) => l.platforms))],
       accountIds: [...new Set(counted.flatMap((l) => l.accountIds))],
+      lineKeys: group.map((l) => l.key),
       currency: first.currency,
       budgetMinor,
       spendMinor,

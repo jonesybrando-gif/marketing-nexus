@@ -10,6 +10,7 @@ import { relativeTime } from "@/lib/time";
 import { dateToIso, todayInTimeZone } from "@/lib/pacing/dates";
 import { resolveAlertSettings } from "@/lib/alerts";
 import { ALERT_KIND_LABEL, alertFixLink, groupAlertsByCause, visibleAlerts, type AlertIssue } from "@/lib/alert-groups";
+import { alertDestination } from "@/lib/issue-links";
 import {
   alertWorkflowStatus,
   dueLabel,
@@ -63,6 +64,7 @@ const alertSelect = {
   status: true,
   clientId: true,
   accountId: true,
+  dedupeKey: true,
   message: true,
   details: true,
   firstSeenAt: true,
@@ -298,7 +300,8 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
       const overdue = issue.alerts.some((a) => a.overdue);
       const dueAlert = issue.alerts.find((a) => a.due === due) ?? first;
       // The recommended fix, when every alert in the issue points at the same place.
-      const fixes = issue.alerts.map((a) => (a.clientId ? alertFixLink(a.type, a.clientId) : null));
+      // One alert: its own record (that budget, account or campaign, lib/issue-links); several: the shared place.
+      const fixes = single ? [alertDestination(first)] : issue.alerts.map((a) => (a.clientId ? alertFixLink(a.type, a.clientId) : null));
       const fix = fixes.every((f) => f && f.href === fixes[0]?.href) ? fixes[0] : null;
       const canEditAll = clientsIn.every((id) => !!id && facts.has(id));
       const groupLabel = single ? `${first.message}, ${client?.name ?? "client"}` : issue.title;
