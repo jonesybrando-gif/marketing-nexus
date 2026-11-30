@@ -136,7 +136,7 @@ describe("buildClientIssues: several issues at once", () => {
   it("an attention status always has something to click", () => {
     const out = buildClientIssues(input({ reasons: [{ kind: "alerts", label: "2 critical alerts", tone: "critical" }], hasBudget: true }));
     expect(out).toHaveLength(1);
-    expect(issueHref(out[0])).toBe("/insights?client=c1");
+    expect(issueHref(out[0])).toBe("/clients?view=issues&client=c1");
   });
 });
 

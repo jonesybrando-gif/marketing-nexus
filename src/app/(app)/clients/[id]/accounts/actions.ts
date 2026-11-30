@@ -46,7 +46,7 @@ export async function linkClientAccountAction(clientId: string, connectionId: st
     for (const id of result.accountIds) await syncAccount(id, "scheduled");
   });
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   // Started from one of this client's tabs (e.g. Advertising): return there. Only a safe path for this client.
   const back = safeClientReturn(form.get("back"), clientId);
   const backTab = back ? new URL(back, "http://x.invalid").searchParams.get("tab") : null;
@@ -64,7 +64,7 @@ export async function stopTrackingAction(clientId: string, accountId: string): P
   const user = await requireAdmin();
   await stopTrackingAccount(user.agencyId, clientId, accountId);
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
 }
 
 export type RemoveState = { error?: string } | undefined;
@@ -75,6 +75,6 @@ export async function removeStoppedAccountAction(clientId: string, accountId: st
   const result = await removeStoppedAccount(user.agencyId, clientId, accountId);
   if (!result.ok) return { error: result.error };
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   return undefined;
 }

@@ -95,3 +95,11 @@ export function readScroll(raw: string | null): number | null {
 
 /** Where to scroll: the saved position, kept within what the page can scroll to now. */
 export const clampScroll = (saved: number, scrollHeight: number, viewport: number) => Math.max(0, Math.min(saved, Math.max(0, scrollHeight - viewport)));
+
+/**
+ * The sort actually applied: Needs attention lists the most urgent clients
+ * first (it replaces Home's Today's priorities) until someone picks a sort.
+ */
+export function effectiveSort(status: StatusFilter, sort: DirectorySort, chosen: boolean): DirectorySort {
+  return status === "attention" && !chosen ? { key: "priority", desc: true } : sort;
+}

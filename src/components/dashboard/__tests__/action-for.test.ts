@@ -16,8 +16,8 @@ describe("Today's priorities: one action per issue", () => {
     expect(actionFor("results_down", "c1", "Leads down 40%")).toEqual({ href: "/clients/c1?tab=paid", label: "Investigate" });
   });
   it("falls back to the alert when the label says nothing more", () => {
-    expect(actionFor("alerts", "c1", "Spend spike")).toEqual({ href: "/insights?client=c1", label: "View alert" });
-    expect(actionFor("alerts", "c1")).toEqual({ href: "/insights?client=c1", label: "View alert" });
+    expect(actionFor("alerts", "c1", "Spend spike")).toEqual({ href: "/clients?view=issues&client=c1", label: "View alert" });
+    expect(actionFor("alerts", "c1")).toEqual({ href: "/clients?view=issues&client=c1", label: "View alert" });
   });
   it("never sends a client issue to the agency-wide Budgets page", () => {
     for (const k of ["over", "under"] as const) expect(actionFor(k, "c1").href).not.toMatch(/^\/budget-pacing/);

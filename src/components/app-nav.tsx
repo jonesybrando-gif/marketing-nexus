@@ -72,10 +72,10 @@ export function NavLinks({ sections, onNavigate, collapsed = false }: { sections
 }
 
 /**
- * Phones (below md), agency staff: a compact sticky top bar (agency and
- * search) and a fixed bottom bar with Home, Clients, Actions, Budgets and
- * More. More opens a sheet with the remaining sections (Reports, Site Audits,
- * Settings), search and the account. The sheet traps focus, closes on Escape,
+ * Phones and small tablets (below md), agency staff: a compact sticky top bar
+ * (agency and search) and a fixed bottom bar with Overview (Client Overview,
+ * with the issue count), Budgets, Reports and More. More opens a sheet with
+ * search, the remaining sections (Site Audits, Settings) and the account. The sheet traps focus, closes on Escape,
  * on navigation and on the backdrop. Pages get bottom padding (pb-bottom-nav
  * on <main>) so the bar never covers content.
  */
@@ -176,10 +176,12 @@ export function MobileShell({ brand, search, bar, more, account }: { brand: Reac
 export const SIDEBAR_COOKIE = "mn_sidebar";
 
 /**
- * The agency sidebar (md and up): brand, search, the grouped sections and the
- * account. Collapses to icons only; the choice is remembered per browser.
+ * The agency sidebar (md and up): brand, the grouped sections and the
+ * account. No search field: Ctrl/Cmd-K opens the palette (search, a
+ * keyboard-only CommandPalette), and Client Overview has its own client search.
+ * Collapses to icons only; the choice is remembered per browser.
  */
-export function DesktopSidebar({ brand, brandMark, search, searchIcon, sections, account, accountCompact, initialCollapsed }: { brand: ReactNode; brandMark: ReactNode; search: ReactNode; searchIcon: ReactNode; sections: NavSection[]; account: ReactNode; accountCompact: ReactNode; initialCollapsed: boolean }) {
+export function DesktopSidebar({ brand, brandMark, search, sections, account, accountCompact, initialCollapsed }: { brand: ReactNode; brandMark: ReactNode; search?: ReactNode; sections: NavSection[]; account: ReactNode; accountCompact: ReactNode; initialCollapsed: boolean }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const toggle = () =>
     setCollapsed((c) => {
@@ -201,7 +203,7 @@ export function DesktopSidebar({ brand, brandMark, search, searchIcon, sections,
           {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden /> : <PanelLeftClose className="h-4 w-4" aria-hidden />}
         </button>
       </div>
-      <div className={cn("pb-3", collapsed ? "flex justify-center px-2" : "px-3")}>{collapsed ? searchIcon : search}</div>
+      {search}
       <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-2">
         <NavLinks sections={sections} collapsed={collapsed} />
       </nav>

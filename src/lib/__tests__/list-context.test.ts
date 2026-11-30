@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampScroll, directorySearch, hasDirectoryState, lastStateKey, parseDirectoryQuery, parseSort, readScroll, scrollKey, sortParam, statusTabFor } from "../list-context";
+import { clampScroll, directorySearch, hasDirectoryState, lastStateKey, parseDirectoryQuery, parseSort, readScroll, scrollKey, sortParam, statusTabFor, effectiveSort } from "../list-context";
 
 describe("Clients list state in the URL", () => {
   it("reads search, status tab and sort", () => {
@@ -57,5 +57,17 @@ describe("scroll memory", () => {
     expect(clampScroll(900, 2000, 800)).toBe(900);
     expect(clampScroll(1500, 2000, 800)).toBe(1200);
     expect(clampScroll(500, 600, 800)).toBe(0);
+  });
+});
+
+describe("effectiveSort (Needs attention replaces Today's priorities)", () => {
+  const byName = { key: "name" as const, desc: false };
+  it("lists Needs attention most urgent first until a sort is chosen", () => {
+    expect(effectiveSort("attention", byName, false)).toEqual({ key: "priority", desc: true });
+    expect(effectiveSort("attention", byName, true)).toEqual(byName);
+  });
+  it("leaves the other tabs on the chosen or default sort", () => {
+    expect(effectiveSort("all", byName, false)).toEqual(byName);
+    expect(effectiveSort("on_track", { key: "priority", desc: false }, true)).toEqual({ key: "priority", desc: false });
   });
 });

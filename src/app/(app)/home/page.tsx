@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
+import { requireAgencyStaff } from "@/server/access";
 
-/** /home is the Agency overview (kept at /dashboard so existing links keep working). */
-export default function HomeRedirect() {
-  redirect("/dashboard");
+/** /home was the Agency overview; it is part of Client Overview (/clients) now. Client logins go to their own report. */
+export default async function HomeRedirect() {
+  await requireAgencyStaff();
+  redirect("/clients");
 }

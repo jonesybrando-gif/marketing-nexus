@@ -95,7 +95,7 @@ export function issueHref(i: Pick<ClientIssue, "kind" | "clientId" | "budgetKey"
     case "rankings_down":
       return q(c, { tab: "rankings" });
     case "alert":
-      return `/insights?client=${enc(i.clientId)}`;
+      return `/clients?view=issues&client=${enc(i.clientId)}`;
     case "figures_failed":
     default:
       return c;

@@ -91,6 +91,6 @@ export async function saveMonthlyBudget(input: unknown): Promise<SaveBudgetResul
   }
   revalidatePath("/budget-pacing");
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   return { ok: true, amountMinor };
 }

@@ -83,7 +83,7 @@ export async function linkAccounts(connectionId: string, _prev: LinkState, form:
     for (const id of linked) await syncAccount(id, "scheduled");
   });
   revalidatePath("/integrations", "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   const parts = [
     linked.length ? `Linked ${linked.length} account${linked.length === 1 ? "" : "s"}; historical data is importing in the background, so refresh in a few minutes.` : "",
     unlinked ? `Stopped monitoring ${unlinked}; their history is kept.` : "",
@@ -114,7 +114,7 @@ export async function disconnectConnection(connectionId: string): Promise<void> 
   const connection = await loadConnection(connectionId, user.agencyId);
   await disconnectPlatformConnection(user.agencyId, connection.id);
   revalidatePath("/integrations", "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
 }
 
 /** Manual "Refresh now" for one live account. */
@@ -124,6 +124,6 @@ export async function refreshAccount(accountId: string): Promise<SyncResult> {
   await requireClientEdit(account.clientId);
   const result = await syncAccount(accountId, "manual");
   revalidatePath(`/clients/${account.clientId}`);
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   return result;
 }

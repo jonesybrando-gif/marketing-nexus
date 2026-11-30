@@ -13,7 +13,7 @@ export type StepState = { ok?: string; error?: string } | undefined;
 
 const refresh = (clientId: string) => {
   revalidatePath(`/clients/${clientId}`);
-  revalidatePath("/insights");
+  revalidatePath("/clients");
 };
 
 /** Records what the agency did with one recommendation (reviewed, dismissed with a reason, reopened). */

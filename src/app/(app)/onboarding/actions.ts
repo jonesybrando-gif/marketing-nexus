@@ -92,7 +92,6 @@ export async function createClientFromAccountAction(_prev: OnboardingFormState, 
     for (const id of result.accountIds) await syncAccount(id, "scheduled");
   });
   revalidatePath("/clients");
-  revalidatePath("/dashboard");
   redirect("/onboarding");
 }
 

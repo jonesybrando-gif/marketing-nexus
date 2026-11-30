@@ -64,7 +64,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 md:gap-6">
       <div className="flex flex-col gap-4">
-        <Link href="/dashboard" className="inline-flex min-h-11 w-fit items-center gap-1 text-sm text-text-2 hover:text-text md:min-h-0"><ChevronLeft className="h-4 w-4" aria-hidden /> Home</Link>
+        <Link href="/clients" className="inline-flex min-h-11 w-fit items-center gap-1 text-sm text-text-2 hover:text-text md:min-h-0"><ChevronLeft className="h-4 w-4" aria-hidden /> Client Overview</Link>
         <Progress progress={progress} />
         <h1 className="type-page-title">{heading}</h1>
       </div>

@@ -11,7 +11,6 @@ export async function copyBudgetsToNextMonthAction(): Promise<CopyResult> {
   const user = await requireAgencyStaff(); // staff can edit every client they can see
   try {
     const r = await copyBudgetsToNextMonth(visibleClientsWhere(user), user.id);
-    revalidatePath("/dashboard");
     revalidatePath("/clients", "layout");
     return { ok: true, clients: r.clients };
   } catch (e) {

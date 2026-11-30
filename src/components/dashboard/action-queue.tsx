@@ -22,7 +22,7 @@ export function TodaysPriorities({ rows, total }: { rows: RankedAttention[]; tot
     <section aria-labelledby="priorities" className="card-frame overflow-hidden border-border-strong">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-3 pb-2 md:px-5 md:pt-4">
         <h2 id="priorities" className="type-section-title font-semibold">Today&apos;s priorities</h2>
-        {rows.length > 0 && <Link href="/insights" className="inline-flex min-h-11 items-center type-small font-medium text-brand-text hover:underline md:min-h-0">View all issues</Link>}
+        {rows.length > 0 && <Link href="/clients?view=issues" className="inline-flex min-h-11 items-center type-small font-medium text-brand-text hover:underline md:min-h-0">View all issues</Link>}
       </div>
       {rows.length === 0 ? (
         <p className="flex items-center gap-2 px-4 pb-5 type-body text-text-2 md:px-5"><CheckCircle2 className="h-4 w-4 text-good-ink" aria-hidden /> Nothing urgent across your {total} client{total === 1 ? "" : "s"}.</p>
@@ -67,7 +67,7 @@ export function ExceptionChips({ rows, counts }: { rows: RankedAttention[]; coun
     { label: "Critical", n: critical, href: "/clients?filter=attention", tone: "critical" },
     { label: "Over budget", n: counts.over, href: "/budget-pacing", tone: "critical" },
     { label: "Under budget", n: counts.under, href: "/budget-pacing", tone: "watch" },
-    { label: "Data or connection problems", n: connection, href: "/insights", tone: "watch" },
+    { label: "Data or connection problems", n: connection, href: "/clients?view=issues", tone: "watch" },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
