@@ -29,7 +29,7 @@ export function InsightCard({
   const suggestion = kind === "suggestion";
   return (
     <article className={cn("flex min-w-0 flex-col gap-1.5 rounded-xl border border-border bg-surface px-5 py-4", className)}>
-      <p className={cn("flex items-center gap-1 text-xs font-semibold uppercase tracking-wide", suggestion ? "text-brand-text" : "text-text-2")}>
+      <p className={cn("flex items-center gap-1 text-xs font-semibold uppercase tracking-wide", suggestion ? "text-ai" : "text-text-2")}>
         {suggestion && <Sparkles className="h-3.5 w-3.5" aria-hidden />}
         {eyebrow ?? (suggestion ? "Suggested action" : "Observation")}
       </p>

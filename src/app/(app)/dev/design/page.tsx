@@ -1,3 +1,4 @@
+import { InteractionDemo } from "./interaction-demo";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ChevronRight, Download, FileText, Pencil, Plus, Share2 } from "lucide-react";
@@ -152,6 +153,10 @@ export default async function DesignSystemPage() {
             <Button type="button">Save Changes</Button>
           </div>
         </div>
+      </Section>
+
+      <Section title="Confirm and notify" note="One dialog for every confirmation (Cancel first, then the action). A toast only when the result isn't visible where you clicked.">
+        <div className="card-frame card-pad"><InteractionDemo /></div>
       </Section>
 
       <Section title="Status" note="Icon and words, never colour alone. Red is urgent, amber is watch, green is on track, grey is not judged.">

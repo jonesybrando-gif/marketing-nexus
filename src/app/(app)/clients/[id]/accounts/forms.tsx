@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { linkClientAccountAction, removeStoppedAccountAction } from "./actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
+import { ConfirmForm } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 
 export interface PickRow {
@@ -59,24 +60,22 @@ export function AccountChoice({ clientId, connectionId, rows, google, defaultLsa
 
 export function StopTrackingButton({ action }: { action: () => Promise<void> }) {
   return (
-    <form action={action} onSubmit={(e) => { if (!window.confirm("Stop tracking this account? It stops syncing; its history stays in reports.")) e.preventDefault(); }}>
+    <ConfirmForm action={action} confirm={{ title: "Stop tracking this account?", message: "It stops syncing; its history stays in reports.", confirmLabel: "Stop tracking" }}>
       <Button type="submit" variant="outline" size="sm">Stop tracking</Button>
-    </form>
+    </ConfirmForm>
   );
 }
 
 export function RemoveAccountButton({ clientId, accountId, name }: { clientId: string; accountId: string; name: string }) {
   const [state, action, pending] = useActionState(removeStoppedAccountAction.bind(null, clientId, accountId), undefined);
   return (
-    <form
+    <ConfirmForm
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm(`Remove ${name} from this client? Its stored history is deleted, so past months will no longer include its spend. This can't be undone.`)) e.preventDefault();
-      }}
+      confirm={{ title: `Remove ${name} from this client?`, message: "Its stored history is deleted, so past months will no longer include its spend. This can't be undone.", confirmLabel: "Remove", tone: "destructive" }}
       className="flex items-center gap-2"
     >
       {state?.error && <span className="text-xs text-critical-ink" role="alert">{state.error}</span>}
       <Button type="submit" variant="outline" size="sm" disabled={pending}>{pending ? "Removing…" : "Remove"}</Button>
-    </form>
+    </ConfirmForm>
   );
 }

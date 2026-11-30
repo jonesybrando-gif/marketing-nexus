@@ -65,9 +65,9 @@
   --serious-bg: #fdeee7;
   --critical-bg: #fbe9e9;
   --info-bg: #eef3fb;
-  /* Machine-written text (AI) */
-  --ai: #5b4fd9;
-  --ai-bg: #f6f5ff;
+  /* Machine-written text (AI): neutral charcoal, never purple or the orange brand (Brandon, Nov 30). */
+  --ai: #27272a;
+  --ai-bg: #f3f3f0;
   --good-ink: #0a6b0a;
   /* 7.0:1 on #fff, 6.5:1 on --warning-bg. */
   --warning-ink: #6e5600;
@@ -115,8 +115,8 @@
     --serious-bg: #3a2218;
     --critical-bg: #3a1a1a;
     --info-bg: #17263b;
-    --ai: #a79ff5;
-    --ai-bg: #211d3d;
+    --ai: #e4e4e7;
+    --ai-bg: #2a2a28;
     --good-ink: #6fd46f;
     --warning-ink: #fbc85a;
     --serious-ink: #f2a483;
@@ -155,8 +155,8 @@
   --serious-bg: #3a2218;
   --critical-bg: #3a1a1a;
   --info-bg: #17263b;
-  --ai: #a79ff5;
-  --ai-bg: #211d3d;
+  --ai: #e4e4e7;
+  --ai-bg: #2a2a28;
   --good-ink: #6fd46f;
   --warning-ink: #fbc85a;
   --serious-ink: #f2a483;
@@ -319,6 +319,17 @@ body {
     color: var(--text);
     transform: translateX(2px);
   }
+}
+/* A 3px severity edge on the left of a row that needs attention: red for urgent,
+   amber for watch. Always beside a status icon and words, never the only signal. */
+@utility edge-critical {
+  box-shadow: inset 3px 0 0 var(--critical);
+}
+@utility edge-watch {
+  box-shadow: inset 3px 0 0 var(--dot-watch);
+}
+@utility edge-info {
+  box-shadow: inset 3px 0 0 var(--info-ink);
 }
 @utility card-pad {
   padding: var(--card-pad);

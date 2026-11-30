@@ -2,8 +2,8 @@ import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/time";
 import { SIMPLE_TONE, type SimpleStatus, type SimpleTone } from "@/lib/pacing/simple";
 import type { BudgetOverview } from "@/lib/pacing/overview";
-import { budgetSentence, plainBudgetStatus } from "@/lib/pacing/plain-status";
-import { MetricCard } from "@/components/ui/metric-card";
+import { budgetSentence, needsAdjustment, plainBudgetStatus } from "@/lib/pacing/plain-status";
+import { BudgetFacts } from "./budget-facts";
 import { STATUS_TONES, type StatusTone } from "@/components/ui/status-label";
 import { cn } from "@/components/ui/cn";
 
@@ -88,11 +88,11 @@ export function StatusSentence({ tone, sentence, detail, className }: { tone: St
 }
 
 /**
- * A client's budgets for the month, most important first: monthly budget,
- * spent so far, remaining and expected month-end spend, then the status in
- * plain words with one sentence built from those figures (and the
- * recommended daily spend when there is one budget to give it for), the
- * actual-against-projected bar and any data caveats.
+ * A client's budgets for the month: the status in plain words with one
+ * sentence built from the figures, then the six key figures (actual: monthly
+ * budget, spent so far, remaining; forecast: expected month-end spend,
+ * expected over or under, needed per day), the actual-against-projected bar
+ * and any data caveats.
  */
 export function BudgetOverviewPanel({
   o,
@@ -101,7 +101,7 @@ export function BudgetOverviewPanel({
   offPace = 0,
   extraNotes = [],
   remainingDays = null,
-  recommendedDailyMinor = null,
+  neededDailyMinor = null,
 }: {
   o: BudgetOverview;
   monthLabel: string;
@@ -110,15 +110,14 @@ export function BudgetOverviewPanel({
   extraNotes?: string[];
   /** Days left in the month including today; null for a past month. */
   remainingDays?: number | null;
-  /** The daily spend that lands on budget, when the client has a single budget row (daily-budget recommendation). */
-  recommendedDailyMinor?: number | null;
+  /** What it takes per day to reach the budget, when the client has a single budget row (daily-budget calculation); staff only. */
+  neededDailyMinor?: number | null;
 }) {
   const money = (m: number) => formatMoney(m, o.currency, { whole: true });
-  // The overview's own projection (spent ÷ share of the month elapsed), as shown in the Expected month-end card.
+  // The overview's own projection (spent ÷ share of the month elapsed), as shown in Expected month-end spend.
   const projectedVarianceMinor = o.projectedMinor !== null && o.budgetMinor !== null ? o.projectedMinor - o.budgetMinor : null;
   const status = plainBudgetStatus({ budgetMinor: o.budgetMinor, spendMinor: o.spentMinor, projectedVarianceMinor, remainingDays }, { status: o.status, tone: SIMPLE_TONE[o.status], variancePct: null, message: o.message }, money);
-  const recommended = recommendedDailyMinor !== null && recommendedDailyMinor > 0 && status.status !== "on_track" && status.status !== "no_budget" && status.status !== "unavailable" ? recommendedDailyMinor : null;
-  const sentence = budgetSentence(status, { budgetMinor: o.budgetMinor, spendMinor: o.spentMinor, projectedVarianceMinor, hasRecommendation: recommended !== null }, money);
+  const sentence = budgetSentence(status, { budgetMinor: o.budgetMinor, spendMinor: o.spentMinor, projectedVarianceMinor, neededDailyMinor: needsAdjustment(status.status) ? neededDailyMinor : null }, money);
   const notes = [
     status.status === "on_track" && offPace > 0 ? `Overall spend is on track, but ${offPace === 1 ? "1 account is" : `${offPace} accounts are`} off pace; see the table below.` : null,
     o.incomplete ? "Spend is missing for at least one budgeted account, so Spent so far is partial." : null,
@@ -127,34 +126,20 @@ export function BudgetOverviewPanel({
     rangeNote ?? null,
   ].filter((n): n is string => !!n);
   return (
-    <section aria-label={`${monthLabel} budget`} className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <MetricCard size="md" label="Monthly budget" info={`The total budget set for ${monthLabel} across this client's accounts.`} value={o.budgetMinor === null ? "—" : money(o.budgetMinor)} change={<span className="text-text-3">{o.budgetMinor === null ? "No budget set" : monthLabel}</span>} />
-        <MetricCard size="md" label="Spent so far" info="Spend on budgeted accounts this month, as reported by the ad platforms." value={o.spentMinor === null ? "—" : money(o.spentMinor)} change={<span className="text-text-3">{o.spentMinor === null ? "No spend data yet" : o.asOf ? `Through ${formatDate(o.asOf)}${o.incomplete ? " · partial" : ""}` : o.incomplete ? "Partial" : ""}</span>} />
-        <MetricCard
-          size="md"
-          label="Remaining"
-          info="Monthly budget minus spent so far."
-          value={o.remainingMinor === null ? "—" : o.remainingMinor < 0 ? `-${money(-o.remainingMinor)}` : money(o.remainingMinor)}
-          valueTone={o.remainingMinor !== null && o.remainingMinor < 0 ? "critical" : undefined}
-          change={<span className="text-text-3">{o.remainingMinor !== null && o.remainingMinor < 0 ? "Over budget" : o.budgetMinor && o.remainingMinor !== null ? `${Math.round((o.remainingMinor / o.budgetMinor) * 100)}% left` : ""}</span>}
-        />
-        <MetricCard
-          size="md"
-          label="Expected month-end"
-          info="Spent so far divided by the share of the month with complete data: where spend is heading at today's average rate. An estimate, not actual spend."
-          value={o.projectedMinor === null ? "—" : money(o.projectedMinor)}
-          change={<span className="text-text-3">{o.projectedMinor === null ? "Not enough data yet" : "Estimate"}</span>}
-        />
-      </div>
-      <div className="card-frame flex flex-col gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <StatusSentence tone={status.tone} sentence={sentence} detail={status.detail} />
-          {recommended !== null && <p className="type-body text-text-2">Recommended daily spend: <span className="font-semibold text-text tabular">{money(recommended)}/day</span></p>}
-        </div>
-        {o.budgetMinor !== null && o.budgetMinor > 0 && o.spentMinor !== null && <ForecastBar currency={o.currency} budgetMinor={o.budgetMinor} spentMinor={o.spentMinor} projectedMinor={o.projectedMinor} elapsedFraction={o.elapsedFraction} expectedMinor={o.expectedMinor} />}
-        <p className="type-small text-text-3">Marketing Nexus recommends; it doesn&apos;t change your ad accounts.</p>
-      </div>
+    <section aria-label={`${monthLabel} budget`} className="card-frame card-pad flex flex-col gap-3">
+      <StatusSentence tone={status.tone} sentence={sentence} detail={status.detail} />
+      <BudgetFacts
+        money={money}
+        budgetMinor={o.budgetMinor}
+        spentMinor={o.spentMinor}
+        spentNote={o.spentMinor === null ? undefined : o.asOf ? `Through ${formatDate(o.asOf, { month: "short", day: "numeric" })}${o.incomplete ? " · partial" : ""}` : o.incomplete ? "Partial" : undefined}
+        projectedMinor={o.projectedMinor}
+        varianceMinor={projectedVarianceMinor}
+        neededDailyMinor={o.budgetMinor === null ? null : neededDailyMinor}
+        status={status}
+      />
+      {o.budgetMinor !== null && o.budgetMinor > 0 && o.spentMinor !== null && <ForecastBar currency={o.currency} budgetMinor={o.budgetMinor} spentMinor={o.spentMinor} projectedMinor={o.projectedMinor} elapsedFraction={o.elapsedFraction} expectedMinor={o.expectedMinor} />}
+      <p className="type-small text-text-3">Marketing Nexus recommends; it doesn&apos;t change your ad accounts.</p>
       {notes.length > 0 && (
         <ul className="flex flex-col gap-0.5 text-xs text-text-3">
           {notes.map((n) => <li key={n}>{n}</li>)}

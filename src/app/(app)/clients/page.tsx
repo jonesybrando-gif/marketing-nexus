@@ -29,6 +29,8 @@ import { clientAttention, portfolioResults } from "@/server/portfolio";
 import { attentionTier, type AttentionReason } from "@/lib/portfolio";
 import type { BudgetState } from "@/lib/budget-status";
 import { clientStatusFromPacing } from "@/lib/client-status";
+import { clientBudgetStatus } from "@/lib/pacing/plain-status";
+import { formatMoney } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clients" };
@@ -177,6 +179,7 @@ async function Directory({ user, openNew, initialFilter }: { user: SessionUser; 
         attentionTier: attentionTier(why),
         status: overall.status,
         issue: overall.issue,
+        budgetStatus: clientBudgetStatus(t, p?.rows.some((r) => r.notConnected && r.level !== "UNBUDGETED") ?? false, (m) => formatMoney(m, p?.client.currency ?? "USD", { whole: true })),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));

@@ -36,9 +36,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Action Center" };
 
 const SEV = {
-  critical: { Icon: AlertOctagon, cls: "text-critical-ink", label: "Critical", stripe: "border-l-critical" },
-  warning: { Icon: AlertTriangle, cls: "text-warning-ink", label: "Warning", stripe: "border-l-warning" },
-  info: { Icon: Info, cls: "text-info-ink", label: "Info", stripe: "border-l-info-ink" },
+  critical: { Icon: AlertOctagon, cls: "text-critical-ink", label: "Critical", group: "Urgent", stripe: "edge-critical" },
+  warning: { Icon: AlertTriangle, cls: "text-warning-ink", label: "Warning", group: "Warnings", stripe: "edge-watch" },
+  info: { Icon: Info, cls: "text-info-ink", label: "Info", group: "For information", stripe: "edge-info" },
 } as const;
 
 /** Alert status navigation. "open" keeps its old key so existing links land on Needs attention; Snoozed is in the filter drawer. */
@@ -319,11 +319,10 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
           action={primary}
           meta={
             <>
-              <span className={`font-medium ${sev.cls}`}>{sev.label}</span>
+              {/* Collapsed: severity, who it's about and (only when late) the due date. Owner and the rest are in the details. */}
+              <span className={`font-semibold ${sev.cls}`}>{sev.label}</span>
               <span aria-hidden>·</span>
               {single && client ? <Link href={`/clients/${client.id}`} className="relative py-1 font-medium text-text hover:underline">{client.name}</Link> : <span className="font-medium text-text">{clientText}</span>}
-              <span aria-hidden>·</span>
-              <span>{owner === "mixed" ? "Mixed owners" : ownerName(owner)}</span>
               {overdue && <span className="font-medium text-critical-ink">· {dueLabel(due!, dueAlert.today, dueAlert.workflow)}</span>}
             </>
           }
@@ -406,7 +405,22 @@ export default async function ActionCenterPage({ searchParams }: { searchParams:
             </p>
           </Card>
         ) : (
-          <ul aria-label={`${STATUS_LABEL[tab.status]} alerts`} className="card-frame divide-y divide-border overflow-hidden">{issues.map((i) => issueRow(i))}</ul>
+          // Urgent problems first, then routine warnings, each under its own heading so they never blur together.
+          <div className="flex flex-col gap-4">
+            {(["critical", "warning", "info"] as const).map((level) => {
+              const group = issues.filter((i) => i.severity === level);
+              if (!group.length) return null;
+              const sev = SEV[level];
+              return (
+                <section key={level} aria-labelledby={`alerts-${level}`} className="flex flex-col gap-2">
+                  <h2 id={`alerts-${level}`} className={`flex items-center gap-1.5 type-card-title ${sev.cls}`}>
+                    <sev.Icon className="h-4 w-4" aria-hidden /> {sev.group} <span className="font-normal text-text-3 tabular">{group.length}</span>
+                  </h2>
+                  <ul aria-label={`${sev.group}: ${STATUS_LABEL[tab.status]} alerts`} className="card-frame divide-y divide-border overflow-hidden">{group.map((i) => issueRow(i))}</ul>
+                </section>
+              );
+            })}
+          </div>
         )}
       </>
     );

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { loadOnHover } from "@/lib/link-hover";
-import { StatusLabel } from "../ui/status-label";
+import { STATUS_TONES } from "../ui/status-label";
+import { cn } from "../ui/cn";
 import { buttonVariants } from "../ui/button";
 import type { RankedAttention } from "@/server/briefing";
 import { Dot } from "../status-dot";
@@ -18,9 +19,9 @@ const TOP = 5;
 export function TodaysPriorities({ rows, total }: { rows: RankedAttention[]; total: number }) {
   const top = rows.slice(0, TOP);
   return (
-    <section aria-labelledby="priorities" className="card-frame overflow-hidden">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 pt-4 pb-2 md:px-5">
-        <h2 id="priorities" className="text-lg font-semibold tracking-tight">Today&apos;s priorities</h2>
+    <section aria-labelledby="priorities" className="card-frame overflow-hidden border-border-strong">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-3 pb-2 md:px-5 md:pt-4">
+        <h2 id="priorities" className="type-section-title font-semibold">Today&apos;s priorities</h2>
         {rows.length > 0 && <Link href="/insights" className="inline-flex min-h-11 items-center type-small font-medium text-brand-text hover:underline md:min-h-0">View all issues</Link>}
       </div>
       {rows.length === 0 ? (
@@ -31,22 +32,23 @@ export function TodaysPriorities({ rows, total }: { rows: RankedAttention[]; tot
             {top.map((r) => {
               const issue = r.reasons[0];
               const act = actionFor(issue.kind, r.id, issue.label);
+              const critical = r.tier === "critical";
+              const tone = STATUS_TONES[critical ? "attention" : "warning"];
               return (
-                <li key={r.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
-                  <div className="min-w-0 flex-1">
-                    <Link {...loadOnHover} href={`/clients/${r.id}`} className="block truncate font-medium text-text hover:underline">{r.name}</Link>
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <StatusLabel tone={r.tier === "critical" ? "attention" : "warning"} className="text-xs">{r.tier === "critical" ? "Critical" : "Watch"}</StatusLabel>
-                      <span className="min-w-0 type-small text-text-2">{issue.label}{r.reasons.length > 1 && <span className="text-text-3"> · +{r.reasons.length - 1} more</span>}</span>
-                    </span>
-                  </div>
-                  <Link href={act.href} className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11 shrink-0 md:min-h-8" })}>{act.label}</Link>
+                // A thin severity edge (red for critical, amber for watch) plus the icon and the word.
+                <li key={r.id} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:gap-y-0.5 md:px-5 md:py-4", critical ? "edge-critical" : "edge-watch")}>
+                  <Link {...loadOnHover} href={`/clients/${r.id}`} className="col-start-1 row-start-1 truncate type-card-title text-text hover:underline">{r.name}</Link>
+                  <p className="col-span-2 row-start-2 type-small text-text-2 md:col-span-1">
+                    <span className={cn("mr-1.5 inline-flex items-center gap-1 font-semibold whitespace-nowrap", tone.ink)}><tone.icon className="h-3.5 w-3.5 shrink-0" aria-hidden />{critical ? "Critical" : "Watch"}</span>
+                    {issue.label}{r.reasons.length > 1 && <span className="text-text-3"> · +{r.reasons.length - 1} more</span>}
+                  </p>
+                  <Link href={act.href} className={buttonVariants({ variant: "outline", size: "sm", className: "col-start-2 row-start-1 min-h-11 shrink-0 md:row-span-2 md:min-h-9" })}>{act.label}</Link>
                 </li>
               );
             })}
           </ol>
           {rows.length > TOP && (
-            <Link href="/clients?filter=attention" className="flex min-h-11 items-center border-t border-border px-4 type-small font-medium text-brand-text hover:bg-surface-2 md:px-5">
+            <Link href="/clients?filter=attention" className="row-link flex min-h-11 items-center border-t border-border px-4 type-small font-medium text-brand-text md:px-5">
               {rows.length - TOP} more client{rows.length - TOP === 1 ? "" : "s"} need attention
             </Link>
           )}

@@ -10,15 +10,14 @@ import { OPPORTUNITY_WORKFLOW_LABEL, dueLabel, effectiveOwnerId, isOverdue, oppo
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { InfoTip } from "@/components/ui/info-tip";
-import { Dot } from "@/components/status-dot";
 import { RecommendationActions } from "@/components/ai/recommendation-actions";
 import { OwnerDueControl } from "./controls";
 
 /** Priority as a coloured pill, so High stands out in a long list. */
-const PILL: Record<string, string> = { high: "bg-critical-bg text-critical-ink", medium: "bg-warning-bg text-warning-ink", low: "bg-surface-2 text-text-2" };
+// Suggestions are never styled like urgent alerts: one neutral AI style, the priority in words (high also in bold).
+const PILL: Record<string, string> = { high: "bg-ai-bg text-ai ring-1 ring-inset ring-border-strong", medium: "bg-ai-bg text-ai", low: "bg-surface-2 text-text-2" };
 
 const RANK = { high: 0, medium: 1, low: 2 } as const;
-const TONE = { high: "critical", medium: "watch", low: "none" } as const;
 const CATEGORY = { budget: "Budgets", performance: "Performance", tracking: "Tracking", data: "Data" } as const;
 export const OPPORTUNITY_TABS: { key: OpportunityWorkflow; label: string }[] = (["open", "planned", "completed", "dismissed"] as const).map((key) => ({ key, label: OPPORTUNITY_WORKFLOW_LABEL[key] }));
 const STATE_LABEL: Record<string, string> = { NEW: "New", REVIEWED: "Reviewed", PLANNED: "Planned", DONE: "Completed", DISMISSED: "Dismissed" };
@@ -154,7 +153,7 @@ export function OpportunitiesList({
                 <li key={s.key}>
                   <details className="group">
                     <summary className="grid cursor-pointer list-none grid-cols-[88px_1fr_auto] items-start gap-3 px-5 py-4 hover:bg-surface-2 max-sm:grid-cols-[1fr_auto]">
-                      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold capitalize max-sm:hidden ${PILL[s.priority]}`}><Dot tone={TONE[s.priority]} /> {s.priority}</span>
+                      <span className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold capitalize max-sm:hidden ${PILL[s.priority]}`}><Sparkles className="h-3 w-3" aria-hidden /> {s.priority}</span>
                       <span className="min-w-0">
                         <span className="mb-1 flex flex-wrap items-center gap-1.5 text-xs">
                           <span className="font-medium text-text">{clientName}</span>
