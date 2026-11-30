@@ -150,12 +150,12 @@ async function listLinkableAccounts(args: Record<string, unknown>) {
   const search = typeof args.search === "string" ? args.search.trim().toLowerCase() : "";
   const connections = await prisma.platformConnection.findMany({
     where: { agencyId, platform: connPlatform, status: { not: "DISCONNECTED" } },
-    select: { id: true, label: true, status: true },
+    select: { id: true, label: true, status: true, identityProvider: true },
     orderBy: { createdAt: "asc" },
   });
-  const adapter = getAdapter(connPlatform);
   const out = [];
   for (const conn of connections) {
+    const adapter = getAdapter(connPlatform, conn.identityProvider);
     try {
       const remote = await withAccessToken(conn.id, adapter, (t) => adapter.listAccounts(t));
       const accounts = remote
@@ -381,12 +381,12 @@ async function linkAdAccount(args: Record<string, unknown>) {
   const connPlatform = platform === "GOOGLE_LSA" ? "GOOGLE_ADS" : platform;
   const connections = await prisma.platformConnection.findMany({
     where: { agencyId, platform: connPlatform, status: { not: "DISCONNECTED" }, ...(typeof args.connection_id === "string" && args.connection_id ? { id: args.connection_id } : {}) },
-    select: { id: true, label: true },
+    select: { id: true, label: true, identityProvider: true },
     orderBy: { createdAt: "asc" },
   });
   if (!connections.length) throw new ToolInputError(`No usable ${connPlatform} login is saved in Marketing Nexus. Connect one in the app first.`);
-  const adapter = getAdapter(connPlatform);
   for (const conn of connections) {
+    const adapter = getAdapter(connPlatform, conn.identityProvider);
     let remote;
     try {
       remote = (await withAccessToken(conn.id, adapter, (t) => adapter.listAccounts(t))).find((a) => a.externalId === externalId && !a.isManager);

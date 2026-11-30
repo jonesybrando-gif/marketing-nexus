@@ -28,7 +28,7 @@ async function loadConnection(connectionId: string, agencyId: string) {
 export async function linkAccounts(connectionId: string, _prev: LinkState, form: FormData): Promise<LinkState> {
   const user = await requireAdmin();
   const connection = await loadConnection(connectionId, user.agencyId);
-  const adapter = getAdapter(connection.platform);
+  const adapter = getAdapter(connection.platform, connection.identityProvider);
 
   let remote;
   try {

@@ -25,7 +25,7 @@ export async function linkClientAccountAction(clientId: string, connectionId: st
   if (!client || !connection) return { error: "That client or connection no longer exists." };
   const externalId = String(form.get("account") ?? "");
   if (!externalId) return { error: "Choose an account." };
-  const adapter = getAdapter(connection.platform);
+  const adapter = getAdapter(connection.platform, connection.identityProvider);
   let remote;
   try {
     // Re-list so only accounts this login can actually reach are accepted.

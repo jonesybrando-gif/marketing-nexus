@@ -45,7 +45,7 @@ export async function createClientFromAccountAction(_prev: OnboardingFormState, 
 
   const connection = await prisma.platformConnection.findFirst({ where: { id: connectionId, agencyId: user.agencyId, status: "ACTIVE" } });
   if (!connection) return { error: "That login is no longer connected. Connect it again." };
-  const adapter = getAdapter(connection.platform);
+  const adapter = getAdapter(connection.platform, connection.identityProvider);
   let remote;
   try {
     // Re-list so only accounts this login can actually reach are accepted.

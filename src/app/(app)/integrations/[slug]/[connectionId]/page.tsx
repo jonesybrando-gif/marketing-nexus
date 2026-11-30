@@ -6,6 +6,7 @@ import { requireAdmin } from "@/server/access";
 import { getAdapter, platformForSlug } from "@/server/integrations/registry";
 import { withAccessToken } from "@/server/integrations/tokens";
 import { IntegrationError } from "@/server/integrations/errors";
+import { IdentityTypeMismatchError, identityProviderOf, noMicrosoftAdsAccessMessage } from "@/server/integrations/microsoft-ads/adapter";
 import type { RemoteAccount } from "@/server/integrations/types";
 import { PLATFORM_LABEL } from "@/lib/platforms";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +21,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ slu
   const user = await requireAdmin();
   const connection = await prisma.platformConnection.findFirst({ where: { id: connectionId, agencyId: user.agencyId, platform } });
   if (!connection) notFound();
-  const adapter = getAdapter(platform);
+  const adapter = getAdapter(platform, connection.identityProvider);
 
   let accounts: RemoteAccount[] = [];
   let error: string | null = null;
@@ -29,8 +30,10 @@ export default async function ConnectionPage({ params }: { params: Promise<{ slu
   } else {
     try {
       accounts = await withAccessToken(connection.id, adapter, (t) => adapter.listAccounts(t));
+      // A Microsoft Ads login that reaches no accounts most likely used the other sign-in type.
+      if (platform === "MICROSOFT_ADS" && !accounts.some((a) => !a.isManager)) error = noMicrosoftAdsAccessMessage(identityProviderOf(connection.identityProvider));
     } catch (e) {
-      error = e instanceof IntegrationError ? `${e.kind}: ${e.message}` : `Could not load accounts from ${PLATFORM_LABEL[platform]}.`;
+      error = e instanceof IdentityTypeMismatchError ? e.message : e instanceof IntegrationError ? `${e.kind}: ${e.message}` : `Could not load accounts from ${PLATFORM_LABEL[platform]}.`;
     }
   }
 

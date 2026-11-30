@@ -1,20 +1,11 @@
-import { after, NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { getAdapter, platformForSlug } from "@/server/integrations/registry";
-import { OAUTH_NONCE_COOKIE, OAUTH_RETURNS, peekOAuthReturn, peekOAuthReturnPath, publicUrl, redirectUri, verifyOAuthState, type OAuthReturn } from "@/server/integrations/oauth-state";
-import { withParam } from "@/lib/client-tabs";
-import { storeTokens } from "@/server/integrations/tokens";
-import { reattachAccounts } from "@/server/integrations/reattach";
-import { syncAccount } from "@/server/sync/sync-account";
+import { OAUTH_NONCE_COOKIE, peekOAuthReturn, peekOAuthReturnPath, publicUrl, redirectUri, verifyOAuthState } from "@/server/integrations/oauth-state";
+import { completeConnection, connectError as back } from "@/server/integrations/connect-flow";
 import { IntegrationError } from "@/server/integrations/errors";
 import { PLATFORM_LABEL } from "@/lib/platforms";
-
-function back(req: NextRequest, error: string, ret: OAuthReturn | null = null, returnPath: string | null = null) {
-  const res = NextResponse.redirect(publicUrl(withParam(ret ? OAUTH_RETURNS[ret] : returnPath ?? "/integrations", "error", error), req.url));
-  res.cookies.delete({ name: OAUTH_NONCE_COOKIE, path: "/api/integrations" });
-  return res;
-}
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -52,21 +43,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     if (adapter.refresh && !tokens.refreshToken) {
       return back(req, `${label} did not return a refresh token. Remove this app's access in your account's security settings and connect again.`, ret, returnPath);
     }
-    const connection = await prisma.platformConnection.create({
-      data: { agencyId: user.agencyId, platform, label: client ? `${label} — ${client.name}` : `${label} — connected by ${user.name}`, status: "ACTIVE", createdById: user.id },
+    const { res } = await completeConnection(req, {
+      agencyId: user.agencyId, userId: user.id, platform, slug, tokens, client, ret, returnPath,
+      label: client ? `${label} — ${client.name}` : `${label} — connected by ${user.name}`,
     });
-    await storeTokens(connection.id, tokens);
-    // A reconnect: move accounts left on the old, dead connection onto this one.
-    const moved = await reattachAccounts(user.agencyId, connection.id);
-    if (moved.length) {
-      after(async () => {
-        for (const id of moved) await syncAccount(id, "scheduled");
-      });
-    }
-    // From a client: its account picker, which returns to the tab the setup started from (`back`).
-    const next = ret ? OAUTH_RETURNS[ret] : client ? `/clients/${client.id}/accounts/${slug}?connection=${connection.id}${returnPath ? `&back=${encodeURIComponent(returnPath)}` : ""}` : `/integrations/${slug}/${connection.id}`;
-    const res = NextResponse.redirect(publicUrl(next, req.url));
-    res.cookies.delete({ name: OAUTH_NONCE_COOKIE, path: "/api/integrations" });
     return res;
   } catch (e) {
     return back(req, e instanceof IntegrationError ? e.message : `Could not complete ${label} authorization`, ret, returnPath);

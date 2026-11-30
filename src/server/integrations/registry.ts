@@ -4,8 +4,8 @@ import { createGoogleAdsAdapter } from "./google-ads/adapter";
 import { missingGoogleAdsEnv } from "./google-ads/config";
 import { createMetaAdsAdapter } from "./meta-ads/adapter";
 import { missingMetaEnv } from "./meta-ads/config";
-import { createMicrosoftAdsAdapter } from "./microsoft-ads/adapter";
-import { missingMicrosoftEnv } from "./microsoft-ads/config";
+import { createMicrosoftAdsAdapter, identityProviderOf } from "./microsoft-ads/adapter";
+import { missingMicrosoftEnv, missingMicrosoftGoogleEnv } from "./microsoft-ads/config";
 
 export type IntegrationState = "not_implemented" | "awaiting_credentials" | "built_unverified" | "verified";
 
@@ -20,13 +20,15 @@ export interface IntegrationInfo {
   limitations: string[];
   missingEnv?: string[];
   supportsTokenConnect?: boolean;
+  /** Microsoft Ads: "Use Google sign-in instead" is available (developer token and Google OAuth client set). */
+  googleSignIn?: boolean;
 }
 
-const adapters: Record<Platform, () => PlatformAdapter> = {
+const adapters: Record<Platform, (identityProvider?: string | null) => PlatformAdapter> = {
   GOOGLE_ADS: () => createGoogleAdsAdapter(),
   GOOGLE_LSA: () => createGoogleAdsAdapter({ localServices: true }),
   META_ADS: () => createMetaAdsAdapter(),
-  MICROSOFT_ADS: () => createMicrosoftAdsAdapter(),
+  MICROSOFT_ADS: (idp) => createMicrosoftAdsAdapter({ identityProvider: identityProviderOf(idp) }),
 };
 
 /** Platforms with their own login, by URL slug. */
@@ -38,9 +40,22 @@ export const CONNECTION_SLUGS: Record<string, Platform> = {
 
 export const SLUG_FOR_PLATFORM: Partial<Record<Platform, string>> = Object.fromEntries(Object.entries(CONNECTION_SLUGS).map(([s, p]) => [p, s]));
 
-export function getAdapter(platform: Platform): PlatformAdapter {
-  return adapters[platform]();
+/**
+ * The adapter for a platform. Pass the connection's identityProvider whenever
+ * the adapter will use that connection's tokens: a Microsoft Ads login made
+ * with "Sign in with Google" refreshes and authenticates through Google.
+ */
+export function getAdapter(platform: Platform, identityProvider?: string | null): PlatformAdapter {
+  return adapters[platform](identityProvider);
 }
+
+/** Connect and reconnect path for a login: Microsoft Ads logins made with Google sign-in reconnect the same way. */
+export function connectPath(slug: string, identityProvider?: string | null): string {
+  return slug === "microsoft-ads" && identityProvider === "google" ? MICROSOFT_GOOGLE_START_PATH : `/api/integrations/${slug}/connect`;
+}
+
+export const MICROSOFT_GOOGLE_START_PATH = "/api/integrations/microsoft-ads/google/start";
+export const MICROSOFT_GOOGLE_CALLBACK_PATH = "/api/integrations/microsoft-ads/google/callback";
 
 export function platformForSlug(slug: string): Platform | null {
   return CONNECTION_SLUGS[slug] ?? null;
@@ -102,11 +117,13 @@ export function integrationStatus(): IntegrationInfo[] {
       slug: "microsoft-ads",
       state: state(ms),
       missingEnv: ms,
-      api: "Microsoft Advertising API v13, JSON REST interface (Microsoft identity platform OAuth)",
+      googleSignIn: missingMicrosoftGoogleEnv().length === 0,
+      api: "Microsoft Advertising API v13, JSON REST interface (Microsoft identity platform OAuth, or Google OAuth 2.0 with the IdentityProvider: Google header)",
       requirements: [
         "Microsoft Advertising developer token (Developer Portal, signed in as a Super Admin)",
         "Azure / Microsoft Entra app registration with redirect URI <APP_URL>/api/integrations/microsoft-ads/callback and a client secret",
         "Server env vars: MICROSOFT_ADS_CLIENT_ID, MICROSOFT_ADS_CLIENT_SECRET, MICROSOFT_ADS_DEVELOPER_TOKEN (optional MICROSOFT_ADS_TENANT)",
+        "Google sign-in (for users who sign in to Microsoft Advertising with Google): the existing Google OAuth client (GOOGLE_DATA_CLIENT_ID / GOOGLE_DATA_CLIENT_SECRET) with the authorized redirect URI <APP_URL>/api/integrations/microsoft-ads/google/callback",
       ],
       limitations: [
         "Reports are generated asynchronously and downloaded, so each sync takes longer than other platforms.",

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Platform } from "@prisma/client";
 import { prisma } from "@/server/db";
 import type { SessionUser } from "@/lib/access";
-import type { IntegrationInfo, IntegrationState } from "@/server/integrations/registry";
+import { connectPath, MICROSOFT_GOOGLE_START_PATH, type IntegrationInfo, type IntegrationState } from "@/server/integrations/registry";
 import { PLATFORM_LABEL } from "@/lib/platforms";
 import { relativeTime } from "@/lib/time";
 import { Badge } from "@/components/ui/badge";
@@ -93,7 +93,7 @@ export async function AdPlatformManage({ user, info }: { user: SessionUser; info
             {admin && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {c.status !== "DISCONNECTED" && <Link href={`/integrations/${slug}/${c.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Choose accounts</Link>}
-                {(c.status === "NEEDS_REAUTH" || (daysLeft !== null && daysLeft <= 7)) && <a href={`/api/integrations/${slug}/connect`} className={buttonVariants({ size: "sm" })}>Reconnect</a>}
+                {(c.status === "NEEDS_REAUTH" || (daysLeft !== null && daysLeft <= 7)) && <a href={connectPath(slug, c.identityProvider)} className={buttonVariants({ size: "sm" })}>Reconnect</a>}
                 {c.status !== "DISCONNECTED" && <DisconnectButton connectionId={c.id} />}
               </div>
             )}
@@ -107,6 +107,12 @@ export async function AdPlatformManage({ user, info }: { user: SessionUser; info
         admin && available ? (
           <div className="flex flex-col gap-3">
             <a href={`/api/integrations/${info.slug}/connect`} className={`${buttonVariants()} self-start`}>{connections.length ? "Connect another login" : `Connect ${PLATFORM_LABEL[info.platform]}`}</a>
+            {info.googleSignIn && (
+              <div className="-mt-1 flex flex-col gap-0.5">
+                <a href={MICROSOFT_GOOGLE_START_PATH} className="self-start text-sm font-medium text-brand-text hover:underline">Use Google sign-in instead</a>
+                <span className="text-xs text-text-3">Use this if you sign in to Microsoft Advertising with Google.</span>
+              </div>
+            )}
             {info.supportsTokenConnect && <TokenConnectForm platform={info.platform} />}
           </div>
         ) : (

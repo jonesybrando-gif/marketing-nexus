@@ -63,7 +63,7 @@ export function resolveAccountScope<A extends { id: string; currency: string }>(
 async function loadReportBase(clientId: string, params: ReportParams, now: Date) {
   const client = await prisma.client.findUniqueOrThrow({
     where: { id: clientId },
-    include: { accounts: { include: { campaigns: { where: { excludedAt: null } }, syncRuns: { orderBy: { startedAt: "desc" }, take: 1 } }, orderBy: { platform: "asc" } } },
+    include: { accounts: { include: { campaigns: { where: { excludedAt: null } }, syncRuns: { orderBy: { startedAt: "desc" }, take: 1 }, connection: { select: { identityProvider: true } } }, orderBy: { platform: "asc" } } },
   });
   const today = todayInTimeZone(client.timezone, now);
   const { template, custom: hasCustomTemplate } = await getClientTemplate(client.agencyId, clientId);

@@ -252,19 +252,23 @@ enum ConnectionStatus {
 
 // One OAuth grant (e.g. a Google Ads MCC login). Several AdAccounts can hang off it.
 model PlatformConnection {
-  id          String           @id @default(cuid())
-  agencyId    String
-  agency      Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  platform    Platform
-  label       String
+  id               String           @id @default(cuid())
+  agencyId         String
+  agency           Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  platform         Platform
+  label            String
   // Platform login identifier (e.g. MCC customer id, Meta business id)
-  externalId  String?
-  status      ConnectionStatus @default(ACTIVE)
+  externalId       String?
+  status           ConnectionStatus @default(ACTIVE)
   // Last connection-level error (e.g. revoked token, developer token not approved)
-  lastError   String?
-  createdById String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  lastError        String?
+  // Who signed the user in. Microsoft Ads only: "microsoft" (Entra / Microsoft
+  // account, the default) or "google" (Sign in with Google: Google tokens,
+  // sent to Microsoft Advertising with the IdentityProvider: Google header).
+  identityProvider String           @default("microsoft")
+  createdById      String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   credential OAuthCredential?
   accounts   AdAccount[]
@@ -941,9 +945,9 @@ model FormRecord {
 /// What the agency did with one AI recommendation for a client. Recommendations are
 /// regenerated, so they're matched by a fingerprint of their title.
 model InsightStatus {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   clientId    String
-  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   fingerprint String
   title       String
   /// "NEW" | "REVIEWED" | "PLANNED" | "DONE" | "DISMISSED" (no row = new; a "NEW" row only keeps an owner or due date)

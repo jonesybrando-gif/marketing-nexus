@@ -72,7 +72,7 @@ export function questionTools(rep: ClientReport) {
           sections.push(`${name}: demo account; no ad-level data exists.`);
           continue;
         }
-        const adapter = getAdapter(a.platform);
+        const adapter = getAdapter(a.platform, a.connection?.identityProvider);
         if (!adapter.fetchDetail || !adapter.detailKinds?.includes(kind)) {
           if (platform || a.platform !== "GOOGLE_LSA") sections.push(`${name}: ${KIND_LABEL[kind]} aren't available for this platform.`);
           continue;

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Platform } from "@prisma/client";
 import { prisma } from "./db";
-import { getAdapter, integrationStatus, SLUG_FOR_PLATFORM, type IntegrationInfo } from "./integrations/registry";
+import { connectPath, getAdapter, integrationStatus, SLUG_FOR_PLATFORM, type IntegrationInfo } from "./integrations/registry";
 import { withAccessToken } from "./integrations/tokens";
 import { IntegrationError } from "./integrations/errors";
 import { accountConnectionState, platformConnectionState, type ConnectionState } from "@/lib/connection-state";
@@ -66,7 +66,7 @@ export interface OnboardingClient {
 export interface OnboardingState {
   progress: OnboardingProgress;
   platforms: OnboardingPlatform[];
-  logins: { id: string; platform: Platform; label: string; status: string; lastError: string | null }[];
+  logins: { id: string; platform: Platform; label: string; status: string; lastError: string | null; identityProvider?: string }[];
   client: OnboardingClient | null;
   /** Clients with no live real ad account: an account can be linked to one of these instead of a new client. */
   unlinkedClients: { id: string; name: string }[];
@@ -81,7 +81,7 @@ export async function loadOnboarding(agencyId: string, skippedClientId: string |
     prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { defaultTimezone: true } }),
     prisma.platformConnection.findMany({
       where: { agencyId, status: { not: "DISCONNECTED" }, credential: { isNot: null } },
-      select: { id: true, platform: true, label: true, status: true, lastError: true },
+      select: { id: true, platform: true, label: true, status: true, lastError: true, identityProvider: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.client.findMany({
@@ -228,6 +228,8 @@ export interface PickableLogin {
   platform: Platform;
   label: string;
   slug: string;
+  /** Where Reconnect goes: the same sign-in the login was made with. */
+  reconnectHref: string;
   accounts: PickableAccount[];
   error: string | null;
 }
@@ -241,8 +243,9 @@ export async function listPickableAccounts(agencyId: string, logins: OnboardingS
   });
   return Promise.all(
     active.map(async (l): Promise<PickableLogin> => {
-      const adapter = getAdapter(l.platform);
-      const base = { id: l.id, platform: l.platform, label: l.label, slug: SLUG_FOR_PLATFORM[l.platform] ?? "" };
+      const adapter = getAdapter(l.platform, l.identityProvider);
+      const slug = SLUG_FOR_PLATFORM[l.platform] ?? "";
+      const base = { id: l.id, platform: l.platform, label: l.label, slug, reconnectHref: connectPath(slug, l.identityProvider) };
       try {
         const remote = (await withAccessToken(l.id, adapter, (t) => adapter.listAccounts(t))).filter((a) => !a.isManager);
         return {

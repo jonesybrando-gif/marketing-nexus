@@ -120,8 +120,8 @@ export async function loadConnectionRows(agencyId: string, now = new Date()): Pr
       status,
       available,
       meta: active.length ? (i.slug ? `${plural(active.length, "login")} · ${plural(accounts.length, "account")}` : plural(accounts.length, "account")) : null,
-      // Meta has a second way in (a system-user token), so its Connect opens the management view.
-      connectHref: i.slug && key !== "meta-ads" ? `/api/integrations/${i.slug}/connect` : `/integrations/${key}`,
+      // Meta (a system-user token) and Microsoft Ads with Google sign-in have a second way in, so their Connect opens the management view.
+      connectHref: i.slug && key !== "meta-ads" && !i.googleSignIn ? `/api/integrations/${i.slug}/connect` : `/integrations/${key}`,
     });
   }
 

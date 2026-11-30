@@ -98,7 +98,7 @@ export async function syncAccount(accountId: string, kind: SyncKind, deps: SyncD
   const running = await prisma.syncRun.findFirst({ where: { accountId, status: "RUNNING", startedAt: { gt: new Date(now.getTime() - LOCK_MS) } } });
   if (running) return { accountId, status: "SKIPPED", rowsUpserted: 0, error: "A sync is already running for this account" };
 
-  const adapter = deps.adapter ?? getAdapter(account.platform);
+  const adapter = deps.adapter ?? getAdapter(account.platform, account.connection.identityProvider);
   if (!adapter) return { accountId, status: "FAILED", rowsUpserted: 0, error: `No integration for ${account.platform}` };
   const connectionId = account.connectionId;
   const withToken = deps.withToken ?? (<T,>(fn: (t: string) => Promise<T>) => withAccessToken(connectionId, adapter, fn));
