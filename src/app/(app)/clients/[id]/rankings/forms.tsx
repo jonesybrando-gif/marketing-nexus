@@ -25,15 +25,18 @@ function Status({ state }: { state: { ok?: string; errors?: string[] } | undefin
 
 /** Client setup: domain plus the defaults that pre-fill the add panel. Never blocks adding keywords. */
 export function RankProjectForm({ clientId, domain, location, device, isNew }: { clientId: string; domain?: string; location: PickedLocation; device: RankDeviceSetting; isNew: boolean }) {
-  const [state, action, pending] = useActionState(saveRankProject.bind(null, clientId), undefined);
-  const form = useFormSubmit(action);
   const close = useDrawerClose();
-  // Saved: the page refreshes behind the drawer, so confirm with a toast and close it.
-  useEffect(() => {
-    if (!state?.ok) return;
-    toast(state.ok);
-    close();
-  }, [state, close]);
+  // Saved: the page refreshes behind the drawer (and may replace this form), so confirm with a toast
+  // straight from the action and close the drawer.
+  const [state, action, pending] = useActionState(async (prev: RankFormState, fd: FormData) => {
+    const r = await saveRankProject(clientId, prev, fd);
+    if (r?.ok) {
+      toast(r.ok);
+      close();
+    }
+    return r;
+  }, undefined);
+  const form = useFormSubmit(action);
   return (
     <form {...form} className="flex flex-col gap-3">
       <div className={isNew ? "grid gap-3 md:grid-cols-[1fr_1.3fr_auto]" : "flex flex-col gap-3"}>
@@ -106,20 +109,21 @@ export function AddKeywordsPanel({ clientId, tracked, defaultLocation, defaultDe
   /** Items checked daily across all clients. */
   agencyItems: number;
 }) {
-  const [state, action, pending] = useActionState(addKeywords.bind(null, clientId), undefined);
+  const close = useDrawerClose();
+  // Added: the table replaces the empty state behind the drawer, so confirm with a toast straight from the action.
+  const [state, action, pending] = useActionState(async (prev: RankFormState, fd: FormData) => {
+    const r = await addKeywords(clientId, prev, fd);
+    if (r?.ok && r.n) {
+      toast(r.ok);
+      close();
+    }
+    return r;
+  }, undefined);
   const form = useFormSubmit(action, state?.n);
   const [text, setText] = useState("");
   const [device, setDevice] = useState<RankDeviceSetting>(defaultDevice);
   const [location, setLocation] = useState<PickedLocation>(defaultLocation);
   const { data } = useSuggestions(clientId, 0);
-  const close = useDrawerClose();
-
-  // Added: the table updates behind the drawer, so confirm with a toast and close it.
-  useEffect(() => {
-    if (!state?.n || !state.ok) return;
-    toast(state.ok);
-    close();
-  }, [state, close]);
 
   const keywords = parseKeywordList(text).length;
   const items = trackedItemCount(keywords, device);

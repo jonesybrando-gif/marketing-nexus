@@ -130,7 +130,7 @@ function PlatformTile({ p, google, primary }: { p: OnboardingPlatform; google: O
     // LSA signs in through Google Ads; its accounts are picked in the next step.
     note = "Uses your Google Ads login";
     if (google?.slug && google.canConnect && google.state === "not_connected") {
-      action = <a href={connectHref(google.slug)} className={cn(buttonVariants({ variant: "outline" }), "w-full min-h-11 md:min-h-9")} aria-label={`Connect ${p.label} with Google Ads`}>Connect with Google</a>;
+      action = <a href={connectHref(google.slug)} className={cn(buttonVariants({ variant: "outline" }), "w-full min-h-11 md:min-h-9")}>Connect with Google Ads</a>;
     }
   } else if (p.slug && p.canConnect && (p.state === "not_connected" || p.state === "needs_attention")) {
     action = (
@@ -146,7 +146,7 @@ function PlatformTile({ p, google, primary }: { p: OnboardingPlatform; google: O
   return (
     <li className={cn("flex flex-col gap-3 rounded-xl border p-4", unavailable ? "border-dashed border-border bg-surface-2/60" : "card-frame")}>
       <div className="flex items-center gap-3">
-        <PlatformIcon platform={p.platform} size="lg" className={unavailable ? "opacity-50 grayscale" : undefined} />
+        <PlatformIcon platform={p.platform} size="lg" className={unavailable ? "grayscale" : undefined} />
         <div className="min-w-0">
           <p className={cn("type-card-title", unavailable && "text-text-2")}>{p.label}</p>
           {(status || note) && <p className="flex flex-wrap items-center gap-x-2 type-small text-text-2">{status}{note}</p>}
@@ -177,7 +177,7 @@ function ConnectStep({ state }: { state: OnboardingState }) {
       </ul>
       {meta?.canConnect && (
         <p className="type-small text-text-2">
-          Using a Meta system-user token? Paste it on <Link href="/integrations/meta-ads" className="text-brand-text hover:underline">Connections</Link>, then come back.
+          Using a Meta system-user token? Paste it on <Link href="/integrations/meta-ads" className="text-brand-text underline">Connections</Link>, then come back.
         </p>
       )}
     </section>
@@ -199,7 +199,7 @@ async function AccountStep({ agencyId, state }: { agencyId: string; state: Onboa
             {connectable.map((p, i) => (
               <span key={p.platform}>
                 {i > 0 && " · "}
-                <a href={connectHref(p.slug!)} className="text-brand-text hover:underline">{p.label}</a>
+                <a href={connectHref(p.slug!)} className="text-brand-text underline">{p.label}</a>
               </span>
             ))}
           </p>
@@ -307,7 +307,7 @@ function SyncStep({ client, compact = false }: { client: OnboardingClient; compa
         )}
         {polling && <AutoRefresh />}
         {failing && (
-          <p className="type-small text-text-2">If it keeps failing, check the login on <Link href="/integrations" className="text-brand-text hover:underline">Connections</Link>.</p>
+          <p className="type-small text-text-2">If it keeps failing, check the login on <Link href="/integrations" className="text-brand-text underline">Connections</Link>.</p>
         )}
       </CardContent>
     </Card>
