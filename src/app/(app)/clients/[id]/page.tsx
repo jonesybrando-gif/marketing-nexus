@@ -23,11 +23,14 @@ import { Menu } from "@/components/ui/menu";
 import { ClientReportHeader } from "@/components/reports/client-report-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
-import { StatusLabel } from "@/components/ui/status-label";
+import { InfoTip } from "@/components/ui/info-tip";
+import { cn } from "@/components/ui/cn";
+import { ClientStatusBadge } from "@/components/client-header/client-status-badge";
+import { syncSummary } from "@/components/client-header/freshness";
 import { ClientInsightsPanel } from "@/components/ai/client-insights-panel";
 import { ClientSettingsPanel } from "@/components/client-settings/client-settings-panel";
 import { loadWorkflowFacts } from "@/server/report-workflow";
-import { REPORT_STATUS_LABEL, reportStatus, type WorkflowFacts } from "@/lib/report-workflow";
+import type { WorkflowFacts } from "@/lib/report-workflow";
 import { REPORT_VIEW_LABEL, resolveReportView, type ReportView } from "@/lib/report-view";
 import { ActionButton } from "@/components/action-button";
 import { ChartNoteForm } from "./notes-form";
@@ -48,7 +51,7 @@ import { NextStepsSection } from "@/components/next-steps/next-steps-section";
 import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { CallRailTab } from "@/components/callrail/callrail-tab";
 import { SiteAuditTab } from "@/components/site-audit/site-audit-tab";
-import { ReportWorkflow, STATUS_TONE } from "@/components/reports/report-workflow";
+import { ReportWorkflow } from "@/components/reports/report-workflow";
 import { SubNav } from "@/components/reports/sub-nav";
 import { ClientPreviewBanner } from "@/components/reports/client-preview-banner";
 import { sharedReportDashboards } from "@/server/dashboards/access";
@@ -204,10 +207,29 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     />
   );
 
+  // Sync details go in an info tip; a freshness problem (disconnected, failing, stale, nothing linked) stays visible.
+  const sync = syncSummary(rep);
+  const syncTip = [pacing.client.managerName ? `Manager: ${pacing.client.managerName}.` : null, sync.text ? `${sync.text}.` : null].filter(Boolean).join(" ");
+  const shareButton = (
+    <Link href={keep(`${base}/share`)} className={buttonVariants({ className: "max-md:min-h-11" })}>
+      <Share2 className="h-4 w-4" aria-hidden /> Share
+    </Link>
+  );
+  const settingsButton = (
+    <Link
+      href={tabHref("settings")}
+      aria-current={view === "settings" ? "page" : undefined}
+      className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: "max-md:min-h-11 max-md:min-w-11 max-md:px-3" })}
+    >
+      <Settings className="h-4 w-4" aria-hidden /> <span className="max-md:sr-only">Settings</span>
+    </Link>
+  );
+
+  // Row 1: who this is, its status, the primary action (Share), Settings and More. The same on every client tab.
   const header = (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       {staff && (
-        <nav aria-label="Breadcrumb" className="-mb-1 hidden md:block">
+        <nav aria-label="Breadcrumb" className="hidden md:block">
           <ol className="flex items-center gap-1 text-xs text-text-3">
             <li><Link href="/clients" className="hover:text-text hover:underline">Clients</Link></li>
             <li aria-hidden><ChevronRight className="h-3 w-3" /></li>
@@ -215,51 +237,52 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           </ol>
         </nav>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        {/* Name and current status. */}
+      <div className="flex items-center justify-between gap-x-3 gap-y-2 max-md:flex-wrap">
         <div className="flex min-w-0 items-center gap-1 max-md:w-full">
-          <ClientLogo name={client.name} logoUrl={client.logoUrl} size="md" className="mr-2" />
+          <ClientLogo name={client.name} logoUrl={client.logoUrl} size="md" className="mr-2 max-md:hidden" />
           <h1 className="truncate type-page-title">{client.name}</h1>
           <ClientSwitcher clientId={id} clients={switchable.map((c) => ({ value: c.id, label: c.name }))} />
-          {isDemo && <DemoBadge />}
-          {/* The report's status, on the views that load the full report anyway (SEO, traffic and calls don't need it). */}
-          {["report", "paid", "budgets", "dashboards", "insights", "settings"].includes(view) && <span className="ml-1 max-sm:hidden">
+          <span className="ml-1 flex min-w-0 shrink-0 items-center gap-2">
             <Suspense fallback={null}>
-              <WithFacts facts={loadFacts()}>{(f) => <ReportStatusBadge facts={f} />}</WithFacts>
+              <ClientStatusBadge pacing={pacing} today={rep.today} />
             </Suspense>
-          </span>}
-        </div>
-        {/* Date range, the primary action (Share), Settings and everything else under More. */}
-        <div className="flex min-w-0 items-center gap-2 max-md:w-full md:flex-wrap md:justify-end">
-          {usesRange && <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
-          {usesRange && <div className="min-w-0 flex-1 md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            <Link href={keep(`${base}/share`)} className={buttonVariants({ className: "max-md:min-h-11" })}>
-              <Share2 className="h-4 w-4" aria-hidden /> Share
-            </Link>
-            <Link
-              href={tabHref("settings")}
-              aria-current={view === "settings" ? "page" : undefined}
-              className={buttonVariants({ variant: view === "settings" ? "default" : "outline", className: "max-md:min-h-11 max-md:min-w-11 max-md:px-3" })}
-            >
-              <Settings className="h-4 w-4" aria-hidden /> <span className="max-md:sr-only">Settings</span>
-            </Link>
-            {secondary}
+            {isDemo && <span className="max-sm:hidden"><DemoBadge /></span>}
+            {syncTip && <InfoTip label="About this client's data" text={syncTip} align="end" />}
           </span>
         </div>
+        <span className="flex shrink-0 items-center gap-2 max-md:hidden">
+          {shareButton}
+          {settingsButton}
+          {secondary}
+        </span>
       </div>
-      {/* One quiet line: the dates on screen (where the tab uses them), manager and Last updated. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-2">
-        {usesRange && (
-          <span className="hidden md:inline">
-            {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
-            {cmpRange && <span className="text-text-3"> vs {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</span>}
-          </span>
-        )}
-        {pacing.client.managerName && <span className="hidden text-text-3 lg:inline">Manager: {pacing.client.managerName}</span>}
-        <DataFreshness rep={rep} staff={staff} setupHref={tabHref("settings")} />
+      {/* Phones: the date range and the actions share one row. */}
+      <div className="flex items-center gap-2 md:hidden">
+        {usesRange ? <div className="min-w-0 flex-1"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div> : <span className="flex-1" />}
+        {shareButton}
+        {settingsButton}
+        {secondary}
       </div>
     </div>
+  );
+
+  // Row 3: controls for the tab on screen (date range and comparison), plus any data-freshness warning.
+  // Phones: the range sits with the header actions above the tabs (see header), so only a warning shows here.
+  const toolbar = (
+    <>
+      {(usesRange || sync.warn) && (
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2", !sync.warn && "max-md:hidden")}>
+          {usesRange && <div className="max-md:hidden"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>}
+          {usesRange && (
+            <span className="type-small text-text-2 max-md:hidden">
+              {formatDate(range.from)} – {formatDate(range.to, { month: "short", day: "numeric", year: "numeric" })}
+              {cmpRange && <span className="text-text-3"> vs {formatDate(cmpRange.from)} – {formatDate(cmpRange.to)}</span>}
+            </span>
+          )}
+          {sync.warn && <DataFreshness rep={rep} staff={staff} setupHref={tabHref("settings")} />}
+        </div>
+      )}
+    </>
   );
 
   const tabNav = (
@@ -530,16 +553,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       {/* The header scrolls away; only the tabs stay pinned, so the report gets the screen. */}
       {header}
       {tabNav}
+      {toolbar}
 
       {content}
     </div>
   );
-}
-
-/** The report's status word for the header. */
-function ReportStatusBadge({ facts }: { facts: WorkflowFacts }) {
-  const status = reportStatus(facts);
-  return <StatusLabel tone={STATUS_TONE[status]} variant="soft" detail={`Report status: ${REPORT_STATUS_LABEL[status]}`}>{REPORT_STATUS_LABEL[status]}</StatusLabel>;
 }
 
 /** Dashboards under Report: view one, see them all, or start a new one. */

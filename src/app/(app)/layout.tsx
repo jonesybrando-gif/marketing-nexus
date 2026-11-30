@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/ui/toast";
 import { openAlertIssueCount } from "@/server/alerts";
 import { brandStyle } from "@/lib/brand-color";
 import Link from "next/link";
@@ -134,6 +135,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </header>
         <main className="min-w-0 px-4 py-6 md:px-10 md:py-8">{children}</main>
+        <Toaster />
       </div>
     );
   }
@@ -162,6 +164,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {/* One content width for every agency page, so pages don't jump when you switch. */}
         <div className="mx-auto w-full max-w-[1400px]">{children}</div>
       </main>
+      <Toaster />
     </div>
   );
 }

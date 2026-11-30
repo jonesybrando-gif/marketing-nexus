@@ -52,11 +52,12 @@ export function HomeSummary({ r, vs, budget, counting = false }: { r: PortfolioR
   const bm = (m: number) => formatMoney(m, budget?.currency ?? c, { whole: true });
   const variance = budget ? budget.projectedMinor - budget.budgetMinor : 0;
   return (
-    <section aria-label="Agency performance this month" className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
-      <MetricCard label="Ad spend" info="Total ad spend across your clients this month so far. More or less spend is neither good nor bad on its own." value={money(cur.spendMinor)} change={<ChangeLine c={spend} short={shortChange(spend, vs)} />} />
-      <MetricCard label="Results" info="Each client's main result, as set by its goal: leads, calls, sales or bookings reported by the ad platforms, each counted once. Clicks for awareness clients aren't added in when other goals are present." value={formatNumber(cur.results, 0)} change={<ChangeLine c={results} short={shortChange(results, vs)} />} />
-      <MetricCard label="Cost per result" info="Ad spend divided by results: what one result cost on average. Lower is better." value={cpr === null ? "—" : formatMoney(cpr, c)} change={<ChangeLine c={cost} short={shortChange(cost, vs)} />} />
+    <section aria-label="Agency performance this month" className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+      <MetricCard size="md" label="Ad spend" info="Total ad spend across your clients this month so far. More or less spend is neither good nor bad on its own." value={money(cur.spendMinor)} change={<ChangeLine c={spend} short={shortChange(spend, vs)} />} />
+      <MetricCard size="md" label="Results" info="Each client's main result, as set by its goal: leads, calls, sales or bookings reported by the ad platforms, each counted once. Clicks for awareness clients aren't added in when other goals are present." value={formatNumber(cur.results, 0)} change={<ChangeLine c={results} short={shortChange(results, vs)} />} />
+      <MetricCard size="md" label="Cost per result" info="Ad spend divided by results: what one result cost on average. Lower is better." value={cpr === null ? "—" : formatMoney(cpr, c)} change={<ChangeLine c={cost} short={shortChange(cost, vs)} />} />
       <MetricCard
+        size="md"
         label="Budget used"
         info="Spent so far against this month's budgets, for clients with a connected budget. The projection is the pacing forecast: an estimate, not actual spend."
         href="/budget-pacing"

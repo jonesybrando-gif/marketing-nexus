@@ -10,14 +10,12 @@ import { relativeTime } from "@/lib/time";
 import { briefMeAction } from "@/app/(app)/dashboard/actions";
 import type { BriefingView } from "@/server/briefing";
 
-/** Priorities shown before "Details"; the rest of the briefing is one click away. */
-const SHOWN = 3;
-
 /**
  * Home's daily briefing. Written by AI only when someone clicks Generate
  * briefing (never automatically); shows the person's latest briefing until
- * then. The headline and top priorities come first, the rest under Details.
- * Home's priorities above never depend on it.
+ * then. By default only the headline shows, so it doesn't repeat Today's
+ * priorities; the steps, changes and budget risk are under Details.
+ * When AI is off, a saved briefing still shows: only regenerating is unavailable.
  */
 export function BriefingCard({ initial, today, aiReady, clientLinks, admin = false }: { initial: BriefingView | null; today: string; aiReady: boolean; clientLinks: Record<string, string>; admin?: boolean }) {
   const [b, setB] = useState(initial);
@@ -32,8 +30,6 @@ export function BriefingCard({ initial, today, aiReady, clientLinks, admin = fal
       else setError(r?.error ?? "Couldn't write the briefing.");
     });
   const priorities = b?.briefing.priorities ?? [];
-  const more = priorities.slice(SHOWN);
-  const hasDetails = !!b && (more.length > 0 || b.briefing.changes.length > 0 || !!b.briefing.budgetRisk);
 
   const priority = (p: (typeof priorities)[number], i: number) => (
     <li key={i} className="type-body">
@@ -46,9 +42,9 @@ export function BriefingCard({ initial, today, aiReady, clientLinks, admin = fal
     <section aria-labelledby="briefing" className="card-frame card-pad" aria-busy={pending || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="briefing" className="flex items-center gap-1.5 type-section-title font-semibold"><Sparkles className="h-4 w-4 text-brand-text" aria-hidden /> Daily briefing</h2>
+          <h2 id="briefing" className="flex items-center gap-1.5 type-section-title font-semibold"><Sparkles className="h-4 w-4 text-ai" aria-hidden /> Daily briefing</h2>
           <p className="type-small text-text-3">
-            {b ? <>Written {relativeTime(b.createdAt).toLowerCase()}{stale ? " (not today)" : ""} · internal only</> : "A short AI summary of today's priorities."}
+            {b ? <>Written {relativeTime(b.createdAt).toLowerCase()}{stale ? " (not today)" : ""} · internal only{!aiReady && " · can't regenerate now"}</> : "A short AI summary of today's priorities."}
           </p>
         </div>
         {aiReady && (
@@ -57,15 +53,15 @@ export function BriefingCard({ initial, today, aiReady, clientLinks, admin = fal
           </Button>
         )}
       </div>
-      {!aiReady && <AiUnavailable admin={admin} className="mt-3" />}
+      {/* With no saved briefing there is nothing to show; with one, only regenerating is unavailable (said in the line above). */}
+      {!aiReady && !b && <AiUnavailable admin={admin} className="mt-3" />}
       {error && <p role="alert" className="mt-3 type-body text-critical-ink">{error}</p>}
       {b && (
         <div className={`mt-3 flex flex-col gap-3 ${pending ? "opacity-50" : ""}`}>
-          <p className="max-w-[90ch] text-base leading-snug font-semibold">{b.briefing.headline}</p>
-          {priorities.length ? <ol className="flex list-decimal flex-col gap-2 pl-5">{priorities.slice(0, SHOWN).map(priority)}</ol> : <p className="type-body text-text-2">Nothing urgent.</p>}
-          <Disclosure lazy summary={hasDetails ? "Details" : "About this briefing"}>
+          <p className="max-w-[90ch] type-body font-medium">{b.briefing.headline}</p>
+          <Disclosure lazy summary="Details" hint={priorities.length ? `${priorities.length} step${priorities.length === 1 ? "" : "s"}` : undefined}>
             <div className="flex flex-col gap-3">
-              {more.length > 0 && <ol start={SHOWN + 1} className="flex list-decimal flex-col gap-2 pl-5">{more.map((p, i) => priority(p, i + SHOWN))}</ol>}
+              {priorities.length ? <ol className="flex list-decimal flex-col gap-2 pl-5">{priorities.map(priority)}</ol> : <p className="type-body text-text-2">Nothing urgent.</p>}
               {b.briefing.changes.length > 0 && (
                 <div>
                   <h3 className="type-small font-semibold text-text-2">Since your last briefing</h3>

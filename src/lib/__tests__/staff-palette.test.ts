@@ -61,6 +61,15 @@ describe("staff palette (light)", () => {
     expect(token("focus-ring")).not.toBe(token("brand"));
   });
 
+  it("draws AI elements in neutral charcoal: no purple and not the orange brand", () => {
+    const ai = token("ai");
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(ai.slice(i, i + 2), 16));
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(12);
+    expect(ai).not.toBe(token("brand"));
+    expect(contrastRatio(ai, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(ai, token("ai-bg"))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("matches the palette listed on the design-system page, and every listed pairing passes AA", () => {
     for (const t of PALETTE) {
       expect(token(t.name).toLowerCase(), t.name).toBe(t.hex);

@@ -11,8 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { PageHeader } from "@/components/ui/page-header";
 import { Disclosure } from "@/components/ui/disclosure";
 import { StatusSentence } from "@/components/budgets/budget-overview";
-import { classifySimplePacing } from "@/lib/pacing/simple";
-import { budgetSentence, plainBudgetStatus } from "@/lib/pacing/plain-status";
+import { budgetSentence, needsAdjustment, plainStatusOfResult } from "@/lib/pacing/plain-status";
+import { BudgetFacts } from "@/components/budgets/budget-facts";
 import { DeleteBudgetButton, NewBudgetForm, RepeatToggle, ReviseBudgetForm } from "./forms";
 import { loadPacing } from "@/server/pacing-service";
 import { isWholeMonth } from "@/lib/budget-rollover";
@@ -58,15 +58,6 @@ export default async function BudgetsPage({ params, searchParams }: { params: Pr
         description="Marketing Nexus recommends; it doesn't change your ad accounts."
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Add a budget</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <NewBudgetForm clientId={id} accounts={accounts} campaigns={campaigns} defaultStart={month.start} defaultEnd={month.end} />
-        </CardContent>
-      </Card>
-
       {current.map((b) => {
         const start = dateToIso(b.periodStart);
         const end = dateToIso(b.periodEnd);
@@ -94,7 +85,7 @@ export default async function BudgetsPage({ params, searchParams }: { params: Pr
               </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              {result && <BudgetProgress result={result} currency={b.currency} endLabel={whole ? "Expected month-end" : `Expected by ${formatDate(end)}`} />}
+              {result && <BudgetProgress result={result} currency={b.currency} endLabel={whole ? "Expected month-end spend" : `Expected by ${formatDate(end)}`} />}
               <Disclosure lazy summary="Settings and history" hint={`${b.revisions.length} change${b.revisions.length === 1 ? "" : "s"}`}>
                 <div className="flex flex-col gap-3">
                   <p className="text-xs text-text-2">
@@ -119,6 +110,15 @@ export default async function BudgetsPage({ params, searchParams }: { params: Pr
           </Card>
         );
       })}
+      <Card>
+        <CardHeader>
+          <CardTitle>Add a budget</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <NewBudgetForm clientId={id} accounts={accounts} campaigns={campaigns} defaultStart={month.start} defaultEnd={month.end} />
+        </CardContent>
+      </Card>
+
       {past.length > 0 && (
         <Disclosure variant="card" headingLevel={2} lazy summary="Past budgets" hint={`${past.length} earlier period${past.length === 1 ? "" : "s"}`}>
           <ul className="flex flex-col divide-y divide-border">
@@ -164,39 +164,24 @@ export default async function BudgetsPage({ params, searchParams }: { params: Pr
 }
 
 /**
- * The current period, most important first: spent so far, remaining, the
- * month-end estimate and the recommended daily spend, then the status in
- * plain words with one sentence built from those figures, and the pace bar.
- * Every number is the pacing engine's.
+ * The current period, most important first: the six key figures (actual, then
+ * forecast, with Needed per day prominent when the budget needs adjusting),
+ * the status in plain words with one sentence built from those figures, and
+ * the pace bar. Every number is the pacing engine's.
  */
 function BudgetProgress({ result: r, currency, endLabel }: { result: NonNullable<PacingRow["result"]>; currency: string; endLabel: string }) {
   const money = (m: number) => formatMoney(m, currency, { whole: true });
   const consumed = r.budgetMinor > 0 ? (r.actualToDateMinor / r.budgetMinor) * 100 : 0;
   const expected = r.budgetMinor > 0 ? (r.expectedToDateMinor / r.budgetMinor) * 100 : 0;
-  const left = r.budgetMinor - r.actualToDateMinor;
   const started = r.phase !== "NOT_STARTED";
   const spend = started ? r.actualToDateMinor : null;
-  const pace = classifySimplePacing({ budgetMinor: r.budgetMinor, spendMinor: spend, elapsedFraction: r.totalDays ? Math.min(1, r.elapsedDays / r.totalDays) : null }, money);
   const variance = r.phase === "ACTIVE" ? r.projectedVarianceMinor : null;
-  const status = plainBudgetStatus({ budgetMinor: r.budgetMinor, spendMinor: spend, projectedVarianceMinor: variance, remainingDays: r.phase === "ENDED" ? null : r.remainingDays }, pace, money);
-  const recommended = r.phase === "ACTIVE" && r.requiredDailyMinor !== null && status.status !== "on_track" ? r.requiredDailyMinor : null;
-  const facts: [string, string, string?][] = [
-    ["Spent so far", started ? money(r.actualToDateMinor) : "—"],
-    [left < 0 ? "Over budget" : "Remaining", started ? money(Math.abs(left)) : "—", left < 0 ? "text-critical-ink" : undefined],
-    [endLabel, r.phase === "ACTIVE" ? money(r.projectedMinor) : "—"],
-    ["Recommended daily spend", recommended === null ? "—" : recommended <= 0 ? "Budget used up" : `${money(recommended)}/day`],
-  ];
+  const status = plainStatusOfResult(r, money);
+  const needed = r.phase === "ACTIVE" ? r.requiredDailyMinor : null;
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-        {facts.map(([k, v, tone]) => (
-          <div key={k}>
-            <dt className="text-xs text-text-3">{k}</dt>
-            <dd className={`text-base font-semibold tabular ${tone ?? ""}`}>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <StatusSentence tone={status.tone} detail={status.detail} sentence={started ? budgetSentence(status, { budgetMinor: r.budgetMinor, spendMinor: spend, projectedVarianceMinor: variance, hasRecommendation: recommended !== null && recommended > 0 }, money) : "Data unavailable. No spend data for this period yet."} />
+      <StatusSentence tone={status.tone} detail={status.detail} sentence={started ? budgetSentence(status, { budgetMinor: r.budgetMinor, spendMinor: spend, projectedVarianceMinor: variance, neededDailyMinor: needsAdjustment(status.status) ? needed : null }, money) : "Data unavailable. No spend data for this period yet."} />
+      <BudgetFacts money={money} budgetMinor={r.budgetMinor} spentMinor={spend} projectedMinor={r.phase === "ACTIVE" ? r.projectedMinor : null} projectedLabel={endLabel} varianceMinor={variance} neededDailyMinor={needed} status={status} />
       {started && <div className="max-w-xl"><PaceBar consumed={consumed} elapsed={r.pctPeriodElapsed} expected={expected} status={r.status} /></div>}
     </div>
   );

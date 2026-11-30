@@ -34,6 +34,8 @@ export const PALETTE: PaletteToken[] = [
   { name: "good-ink", hex: "#0a6b0a", role: "On track: text and icons", on: ["surface", "background"] },
   { name: "good", hex: "#0ca30c", role: "On track: dots" },
   { name: "info-ink", hex: "#1c5cab", role: "Information", on: ["surface", "background"] },
+  { name: "ai", hex: "#27272a", role: "AI: sparkle icon, suggestion badges (neutral charcoal, not purple or orange)", on: ["surface", "background"] },
+  { name: "ai-bg", hex: "#f3f3f0", role: "AI: badge and card wash" },
 ];
 
 /** The scale in globals.css (type-* utilities), for the design page. */

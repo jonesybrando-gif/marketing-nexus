@@ -6,6 +6,7 @@ import { bulkKeywordAction } from "./actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { Label, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Sparkline } from "@/components/kpi/sparkline";
@@ -48,10 +49,22 @@ function BulkBar({ clientId, ids, defaultLocation, onDone }: { clientId: string;
   const form = useFormSubmit(action);
   const [mode, setMode] = useState<"" | "move">("");
   const [changeLoc, setChangeLoc] = useState(true);
-  const submit = (op: string, confirmText?: string) => (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (confirmText && !window.confirm(confirmText)) { e.preventDefault(); return; }
-    const f = e.currentTarget.form;
-    if (f) (f.elements.namedItem("op") as HTMLInputElement).value = op;
+  const { confirm, dialog } = useConfirm();
+  const submit = (op: string, ask?: ConfirmOptions) => (e: React.MouseEvent<HTMLButtonElement>) => {
+    const button = e.currentTarget;
+    const f = button.form;
+    if (!f) return;
+    if (!ask) {
+      (f.elements.namedItem("op") as HTMLInputElement).value = op;
+      return;
+    }
+    // Ask first with the shared dialog; on Confirm, submit with the same button.
+    e.preventDefault();
+    void confirm(ask).then((ok) => {
+      if (!ok || !f.isConnected) return;
+      (f.elements.namedItem("op") as HTMLInputElement).value = op;
+      f.requestSubmit(button);
+    });
   };
   return (
     <form {...form} className="flex flex-col gap-2 rounded-md border border-brand/40 bg-brand/5 px-3 py-2" aria-label="Bulk actions">
@@ -63,7 +76,8 @@ function BulkBar({ clientId, ids, defaultLocation, onDone }: { clientId: string;
         <Button type="submit" size="sm" variant="outline" disabled={pending} onClick={submit("pause")}>Pause</Button>
         <Button type="submit" size="sm" variant="outline" disabled={pending} onClick={submit("resume")}>Resume</Button>
         <Button type="submit" size="sm" variant="outline" disabled={pending} onClick={submit("archive")}>Archive</Button>
-        <Button type="submit" size="sm" variant="ghost" disabled={pending} onClick={submit("delete", `Delete ${ids.length} item${ids.length === 1 ? "" : "s"} and their rank history? This can't be undone. Archive keeps the history.`)}>Delete</Button>
+        <Button type="submit" size="sm" variant="ghost" disabled={pending} onClick={submit("delete", { title: `Delete ${ids.length} item${ids.length === 1 ? "" : "s"} and their rank history?`, message: "This can't be undone. Archive keeps the history.", confirmLabel: "Delete", tone: "destructive" })}>Delete</Button>
+        {dialog}
         {state?.errors?.map((e) => <span key={e} className="text-xs text-critical-ink" role="alert">{e}</span>)}
       </div>
       {mode === "move" && (

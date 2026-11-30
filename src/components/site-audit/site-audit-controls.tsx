@@ -6,6 +6,7 @@ import { Play, RefreshCw, Settings2, Square, X } from "lucide-react";
 import { reanalyzeSiteAuditNow, runSiteAuditNow, saveSiteAuditConfig, stopSiteAuditNow, type SiteAuditFormState } from "@/app/(app)/clients/[id]/site-audit-actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { estimateAuditCost, lighthouseUrlCount, type OnPageRates } from "@/lib/site-audit/cost";
 import { AUDIT_SCHEDULES, LIGHTHOUSE_MODES, MAX_PAGES_LIMIT } from "@/lib/site-audit/schedule";
@@ -247,16 +248,19 @@ export function StopCrawlButton({ clientId, stopping }: { clientId: string; stop
   const [state, setState] = useState<SiteAuditFormState>(undefined);
   const [pending, start] = useTransition();
   const router = useRouter();
+  const { confirm, dialog } = useConfirm();
   return (
     <div className="flex flex-col items-end gap-1">
+      {dialog}
       <Button
         type="button"
         size="sm"
         variant="outline"
         disabled={pending || stopping}
         onClick={() => {
-          if (!window.confirm("Stop this crawl? The pages crawled so far are still analysed, and DataForSEO refunds the rest.")) return;
-          start(async () => { setState(await stopSiteAuditNow(clientId)); router.refresh(); });
+          void confirm({ title: "Stop this crawl?", message: "The pages crawled so far are still analysed, and DataForSEO refunds the rest.", confirmLabel: "Stop crawl" }).then((ok) => {
+            if (ok) start(async () => { setState(await stopSiteAuditNow(clientId)); router.refresh(); });
+          });
         }}
       >
         <Square className="h-3.5 w-3.5" aria-hidden /> {stopping ? "Stopping…" : pending ? "Stopping…" : "Stop crawl"}
