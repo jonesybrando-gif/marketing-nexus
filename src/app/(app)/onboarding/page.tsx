@@ -1,31 +1,38 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ArrowRight, CheckCircle2, ChevronLeft } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronLeft, Lock } from "lucide-react";
 import { requireAdmin } from "@/server/access";
 import { BUDGET_SKIP_COOKIE, listPickableAccounts, loadOnboarding, type OnboardingClient, type OnboardingPlatform, type OnboardingState } from "@/server/onboarding";
 import { setupChecklist } from "@/server/first-run";
 import { loadClientReport } from "@/server/client-report";
 import { automaticSummary } from "@/server/exec-summary";
 import { aiConfigured } from "@/server/ai/assistant";
+import { loadPacing } from "@/server/pacing-service";
+import { clientAttention, portfolioResults } from "@/server/portfolio";
 import { CONNECTION_STATE, type ConnectionState } from "@/lib/connection-state";
-import { milestoneOf, onboardingMilestones, shouldPoll, type OnboardingStepKey } from "@/lib/onboarding";
+import { onboardingMilestones, shouldPoll } from "@/lib/onboarding";
+import { CLIENT_STATUS_LABEL, CLIENT_STATUS_TONE, clientStatusFromPacing } from "@/lib/client-status";
+import { budgetSentence, clientBudgetStatus, needsAdjustment } from "@/lib/pacing/plain-status";
+import { todayInTimeZone } from "@/lib/pacing/dates";
 import { formatMoney } from "@/lib/money";
 import { relativeTime } from "@/lib/time";
 import { PLATFORM_LABEL } from "@/lib/platforms";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { PlatformIcon } from "@/components/platform-badge";
 import { RefreshAccountButton } from "@/components/refresh-account-button";
 import { cn } from "@/components/ui/cn";
-import { StatusLabel } from "@/components/ui/status-label";
+import { StatusLabel, type StatusTone } from "@/components/ui/status-label";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StatusSentence } from "@/components/budgets/budget-overview";
 import { AccountPicker, AutoRefresh, BudgetForm } from "./forms";
 import { skipFirstBudgetAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Set up your first client" };
+export const metadata = { title: "Get started" };
 
 function StateBadge({ state }: { state: ConnectionState }) {
   const s = CONNECTION_STATE[state];
@@ -34,6 +41,11 @@ function StateBadge({ state }: { state: ConnectionState }) {
 
 const connectHref = (slug: string) => `/api/integrations/${slug}/connect?return=onboarding`;
 
+/**
+ * Guided first-client setup: Connect, Configure, Discover. The step is worked
+ * out from real records each time (src/lib/onboarding.ts), so leaving and coming
+ * back resumes where the agency is. One focused step per screen.
+ */
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const user = await requireAdmin();
   const { error } = await searchParams;
@@ -41,15 +53,20 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const state = await loadOnboarding(user.agencyId, skipped);
   const { progress, client } = state;
   const current = progress.current;
+  const heading =
+    progress.finished && client ? `${client.name} is ready`
+    : current === "connect" ? "Connect your first account"
+    : current === "account" ? "Choose your first client"
+    : current === "budget" && client ? `Set ${client.name}'s monthly budget`
+    : client ? `Importing ${client.name}'s data`
+    : "Get started";
 
   return (
-    <div className="mx-auto flex w-full max-w-[900px] flex-col gap-6">
-      <div>
-        <Link href="/dashboard" className="inline-flex items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" aria-hidden /> Home</Link>
-        <h1 className="mt-1 type-page-title">{progress.finished ? `${client!.name} is set up` : "Set up your first client"}</h1>
-        <p className="text-sm text-text-2">
-          {progress.finished ? "Your first report is ready." : "Three milestones to a live client report. Progress saves as you go."}
-        </p>
+    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 md:gap-6">
+      <div className="flex flex-col gap-4">
+        <Link href="/dashboard" className="inline-flex min-h-11 w-fit items-center gap-1 text-sm text-text-2 hover:text-text md:min-h-0"><ChevronLeft className="h-4 w-4" aria-hidden /> Home</Link>
+        <Progress progress={progress} />
+        <h1 className="type-page-title">{heading}</h1>
       </div>
 
       {error && (
@@ -58,17 +75,14 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         </Banner>
       )}
 
-      <Stepper progress={progress} />
-
       {current === "connect" && <ConnectStep state={state} />}
       {current === "account" && <AccountStep agencyId={user.agencyId} state={state} />}
       {current === "budget" && client && <BudgetStep client={client} />}
       {current === "sync" && client && <SyncStep client={client} />}
       {progress.finished && client && (
         <>
+          <DiscoverStep client={client} />
           <SyncStep client={client} compact />
-          <InsightStep client={client} />
-          <ReportStep client={client} />
           <NextSteps agencyId={user.agencyId} client={client} />
         </>
       )}
@@ -76,30 +90,24 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   );
 }
 
-/** Connect, Configure, Discover: the same six steps, grouped (brief section 18). */
-function Stepper({ progress }: { progress: OnboardingState["progress"] }) {
+/** Connect, Configure, Discover as one progress bar: number, name and state of each, the current one marked. */
+function Progress({ progress }: { progress: OnboardingState["progress"] }) {
   const milestones = onboardingMilestones(progress);
+  const budgetSkipped = progress.steps.some((s) => s.key === "budget" && s.status === "skipped");
   return (
     <nav aria-label="Setup progress">
-      <ol className="grid gap-2 sm:grid-cols-3">
+      <ol className="flex items-start">
         {milestones.map((m, i) => (
-          <li
-            key={m.key}
-            aria-current={m.status === "current" ? "step" : undefined}
-            className={cn("flex items-start gap-2.5 rounded-lg border bg-surface px-3 py-2.5", m.status === "current" ? "border-brand" : "border-border")}
-          >
-            {m.status === "done" ? (
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-good-ink" aria-hidden />
-            ) : (
-              <span aria-hidden className={cn("mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold", m.status === "current" ? "bg-brand text-brand-ink" : "bg-surface-2 text-text-3")}>{i + 1}</span>
-            )}
-            <span className="min-w-0">
-              <span className={cn("block text-sm font-semibold", m.status === "todo" ? "text-text-3" : "text-text")}>
-                {m.title} <span className="sr-only">({m.status === "done" ? "done" : m.status === "current" ? "in progress" : "to do"})</span>
-              </span>
-              <span className="block type-small text-text-3">
-                {m.steps.map((st) => (st.status === "skipped" ? `${st.title} (skipped)` : st.title)).join(" · ")}
-              </span>
+          <li key={m.key} aria-current={m.status === "current" ? "step" : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className={cn("h-1.5 rounded-full", m.status === "todo" ? "bg-surface-2 ring-1 ring-border ring-inset" : "bg-brand", i > 0 && "ml-1", i < milestones.length - 1 && "mr-1")} aria-hidden />
+            <span className="flex min-w-0 items-center gap-1.5 text-sm">
+              {m.status === "done" ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-good-ink" aria-hidden />
+              ) : (
+                <span aria-hidden className={cn("inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold", m.status === "current" ? "bg-text text-surface" : "bg-surface-2 text-text-2 ring-1 ring-border")}>{i + 1}</span>
+              )}
+              <span className={cn("truncate", m.status === "current" ? "font-semibold text-text" : "text-text-2")}>{m.title}</span>
+              <span className="sr-only">({m.status === "done" ? "done" : m.status === "current" ? "current step" : "to do"}{m.key === "configure" && budgetSkipped ? ", budget skipped" : ""})</span>
             </span>
           </li>
         ))}
@@ -108,109 +116,98 @@ function Stepper({ progress }: { progress: OnboardingState["progress"] }) {
   );
 }
 
-function StepCard({ step, title, description, children }: { step: OnboardingStepKey; title: string; description?: string; children: React.ReactNode }) {
-  const m = milestoneOf(step);
-  return (
-    <Card>
-      <CardHeader>
-        <p className="text-xs font-medium text-text-3">{m.title}{m.count > 1 && ` · step ${m.index} of ${m.count}`}</p>
-        <CardTitle className="text-lg">{title}</CardTitle>
-        {description && <CardDescription className="text-sm text-text-2">{description}</CardDescription>}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  );
-}
-
 // --- 1. Connect ---------------------------------------------------------------
 
-function PlatformRow({ p, primary }: { p: OnboardingPlatform; primary: boolean }) {
+/**
+ * One tile per platform: its tile, name and one action. Platforms the server
+ * can't connect yet are listed after, muted and without a button.
+ */
+function PlatformTile({ p, google, primary }: { p: OnboardingPlatform; google: OnboardingPlatform | undefined; primary: boolean }) {
+  const unavailable = p.state === "coming_soon";
   let action: React.ReactNode = null;
   let note: string | null = null;
   if (p.connectVia) {
-    note = "Uses your Google Ads login: tick Local Services Ads when you pick the account.";
+    // LSA signs in through Google Ads; its accounts are picked in the next step.
+    note = "Uses your Google Ads login";
+    if (google?.slug && google.canConnect && google.state === "not_connected") {
+      action = <a href={connectHref(google.slug)} className={cn(buttonVariants({ variant: "outline" }), "w-full min-h-11 md:min-h-9")}>Connect with Google Ads</a>;
+    }
   } else if (p.slug && p.canConnect && (p.state === "not_connected" || p.state === "needs_attention")) {
     action = (
-      <a href={connectHref(p.slug)} className={buttonVariants({ variant: primary ? "default" : "outline", size: primary ? "default" : "sm" })}>
-        {p.state === "needs_attention" ? "Reconnect" : `Connect ${p.label}`}
+      <a href={connectHref(p.slug)} className={cn(buttonVariants({ variant: primary ? "default" : "outline" }), "w-full min-h-11 md:min-h-9")}>
+        {p.state === "needs_attention" ? `Reconnect ${p.label}` : `Connect ${p.label}`}
       </a>
     );
-    if (p.state === "not_connected" && primary) note = "Use your manager (MCC) login or any login that can see the client's account.";
   }
+  const status = p.awaitingApproval ? <StatusLabel tone="warning">Awaiting approval</StatusLabel>
+    : unavailable ? <StatusLabel tone="unavailable">Coming soon</StatusLabel>
+    : p.state !== "not_connected" ? <StateBadge state={p.state} />
+    : null;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <PlatformIcon platform={p.platform} size="md" />
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{p.label} {p.awaitingApproval ? <StatusLabel tone="warning">Awaiting approval</StatusLabel> : <StateBadge state={p.state} />}</p>
-        {note && <p className="text-xs text-text-3">{note}</p>}
+    <li className={cn("flex flex-col gap-3 rounded-xl border p-4", unavailable ? "border-dashed border-border bg-surface-2/60" : "card-frame")}>
+      <div className="flex items-center gap-3">
+        <PlatformIcon platform={p.platform} size="lg" className={unavailable ? "grayscale" : undefined} />
+        <div className="min-w-0">
+          <p className={cn("type-card-title", unavailable && "text-text-2")}>{p.label}</p>
+          {(status || note) && <p className="flex flex-wrap items-center gap-x-2 type-small text-text-2">{status}{note}</p>}
+        </div>
       </div>
-      {action}
+      {action && <div className="mt-auto">{action}</div>}
     </li>
   );
 }
 
-/** Platforms offered now, and the ones that can't be connected yet (listed apart, clearly labelled). */
-function splitPlatforms(platforms: OnboardingPlatform[]) {
-  const unavailable = (p: OnboardingPlatform) => p.state === "coming_soon";
-  return { offered: platforms.filter((p) => !unavailable(p)), later: platforms.filter(unavailable) };
-}
-
 function ConnectStep({ state }: { state: OnboardingState }) {
   const meta = state.platforms.find((p) => p.platform === "META_ADS");
-  const { offered, later } = splitPlatforms(state.platforms);
+  const google = state.platforms.find((p) => p.platform === "GOOGLE_ADS");
+  const offered = state.platforms.filter((p) => p.state !== "coming_soon");
+  const later = state.platforms.filter((p) => p.state === "coming_soon");
   return (
-    <StepCard step="connect" title="Connect an ad account" description="Read-only: we never change campaigns or budgets.">
+    <section aria-label="Platforms" className="flex flex-col gap-4">
+      <p className="flex items-center gap-2 type-body text-text-2"><Lock className="h-4 w-4 shrink-0" aria-hidden /> Read-only. We never change campaigns or budgets.</p>
       {state.demoClients > 0 && (
-        <Banner tone="info" className="mb-4">
-          Your {state.demoClients} demo client{state.demoClients === 1 ? "" : "s"} use sample data. Connect a real account to set up a real client.
-        </Banner>
+        <Banner tone="info">Your {state.demoClients} demo client{state.demoClients === 1 ? "" : "s"} use sample data. Connect a real account to set up a real client.</Banner>
       )}
-      {offered.length > 0 ? (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-          {offered.map((p) => <PlatformRow key={p.platform} p={p} primary={p.platform === "GOOGLE_ADS"} />)}
-        </ul>
-      ) : (
-        <EmptyState kind="unavailable" size="sm" message="No ad platform can be connected yet." action={{ href: "/integrations", label: "Connections" }} />
+      {offered.length === 0 && (
+        <Card><EmptyState kind="unavailable" size="sm" message="No ad platform can be connected yet." action={{ href: "/integrations", label: "Connections" }} className="px-4" /></Card>
       )}
-      {later.length > 0 && (
-        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-2">
-          <StatusLabel tone="unavailable">Coming soon</StatusLabel>
-          <span>{later.map((p) => p.label).join(", ")}</span>
-        </p>
-      )}
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {offered.map((p) => <PlatformTile key={p.platform} p={p} google={google} primary={p.platform === "GOOGLE_ADS"} />)}
+        {later.map((p) => <PlatformTile key={p.platform} p={p} google={google} primary={false} />)}
+      </ul>
       {meta?.canConnect && (
-        <p className="mt-3 text-xs text-text-3">
-          Using a Meta system-user token? Paste it on <Link href="/integrations/meta-ads" className="text-brand-text hover:underline">Connections</Link>, then come back.
+        <p className="type-small text-text-2">
+          Using a Meta system-user token? Paste it on <Link href="/integrations/meta-ads" className="text-brand-text underline">Connections</Link>, then come back.
         </p>
       )}
-    </StepCard>
+    </section>
   );
 }
 
-// --- 2. Account ---------------------------------------------------------------
+// --- 2. Configure: the client's ad account, then its budget ---------------------
 
 async function AccountStep({ agencyId, state }: { agencyId: string; state: OnboardingState }) {
   const logins = await listPickableAccounts(agencyId, state.logins);
   const connectable = state.platforms.filter((p) => p.slug && p.canConnect);
   return (
-    <StepCard step="account" title="Pick the client's ad account" description="We'll create the client from it; you can rename it.">
-      <AccountPicker logins={logins} unlinkedClients={state.unlinkedClients} />
-      {connectable.length > 0 && (
-        <p className="mt-4 text-xs text-text-3">
-          Account not listed? Connect a login that can see it:{" "}
-          {connectable.map((p, i) => (
-            <span key={p.platform}>
-              {i > 0 && " · "}
-              <a href={connectHref(p.slug!)} className="text-brand-text hover:underline">{p.label}</a>
-            </span>
-          ))}
-        </p>
-      )}
-    </StepCard>
+    <Card>
+      <CardContent className="pt-5">
+        <AccountPicker logins={logins} unlinkedClients={state.unlinkedClients} />
+        {connectable.length > 0 && (
+          <p className="mt-4 type-small text-text-2">
+            Account not listed? Connect a login that can see it:{" "}
+            {connectable.map((p, i) => (
+              <span key={p.platform}>
+                {i > 0 && " · "}
+                <a href={connectHref(p.slug!)} className="text-brand-text underline">{p.label}</a>
+              </span>
+            ))}
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
-
-// --- 3. Budget ----------------------------------------------------------------
 
 function BudgetStep({ client }: { client: OnboardingClient }) {
   const suggestion = client.suggestedBudgetMinor
@@ -221,155 +218,169 @@ function BudgetStep({ client }: { client: OnboardingClient }) {
     : null;
   const importing = shouldPoll(client.syncState);
   return (
-    <StepCard step="budget" title={`Set ${client.name}'s monthly budget`} description="Budgets and alerts compare spend against this. Change it anytime.">
-      <BudgetForm clientId={client.id} currency={client.currency} monthLabel={client.month.label} suggestion={suggestion} />
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <p className="flex items-center gap-2 text-xs text-text-3">
-          History import: <StateBadge state={client.syncState} />
-          {importing && !suggestion && " A suggestion appears here if last month had spend."}
-        </p>
-        <form action={skipFirstBudgetAction.bind(null, client.id)}>
-          <button type="submit" className={buttonVariants({ variant: "ghost", size: "sm" })}>Skip for now</button>
-        </form>
-      </div>
-      {importing && !suggestion && <AutoRefresh everyMs={6000} />}
-    </StepCard>
+    <Card>
+      <CardContent className="flex flex-col gap-4 pt-5">
+        <BudgetForm clientId={client.id} currency={client.currency} monthLabel={client.month.label} suggestion={suggestion} />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="flex items-center gap-2 type-small text-text-2">
+            History import: <StateBadge state={client.syncState} />
+          </p>
+          <form action={skipFirstBudgetAction.bind(null, client.id)}>
+            <button type="submit" className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 md:min-h-9")}>Skip for now</button>
+          </form>
+        </div>
+        {importing && !suggestion && <AutoRefresh everyMs={6000} />}
+      </CardContent>
+    </Card>
   );
 }
 
-// --- 4. Sync ------------------------------------------------------------------
+// --- 3. Discover: first sync, then the first look ------------------------------
 
-const STAGES = ["Connecting", "Syncing", "Connected"] as const;
+const STAGES = ["Connecting", "Importing", "Ready"] as const;
 const stageIndex = (s: ConnectionState) => (s === "connecting" ? 0 : s === "syncing" ? 1 : s === "connected_with_data" || s === "connected_without_data" ? 2 : -1);
 
+function AccountRows({ client }: { client: OnboardingClient }) {
+  return (
+    <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+      {client.accounts.map((a) => (
+        <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-sm">
+          <span className="flex min-w-0 flex-1 basis-56 items-start gap-3">
+            <PlatformIcon platform={a.platform} className="mt-0.5" />
+            <span className="min-w-0">
+              <span className="block font-medium">{a.name}</span>
+              <span className="block type-small text-text-2">
+                {PLATFORM_LABEL[a.platform]}
+                {a.days > 0 && ` · ${a.days.toLocaleString("en-US")} day rows`}
+                {a.lastSuccessfulSyncAt && ` · synced ${relativeTime(a.lastSuccessfulSyncAt.toISOString()).toLowerCase()}`}
+              </span>
+              {a.error && <span className="mt-1 block type-small text-critical-ink">{a.error}</span>}
+            </span>
+          </span>
+          <span className="flex flex-col items-end gap-1">
+            <StateBadge state={a.state} />
+            {a.state === "needs_attention" && a.connectionStatus === "NEEDS_REAUTH" && a.connectSlug ? (
+              <a href={connectHref(a.connectSlug)} className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline md:min-h-0">Reconnect</a>
+            ) : (a.state === "needs_attention" || a.state === "connecting") && (
+              // The existing per-account refresh: starts the import now if it hasn't started on its own.
+              <RefreshAccountButton accountId={a.id} />
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SyncStep({ client, compact = false }: { client: OnboardingClient; compact?: boolean }) {
+  if (compact) {
+    return (
+      <Disclosure variant="card" headingLevel={2} summary={<span className="flex items-center gap-2">Data import <StateBadge state={client.syncState} /></span>}>
+        <AccountRows client={client} />
+      </Disclosure>
+    );
+  }
   const at = stageIndex(client.syncState);
   const failing = client.syncState === "needs_attention";
-  const body = (
-    <div className="flex flex-col gap-4">
-      {!compact && (
-        <ol className="flex flex-wrap items-center gap-2 text-xs" aria-label="Sync progress">
+  const polling = shouldPoll(client.syncState);
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-4 pt-5">
+        <ol className="grid grid-cols-3 gap-1" aria-label="Import progress">
           {STAGES.map((label, i) => {
-            const done = at > i || (at === 2 && i === 2);
+            const done = at > i || at === 2;
             const now = at === i && i < 2;
             return (
-              <li key={label} className="flex items-center gap-2" aria-current={now ? "step" : undefined}>
-                {i > 0 && <span aria-hidden className={cn("h-px w-6", done || now ? "bg-brand" : "bg-border")} />}
-                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium", done ? "bg-good-bg text-good-ink" : now ? "bg-info-bg text-info-ink" : "bg-surface-2 text-text-3")}>
-                  {now && <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />}
-                  {label}
+              <li key={label} className="flex flex-col gap-1.5" aria-current={now ? "step" : undefined}>
+                <span aria-hidden className={cn("h-1.5 rounded-full", done ? "bg-good-ink" : now ? "animate-pulse bg-info-ink motion-reduce:animate-none" : failing && i === Math.max(at, 0) ? "bg-critical" : "bg-surface-2 ring-1 ring-border ring-inset")} />
+                <span className={cn("text-sm", now ? "font-semibold text-text" : done ? "text-text" : "text-text-2")}>
+                  {label}<span className="sr-only"> ({done ? "done" : now ? "in progress" : "to do"})</span>
                 </span>
               </li>
             );
           })}
         </ol>
-      )}
-      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-        {client.accounts.map((a) => (
-          <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-sm">
-            <span className="flex min-w-0 flex-1 basis-60 items-start gap-3">
-              <PlatformIcon platform={a.platform} className="mt-0.5" />
-              <span className="min-w-0">
-                <span className="block font-medium">{a.name}</span>
-                <span className="block text-xs text-text-3">
-                  {PLATFORM_LABEL[a.platform]} · {CONNECTION_STATE[a.state].description}
-                  {a.days > 0 && ` ${a.days.toLocaleString("en-US")} day rows imported.`}
-                  {a.lastSuccessfulSyncAt && ` Last synced ${relativeTime(a.lastSuccessfulSyncAt.toISOString()).toLowerCase()}.`}
-                </span>
-                {a.error && <span className="mt-1 block text-xs text-critical-ink">{a.error}</span>}
-              </span>
-            </span>
-            <span className="flex flex-col items-end gap-1">
-              <StateBadge state={a.state} />
-              {a.state === "needs_attention" && a.connectionStatus === "NEEDS_REAUTH" && a.connectSlug ? (
-                <a href={connectHref(a.connectSlug)} className="text-xs font-medium text-brand-text hover:underline">Reconnect</a>
-              ) : (a.state === "needs_attention" || a.state === "connecting") && (
-                // The existing per-account refresh: starts the import now if it hasn't started on its own.
-                <RefreshAccountButton accountId={a.id} />
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {!compact && shouldPoll(client.syncState) && (
-        <p className="text-xs text-text-3" role="status" aria-live="polite">
-          This page updates on its own. You can leave it; the import keeps going.
-        </p>
-      )}
-      {!compact && shouldPoll(client.syncState) && <AutoRefresh />}
-      {!compact && failing && (
-        <p className="text-xs text-text-2">
-          If it keeps failing, check the login on <Link href="/integrations" className="text-brand-text hover:underline">Connections</Link>.
-        </p>
-      )}
-    </div>
-  );
-  if (compact) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">Data <StateBadge state={client.syncState} /></CardTitle>
-        </CardHeader>
-        <CardContent>{body}</CardContent>
-      </Card>
-    );
-  }
-  return (
-    <StepCard step="sync" title="First sync" description="Importing about 13 months of history. Usually a few minutes.">
-      {body}
-    </StepCard>
+        <p className="type-body text-text-2">About 13 months of history. Usually a few minutes.</p>
+        <AccountRows client={client} />
+        {polling && (
+          <p className="type-small text-text-2" role="status" aria-live="polite">This page updates on its own. You can leave it; the import keeps going.</p>
+        )}
+        {polling && <AutoRefresh />}
+        {failing && (
+          <p className="type-small text-text-2">If it keeps failing, check the login on <Link href="/integrations" className="text-brand-text underline">Connections</Link>.</p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
-// --- 5. Insight ---------------------------------------------------------------
-
-async function firstInsight(clientId: string): Promise<string | null> {
-  try {
-    const rep = await loadClientReport(clientId, {});
-    // The headline only: the same sentence the Report opens with.
-    return automaticSummary(rep).takeaway || null;
-  } catch {
-    return null;
-  }
+interface FirstLook {
+  insight: string | null;
+  status: { tone: StatusTone; label: string; issue: string | null } | null;
+  budget: { tone: StatusTone; sentence: string; detail: string } | null;
 }
 
-async function InsightStep({ client }: { client: OnboardingClient }) {
-  const insight = client.hasData ? await firstInsight(client.id) : null;
+/** The first performance headline, the client's status and its budget status: the same rules as the Report, Home and Budgets. */
+async function firstLook(client: OnboardingClient): Promise<FirstLook> {
+  const money = (m: number) => formatMoney(m, client.currency, { whole: true });
+  const [insight, pacing] = await Promise.all([
+    client.hasData
+      ? loadClientReport(client.id, {}).then((rep) => automaticSummary(rep).takeaway || null).catch(() => null)
+      : Promise.resolve(null),
+    loadPacing({ id: client.id }).then((p) => p[0] ?? null).catch(() => null),
+  ]);
+  if (!pacing) return { insight, status: null, budget: null };
+  const reasons = await portfolioResults({ id: client.id }, todayInTimeZone(pacing.client.timezone))
+    .then((r) => clientAttention([pacing], r))
+    .then((m) => m.get(client.id) ?? [])
+    .catch(() => null);
+  const s = reasons ? clientStatusFromPacing(pacing, reasons) : null;
+  const t = pacing.connectedTotal;
+  let budget: FirstLook["budget"] = null;
+  if (t) {
+    const b = clientBudgetStatus(t, false, money);
+    const sentence = budgetSentence(b, { budgetMinor: t.budgetMinor, spendMinor: t.actualToDateMinor, projectedVarianceMinor: t.phase === "ACTIVE" ? t.projectedVarianceMinor : null, neededDailyMinor: needsAdjustment(b.status) ? t.requiredDailyMinor : null }, money);
+    budget = { tone: b.tone, sentence, detail: b.detail };
+  }
+  return { insight, status: s && { tone: CLIENT_STATUS_TONE[s.status], label: CLIENT_STATUS_LABEL[s.status], issue: s.issue }, budget };
+}
+
+async function DiscoverStep({ client }: { client: OnboardingClient }) {
+  const { insight, status, budget } = await firstLook(client);
   const ai = aiConfigured();
   return (
-    <StepCard step="insight" title="First insight">
-      {insight ? (
-        <figure className="rounded-lg border border-border bg-surface-2/50 px-4 py-3">
-          <figcaption className="mb-1 text-xs font-medium text-text-3">Automatic summary for the report&apos;s default date range</figcaption>
-          <blockquote className="text-sm text-text">{insight}</blockquote>
-        </figure>
-      ) : (
-        <p className="text-sm text-text-2">
-          {client.hasData ? "The summary is ready on the Report." : "No spend or activity yet, so there's nothing to summarize."}
-        </p>
-      )}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Link href={`/clients/${client.id}`} className={buttonVariants()}>Open the report <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-        {!ai && <span className="text-xs text-text-3">AI insights are currently unavailable, so the report uses this automatic summary.</span>}
-      </div>
-    </StepCard>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          First look
+          {status && <StatusLabel tone={status.tone} variant="soft">{status.label}{status.issue ? `: ${status.issue}` : ""}</StatusLabel>}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {insight ? (
+          <figure className="rounded-lg border border-border bg-surface-2/50 px-4 py-3">
+            <figcaption className="mb-1 type-small font-medium text-text-2">Automatic summary{!ai && " (AI summaries are off)"}</figcaption>
+            <blockquote className="type-body text-text">{insight}</blockquote>
+          </figure>
+        ) : (
+          <p className="type-body text-text-2">{client.hasData ? "The summary is ready on the Report." : "No spend or activity yet, so there's nothing to summarize."}</p>
+        )}
+        {budget && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StatusSentence tone={budget.tone} sentence={budget.sentence} detail={budget.detail} />
+            <Link href={`/clients/${client.id}/budgets`} className="text-sm font-medium text-brand-text hover:underline">Budgets</Link>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/clients/${client.id}`} className={cn(buttonVariants(), "min-h-11 md:min-h-9")}>Open the report <ArrowRight className="h-4 w-4" aria-hidden /></Link>
+          <Link href={`/clients/${client.id}/share`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11 md:min-h-9")}>Share with the client</Link>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
-// --- 6. Report ----------------------------------------------------------------
-
-function ReportStep({ client }: { client: OnboardingClient }) {
-  return (
-    <StepCard step="report" title="Preview the client report" description="What your client sees when you share it.">
-      <div className="flex flex-wrap items-center gap-3">
-        <Link href={`/clients/${client.id}`} className={buttonVariants({ variant: "outline" })}>Preview {client.name}&apos;s report</Link>
-        <Link href={`/clients/${client.id}/share`} className={buttonVariants({ variant: "outline" })}>Share with the client</Link>
-      </div>
-    </StepCard>
-  );
-}
-
-// --- Optional next steps --------------------------------------------------------
+// --- Optional next steps: the rest of the setup checklist ------------------------
 
 async function NextSteps({ agencyId, client }: { agencyId: string; client: OnboardingClient }) {
   const { steps } = await setupChecklist(agencyId);
@@ -378,7 +389,7 @@ async function NextSteps({ agencyId, client }: { agencyId: string; client: Onboa
   const items = [
     // Skipped earlier: offered again here, never required.
     ...(client.hasBudget ? [] : [{ title: "Set a monthly budget", body: `Turns on pacing and alerts for ${client.name}.`, href: `/clients/${clientId}/budgets`, done: false }]),
-    { title: "Add your branding", body: "Your logo and color on the app and report emails.", href: "/settings", done: done("branding") },
+    { title: "Add your branding", body: "Your logo and color on client reports and emails.", href: "/settings", done: done("branding") },
     { title: "Invite your team", body: "Account managers and client logins.", href: "/settings/team", done: done("team") },
     { title: "Connect more sources", body: "Meta, Microsoft, Analytics, Search Console and calls.", href: "/integrations", done: false },
     { title: "Schedule a monthly report", body: "Email the report to the client every month.", href: `/clients/${clientId}/share`, done: done("share") },
@@ -387,17 +398,16 @@ async function NextSteps({ agencyId, client }: { agencyId: string; client: Onboa
     <Card>
       <CardHeader>
         <CardTitle>Next steps (optional)</CardTitle>
-        <CardDescription>Not needed for your first report.</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="grid gap-px sm:grid-cols-2">
           {items.map((i) => (
             <li key={i.title}>
-              <Link href={i.href} className="flex h-full gap-2.5 rounded-lg px-3 py-2.5 hover:bg-surface-2">
-                {i.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good-ink" aria-label="Done" /> : <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-text-3" aria-hidden />}
+              <Link href={i.href} className="row-link flex h-full min-h-11 gap-2.5 rounded-lg px-3 py-2.5">
+                {i.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good-ink" aria-label="Done" /> : <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-text-2" aria-hidden />}
                 <span className="min-w-0">
-                  <span className={cn("block text-sm font-medium", i.done && "text-text-3")}>{i.title}</span>
-                  <span className="block text-xs text-text-3">{i.body}</span>
+                  <span className={cn("block text-sm font-medium", i.done && "text-text-2")}>{i.title}</span>
+                  <span className="block type-small text-text-2">{i.body}</span>
                 </span>
               </Link>
             </li>

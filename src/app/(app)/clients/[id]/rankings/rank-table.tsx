@@ -6,9 +6,11 @@ import { bulkKeywordAction } from "./actions";
 import { useFormSubmit } from "@/components/use-form-submit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { useConfirm, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { Label, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { cn } from "@/components/ui/cn";
 import { Sparkline } from "@/components/kpi/sparkline";
 import { LocationPicker, type PickedLocation } from "@/components/rankings/location-picker";
 import { DEVICE_OPTIONS } from "@/lib/rankings";
@@ -72,11 +74,11 @@ function BulkBar({ clientId, ids, defaultLocation, onDone }: { clientId: string;
       <input type="hidden" name="op" defaultValue="" />
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">{ids.length} selected</span>
-        <Button type="button" size="sm" variant="outline" onClick={() => setMode(mode === "move" ? "" : "move")} aria-expanded={mode === "move"}>Change location or device…</Button>
-        <Button type="submit" size="sm" variant="outline" disabled={pending} onClick={submit("pause")}>Pause</Button>
-        <Button type="submit" size="sm" variant="outline" disabled={pending} onClick={submit("resume")}>Resume</Button>
-        <Button type="submit" size="sm" variant="outline" disabled={pending} onClick={submit("archive")}>Archive</Button>
-        <Button type="submit" size="sm" variant="ghost" disabled={pending} onClick={submit("delete", { title: `Delete ${ids.length} item${ids.length === 1 ? "" : "s"} and their rank history?`, message: "This can't be undone. Archive keeps the history.", confirmLabel: "Delete", tone: "destructive" })}>Delete</Button>
+        <Button type="button" size="sm" variant="outline" className="max-md:min-h-11" onClick={() => setMode(mode === "move" ? "" : "move")} aria-expanded={mode === "move"}>Change location or device…</Button>
+        <Button type="submit" size="sm" variant="outline" className="max-md:min-h-11" disabled={pending} onClick={submit("pause")}>Pause</Button>
+        <Button type="submit" size="sm" variant="outline" className="max-md:min-h-11" disabled={pending} onClick={submit("resume")}>Resume</Button>
+        <Button type="submit" size="sm" variant="outline" className="max-md:min-h-11" disabled={pending} onClick={submit("archive")}>Archive</Button>
+        <Button type="submit" size="sm" variant="ghost" className="max-md:min-h-11" disabled={pending} onClick={submit("delete", { title: `Delete ${ids.length} item${ids.length === 1 ? "" : "s"} and their rank history?`, message: "This can't be undone. Archive keeps the history.", confirmLabel: "Delete", tone: "destructive" })}>Delete</Button>
         {dialog}
         {state?.errors?.map((e) => <span key={e} className="text-xs text-critical-ink" role="alert">{e}</span>)}
       </div>
@@ -95,7 +97,7 @@ function BulkBar({ clientId, ids, defaultLocation, onDone }: { clientId: string;
               {DEVICE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </Select>
           </div>
-          <Button type="submit" size="sm" disabled={pending} onClick={submit("move")}>Apply to {ids.length}</Button>
+          <Button type="submit" size="sm" className="max-md:min-h-11" disabled={pending} onClick={submit("move")}>Apply to {ids.length}</Button>
           <p className="text-xs text-text-3 md:col-span-4">Creates new tracked items at the new location/device and archives the old ones; their history is kept.</p>
         </div>
       )}
@@ -139,6 +141,32 @@ function Rows({ rows, selected, toggle }: { rows: KeywordRankRow[]; selected: Se
   );
 }
 
+/** Phones: one compact row per item (keyword, where, position, 7-day change); the full table is one tap away. */
+function CompactRows({ rows, selected, toggle }: { rows: KeywordRankRow[]; selected: Set<string>; toggle: (id: string) => void }) {
+  return (
+    <ul className="divide-y divide-border rounded-md border border-border md:hidden" aria-label="Positions">
+      {rows.map((r) => (
+        <li key={r.keywordId} className={cn("flex items-center gap-1 py-1 pr-3", r.paused && "opacity-60")}>
+          <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+            <input type="checkbox" aria-label={`Select ${r.keyword} in ${r.locationName} on ${r.device}`} checked={selected.has(r.keywordId)} onChange={() => toggle(r.keywordId)} />
+          </label>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{r.keyword}{r.paused && <Badge variant="warning" className="ml-2">paused</Badge>}</p>
+            <p className="truncate text-xs text-text-3">{r.locationName} · <span className="capitalize">{r.device}</span>{!r.checkedOn && !r.paused && " · waiting for first check"}</p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-sm font-semibold tabular">
+              <span className="sr-only">Position </span>
+              {r.position ?? (r.checkedOn ? <span className="font-normal text-text-3">&gt;100</span> : "—")}
+            </p>
+            <p className="text-xs tabular"><span className="sr-only">7-day change </span><Change v={r.change7} /></p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Positions per tracked item (keyword × location × device) with a location
  * filter, a group-by-location view (one block per market) and bulk actions.
@@ -148,6 +176,7 @@ export function RankTable({ clientId, rows, archived, defaultLocation }: { clien
   const [group, setGroup] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
+  const [fullTable, setFullTable] = useState(false);
   const locations = useMemo(() => {
     const m = new Map<number, { name: string; n: number }>();
     for (const r of rows) m.set(r.locationCode, { name: r.locationName, n: (m.get(r.locationCode)?.n ?? 0) + 1 });
@@ -176,13 +205,26 @@ export function RankTable({ clientId, rows, archived, defaultLocation }: { clien
             {locations.map(([code, l]) => <option key={code} value={code}>{l.name} ({l.n})</option>)}
           </Select>
         </div>
-        <label className="flex h-9 items-center gap-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-9">
           <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group by location
         </label>
+        <Button type="button" variant="outline" className="ml-auto min-h-11 md:hidden" aria-pressed={fullTable} onClick={() => setFullTable((v) => !v)}>
+          {fullTable ? "Compact" : "Full table"}
+        </Button>
       </div>
       {notice && <p className="text-xs text-good-ink" role="status">{notice}</p>}
       {selected.size > 0 && <BulkBar clientId={clientId} ids={[...selected]} defaultLocation={defaultLocation} onDone={(m) => { setSelected(new Set()); setNotice(m); }} />}
-      <div>
+      {!fullTable && (
+        <div className="flex flex-col gap-3 md:hidden">
+          {groups.map((g) => (
+            <div key={g.code}>
+              {group && <p className="mb-1 text-sm"><span className="font-semibold">{g.name}</span> <span className="text-xs text-text-2">{g.rows.length} item{g.rows.length === 1 ? "" : "s"} · avg {avg(g.rows)}</span></p>}
+              <CompactRows rows={g.rows} selected={selected} toggle={toggle} />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={fullTable ? undefined : "max-md:hidden"}>
         <Table>
           <THead>
             <TR>
@@ -211,10 +253,9 @@ export function RankTable({ clientId, rows, archived, defaultLocation }: { clien
         </Table>
       </div>
       {archived.length > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-text-2">Archived ({archived.length}): replaced or put away, history kept</summary>
+        <Disclosure summary={`Archived (${archived.length})`} hint="history kept">
           <ArchivedList clientId={clientId} items={archived} />
-        </details>
+        </Disclosure>
       )}
     </div>
   );
@@ -248,7 +289,7 @@ function ArchivedList({ clientId, items }: { clientId: string; items: ArchivedIt
         ))}
       </ul>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" variant="outline" disabled={pending}>Restore selected</Button>
+        <Button type="submit" size="sm" variant="outline" className="max-md:min-h-11" disabled={pending}>Restore selected</Button>
         {state?.ok && <span className="text-xs text-good-ink" role="status">{state.ok}</span>}
         {state?.errors?.map((e) => <span key={e} className="text-xs text-critical-ink" role="alert">{e}</span>)}
       </div>
