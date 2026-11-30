@@ -20,8 +20,9 @@ import { cn } from "./cn";
  *   so a filtered view is never mistaken for everything.
  * - resetHref: optional link that clears the secondary filters, shown in the footer.
  * - formId: optional id of a form inside children; adds an Apply button (type=submit form=formId).
+ * - onReset: optional, for filters held in page state (they apply as they change): a Reset button that calls it.
  */
-export function FilterDrawer({ children, label = "Filters", title, activeCount = 0, resetHref, formId, className }: { children: ReactNode; label?: string; title?: string; activeCount?: number; resetHref?: string; formId?: string; className?: string }) {
+export function FilterDrawer({ children, label = "Filters", title, activeCount = 0, resetHref, formId, onReset, className }: { children: ReactNode; label?: string; title?: string; activeCount?: number; resetHref?: string; formId?: string; onReset?: () => void; className?: string }) {
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -66,6 +67,11 @@ export function FilterDrawer({ children, label = "Filters", title, activeCount =
                 <a href={resetHref} className={cn(buttonVariants({ variant: "ghost" }), "mr-auto min-h-11 md:min-h-9")}>
                   Reset
                 </a>
+              )}
+              {onReset && !resetHref && (
+                <button type="button" onClick={onReset} className={cn(buttonVariants({ variant: "ghost" }), "mr-auto min-h-11 md:min-h-9")}>
+                  Reset
+                </button>
               )}
               {formId ? (
                 <button type="submit" form={formId} className={cn(buttonVariants(), "min-h-11 md:min-h-9")}>

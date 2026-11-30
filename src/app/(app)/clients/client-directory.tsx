@@ -12,6 +12,7 @@ import type { PlatformKey } from "@/lib/platforms";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Select } from "@/components/ui/input";
 import { buttonVariants } from "@/components/ui/button";
+import { FilterDrawer } from "@/components/ui/filter-drawer";
 import { CLIENT_STATUS_LABEL, CLIENT_STATUS_RANK, CLIENT_STATUS_TONE, type ClientStatus } from "@/lib/client-status";
 import { parseDirectoryFilter, type BudgetFilter, type StatusFilter } from "@/lib/client-directory";
 import { PlatformIcons } from "@/components/platform-badge";
@@ -194,9 +195,15 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
             className="h-11 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-[15px] text-text placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-9 md:text-sm"
           />
         </label>
-        <Select value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)} aria-label="Budget" className="h-11 w-auto min-w-0 flex-1 sm:flex-none md:h-9">
-          {BUDGET_FILTERS.map((f) => <option key={f.key || "any"} value={f.key}>{f.label}</option>)}
-        </Select>
+        {/* Secondary filter in the shared drawer (status chips below are the main filter). */}
+        <FilterDrawer activeCount={budget ? 1 : 0} onReset={() => setBudget("")} className="max-sm:flex-1">
+          <label className="flex flex-col gap-1.5">
+            <span className="type-small font-medium text-text">Budget</span>
+            <Select value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)} className="h-11 md:h-9">
+              {BUDGET_FILTERS.map((f) => <option key={f.key || "any"} value={f.key}>{f.label}</option>)}
+            </Select>
+          </label>
+        </FilterDrawer>
         <div role="group" aria-label="Layout" className="inline-flex rounded-lg bg-track/50 p-0.5">
           {(["list", "grid"] as const).map((l) => {
             const Icon = l === "grid" ? LayoutGrid : List;
@@ -323,7 +330,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
               })}
             </ul>
           )}
-          <div className={cn("card-frame", fullTable ? "max-md:overflow-x-auto" : "overflow-hidden max-md:hidden")}>
+          <div className={cn("card-frame relative", fullTable ? "max-md:overflow-x-auto" : "overflow-hidden max-md:hidden")}>
           <table className={cn("w-full table-fixed text-sm", fullTable && "max-md:min-w-[860px]")}>
             <colgroup>
               <col />
@@ -371,10 +378,7 @@ export function ClientDirectory({ clients, initialLayout, initialFilter, actions
                     </td>
                     <td className={cn("py-3 pr-2 pl-3", !fullTable && "hidden md:table-cell")}>
                       <BudgetWords c={c} />
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <div className="flex-1"><PaceBar c={c} /></div>
-                        <span className="w-9 text-right text-xs text-text-3 tabular">{used === null ? "" : `${Math.round(used)}%`}</span>
-                      </div>
+                      <div className="mt-1.5" title={used === null ? undefined : `${Math.round(used)}% of the budget used`}><PaceBar c={c} /></div>
                     </td>
                     <td className={cn("py-3 pr-3", !fullTable && "hidden md:table-cell")}><RowChevron /></td>
                   </tr>

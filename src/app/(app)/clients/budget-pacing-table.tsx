@@ -20,6 +20,7 @@ import { PLAIN_BUDGET_LABEL, PLAIN_BUDGET_RANK, budgetSentence, needsAdjustment,
 import { BudgetOverviewPanel, ForecastBar, StatusSentence } from "@/components/budgets/budget-overview";
 import { BudgetFacts } from "@/components/budgets/budget-facts";
 import { StatusLabel } from "@/components/ui/status-label";
+import { FilterDrawer } from "@/components/ui/filter-drawer";
 
 const FILTER_LABEL: Record<PlatformKey, string> = { ...PLATFORM_LABEL, GOOGLE_LSA: "Google Local Services Ads" };
 const DOT: Record<SimpleTone, string> = { red: "bg-critical", amber: "bg-dot-watch", green: "bg-good", gray: "bg-transparent ring-1 ring-inset ring-text-3/60" };
@@ -209,17 +210,28 @@ export function BudgetPacingTable({
       {!single && (
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" placeholder="Search clients" value={q} onChange={(e) => setQ(e.target.value)} className="h-11 min-w-0 flex-1 max-sm:order-1 max-sm:basis-[calc(100%-3.25rem)] sm:h-9 sm:w-56 sm:flex-none" aria-label="Search clients" />
-        <Select value={platform} onChange={(e) => setPlatform(e.target.value as PlatformKey | "")} className="h-11 min-w-0 flex-1 basis-[40%] max-sm:order-3 sm:h-9 sm:w-56 sm:flex-none sm:basis-auto" aria-label="Platform">
-          <option value="">All Platforms</option>
-          {PLATFORMS.map((p) => <option key={p} value={p}>{FILTER_LABEL[p]}</option>)}
-        </Select>
-        {labels.length > 0 && (
-          <Select value={label} onChange={(e) => setLabel(e.target.value)} className="h-11 min-w-0 flex-1 basis-[40%] max-sm:order-3 sm:h-9 sm:w-44 sm:flex-none sm:basis-auto" aria-label="Label">
-            <option value="">All Labels</option>
-            {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            <option value="none">No label</option>
-          </Select>
-        )}
+        {/* Secondary filters in the shared drawer; search, month and export stay in view. */}
+        <FilterDrawer activeCount={(platform ? 1 : 0) + (label ? 1 : 0)} onReset={() => { setPlatform(""); setLabel(""); }} className="max-sm:order-3 max-sm:flex-1">
+          <div className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="type-small font-medium text-text">Platform</span>
+              <Select value={platform} onChange={(e) => setPlatform(e.target.value as PlatformKey | "")} className="h-11 md:h-9">
+                <option value="">All platforms</option>
+                {PLATFORMS.map((p) => <option key={p} value={p}>{FILTER_LABEL[p]}</option>)}
+              </Select>
+            </label>
+            {labels.length > 0 && (
+              <label className="flex flex-col gap-1.5">
+                <span className="type-small font-medium text-text">Label</span>
+                <Select value={label} onChange={(e) => setLabel(e.target.value)} className="h-11 md:h-9">
+                  <option value="">All labels</option>
+                  {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  <option value="none">No label</option>
+                </Select>
+              </label>
+            )}
+          </div>
+        </FilterDrawer>
         <Select
           value={month.key}
           onChange={(e) => startNav(() => router.push(`/budget-pacing?month=${e.target.value}`))}
