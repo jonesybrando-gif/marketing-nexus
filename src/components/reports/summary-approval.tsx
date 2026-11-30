@@ -17,8 +17,9 @@ export function SummaryApproval({ clientId, insightId, approved }: { clientId: s
       <input type="hidden" name="approve" value={approved ? "0" : "1"} />
       {approved ? (
         <>
-          <span className="flex items-center gap-1.5 font-medium text-good-ink"><CheckCircle2 className="h-4 w-4" aria-hidden /> Approved for client reports</span>
-          <Button type="submit" size="sm" variant="ghost" disabled={pending}>Withdraw</Button>
+          {/* The state itself is shown above the summary ("Approved for clients"). */}
+          <span className="flex items-center gap-1.5 text-text-2"><CheckCircle2 className="h-4 w-4 text-good-ink" aria-hidden /> Clients see this summary.</span>
+          <Button type="submit" size="sm" variant="ghost" disabled={pending}>Withdraw approval</Button>
         </>
       ) : (
         <>

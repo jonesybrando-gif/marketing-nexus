@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Pencil } from "lucide-react";
+import { ArrowRight, Pencil } from "lucide-react";
 import type { ClientReport } from "@/server/client-report";
 import { contextFromReport, resolveWidgets, scopeToPlatform } from "@/server/dashboards/data";
 import { linkedSources } from "@/server/dashboards/sources";
@@ -53,8 +53,9 @@ export function ReportViewSwitch({ view, hrefFor }: { view: ReportView; hrefFor:
  * removable section), then the report's sections (Advertising, Calls, SEO,
  * Website Traffic, Budgets…), each a grid of the shared widgets. Two views of
  * the same saved report:
- *  - Summary: the summary, 3 or 4 headline figures, and each section as one
- *    line that opens to its full charts and tables;
+ *  - Summary: 3 or 4 headline figures, the summary (What happened / What this
+ *    means / What's next, open), each section as one line that opens to its
+ *    full charts and tables, then View detailed report;
  *  - Detailed: every section open (as the report's saved layout says), with
  *    empty widgets folded into one line.
  * Staff who may edit the client get Edit report (a separate mode); everyone
@@ -123,22 +124,18 @@ export async function ClientReportTab({
 
   // Staff always see the summary (marked when it's hidden from the client); clients only when it's switched on for them.
   const showSummary = staff || rep.template.sections.executive;
+  // The summary's controls: in the report editor's Settings panel (reading view looks like what the client gets).
+  const summaryControls =
+    staff && canEdit && editing ? (
+      <>
+        {wantsAiSummary(rep) && <RegenerateSummaryButton clientId={clientId} params={params} />}
+        <ClientVisibilityToggle clientId={clientId} section="executive" visible={rep.template.sections.executive} label="Performance Summary" />
+      </>
+    ) : undefined;
   const summary = showSummary ? (
     // The anchor the Report tab's "Approve summary" step jumps to.
     <div id="report-summary" className="scroll-mt-28">
-      <AiSummarySection
-        title="Performance Summary"
-        marker={staff && !rep.template.sections.executive ? <HiddenFromClient /> : undefined}
-        actions={
-          // Reading view looks like what the client gets; summary controls appear in edit mode.
-          staff && canEdit && editing ? (
-            <>
-              {wantsAiSummary(rep) && <RegenerateSummaryButton clientId={clientId} params={params} />}
-              <ClientVisibilityToggle clientId={clientId} section="executive" visible={rep.template.sections.executive} label="Performance Summary" />
-            </>
-          ) : undefined
-        }
-      >
+      <AiSummarySection title="Performance Summary" marker={staff && !rep.template.sections.executive ? <HiddenFromClient /> : undefined}>
         <ExecutiveSummary rep={rep} copyable={staff} compact bare clientFacing={!staff} />
       </AiSummarySection>
     </div>
@@ -166,6 +163,7 @@ export async function ClientReportTab({
           doneHref={doneHref}
           saveAction={saveClientReportAction.bind(null, clientId)}
           summary={summary}
+          summaryControls={summaryControls}
           firstView={rep.client.reportFirstView === "summary" ? "summary" : "detailed"}
         />
       </div>
@@ -193,12 +191,13 @@ export async function ClientReportTab({
           </span>
         </div>
       )}
-      {summary}
+      {/* Summary: the key figures first, then what they mean (open by default), then the supporting sections. */}
       {headline.length > 0 && (
         <section aria-label="Key figures">
           <DashboardGrid widgets={headline} data={data} currency={currency} staff={staff} sparklines={false} />
         </section>
       )}
+      {summary}
       {afterSummary}
       {canEdit && layout.newlyAvailable.length > 0 && <NewSectionsNotice clientId={clientId} types={layout.newlyAvailable} />}
       {otherCurrency}
@@ -227,6 +226,11 @@ export async function ClientReportTab({
             );
           })}
         </div>
+      )}
+      {summaryView && viewHref && sections.length > 0 && (
+        <Link href={viewHref("detailed")} scroll={false} className={buttonVariants({ variant: "outline", className: "self-start max-md:min-h-11" })}>
+          View detailed report <ArrowRight className="h-4 w-4" aria-hidden />
+        </Link>
       )}
     </div>
   );

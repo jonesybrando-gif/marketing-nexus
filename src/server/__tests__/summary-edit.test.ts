@@ -17,6 +17,6 @@ describe("editing the executive summary", () => {
 
   it("puts the team's update under the takeaway in copies", () => {
     const text = summaryAsText({ takeaway: "Leads rose.", happened: "H.", meaning: "M.", recommendations: [], nextSteps: [], notes: "Office closed Nov 11." }, "Head");
-    expect(text).toBe("Head\n\nLeads rose.\n\nUpdates from our team\nOffice closed Nov 11.\n\nWhat happened?\nH.\n\nWhat does this mean?\nM.");
+    expect(text).toBe("Head\n\nLeads rose.\n\nUpdates from our team\nOffice closed Nov 11.\n\nWhat happened\nH.\n\nWhat this means\nM.");
   });
 });

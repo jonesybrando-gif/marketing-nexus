@@ -7,6 +7,7 @@ import type { DashboardWidget } from "@/lib/dashboards/types";
 import type { DashboardData } from "@/lib/dashboards/widget-data";
 import { GRID_COLS } from "@/lib/dashboards/parse";
 import { moveWidget, resizeWidget, sortByPosition } from "@/lib/dashboards/layout";
+import { applyWidgetSettings } from "@/lib/dashboards/editor";
 import { KIND_LABEL, widgetTitle } from "@/lib/dashboards/describe";
 import { cn } from "@/components/ui/cn";
 import { WidgetView, type AdSlots } from "./widget-view";
@@ -38,6 +39,8 @@ export function EditableGrid({
   clientId,
   linked,
   minRows = 3,
+  settingsId,
+  onSettings,
 }: {
   widgets: DashboardWidget[];
   onChange: (next: DashboardWidget[]) => void;
@@ -51,8 +54,17 @@ export function EditableGrid({
   linked: MetricSource[];
   /** Empty rows kept below the last widget, room to drag into. */
   minRows?: number;
+  /**
+   * The editor's Settings panel: when given, a widget's Settings button selects it
+   * (the parent shows its settings beside the grid) instead of opening a popover here.
+   */
+  settingsId?: string | null;
+  onSettings?: (id: string | null) => void;
 }) {
-  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const [localSettings, setLocalSettings] = useState<string | null>(null);
+  const external = !!onSettings;
+  const settingsFor = external ? settingsId ?? null : localSettings;
+  const setSettingsFor = (id: string | null) => (onSettings ? onSettings(id) : setLocalSettings(id));
   const [drag, setDrag] = useState<Drag | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -73,7 +85,7 @@ export function EditableGrid({
     if (!orig) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setSettingsFor(null);
+    if (!external) setSettingsFor(null);
     setDrag({ id, mode, px: e.clientX, py: e.clientY, base: widgets, orig });
   };
   const onPointerMove = (e: ReactPointerEvent) => {
@@ -101,13 +113,10 @@ export function EditableGrid({
   };
 
   const applySettings = (w: DashboardWidget) => {
-    const before = widgets.find((x) => x.id === w.id);
-    let next = widgets.map((x) => (x.id === w.id ? w : x));
-    if (before && (before.w !== w.w || before.h !== w.h || before.x !== w.x)) next = resizeWidget(moveWidget(next, w.id, w.x, w.y), w.id, w.w, w.h);
-    onChange(next);
+    const r = applyWidgetSettings(widgets, w);
+    onChange(r.widgets);
     setSettingsFor(null);
-    const same = before && before.kind === w.kind && (before.metrics ?? []).join() === (w.metrics ?? []).join() && (before.dimension ?? "") === (w.dimension ?? "") && (before.range ?? "") === (w.range ?? "");
-    if (!same) onWidgetChanged(w);
+    if (r.changed) onWidgetChanged(w);
   };
   const remove = (id: string) => {
     onChange(widgets.filter((w) => w.id !== id));
@@ -130,17 +139,17 @@ export function EditableGrid({
         {ordered.map((w) => {
           const title = widgetTitle(w) || KIND_LABEL[w.kind];
           return (
-            <div key={w.id} id={`widget-${w.id}`} className={cn("relative rounded-xl border border-border bg-surface", w.kind === "text" && "border-dashed")}>
+            <div key={w.id} id={`widget-${w.id}`} className={cn("relative rounded-xl border border-border bg-surface", w.kind === "text" && "border-dashed", external && settingsFor === w.id && "ring-2 ring-focus-ring")}>
               <div className="flex items-center gap-1 border-b border-border py-1 pr-1 pl-3">
                 <p className="min-w-0 flex-1 truncate text-sm font-medium">{title}</p>
-                <button type="button" className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-text-2 hover:bg-surface-2 hover:text-text" aria-label={`Settings for ${title}`} aria-expanded={settingsFor === w.id} onClick={() => setSettingsFor(settingsFor === w.id ? null : w.id)}>
+                <button type="button" className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-text-2 hover:bg-surface-2 hover:text-text" aria-label={`Settings for ${title}`} aria-expanded={external ? undefined : settingsFor === w.id} aria-pressed={external ? settingsFor === w.id : undefined} onClick={() => setSettingsFor(settingsFor === w.id ? null : w.id)}>
                   <Settings2 className="h-4 w-4" aria-hidden />
                 </button>
                 <button type="button" className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-text-2 hover:bg-critical-bg hover:text-critical-ink" aria-label={`Remove ${title}`} onClick={() => remove(w.id)}>
                   <X className="h-4 w-4" aria-hidden />
                 </button>
               </div>
-              {settingsFor === w.id && (
+              {!external && settingsFor === w.id && (
                 <div className="p-2">
                   <WidgetSettings widget={w} linked={clientId ? linked : undefined} onApply={applySettings} onRemove={() => remove(w.id)} onClose={() => setSettingsFor(null)} />
                 </div>
@@ -175,7 +184,7 @@ export function EditableGrid({
               className={cn("group absolute", active === w.id ? "z-20" : "z-0 transition-[left,top,width,height] duration-150", settingsFor === w.id && "z-30")}
               style={{ left: r.left, top: r.top, width: r.width, height: r.height } as CSSProperties}
             >
-              <div className={cn("relative h-full overflow-hidden rounded-xl ring-brand/50", w.kind === "text" && "border border-dashed border-border", active === w.id ? "opacity-90 ring-2 shadow-lg" : "group-hover:ring-1 group-focus-within:ring-1")}>
+              <div className={cn("relative h-full overflow-hidden rounded-xl ring-brand/50", w.kind === "text" && "border border-dashed border-border", active === w.id ? "opacity-90 ring-2 shadow-lg" : external && settingsFor === w.id ? "ring-2 ring-focus-ring" : "group-hover:ring-1 group-focus-within:ring-1")}>
                 <div className="pointer-events-none h-full overflow-hidden">
                   <WidgetView widget={w} data={data[w.id]} currency={currency} slots={slots} staff fill="always" />
                 </div>
@@ -190,7 +199,7 @@ export function EditableGrid({
                     <GripVertical className="h-3.5 w-3.5 shrink-0" aria-hidden />
                     <span className="truncate font-medium">{title}</span>
                   </button>
-                  <button type="button" className="cursor-pointer rounded p-1 text-text-2 hover:bg-surface-2 hover:text-text" aria-label={`Settings for ${title}`} aria-expanded={settingsFor === w.id} onClick={() => setSettingsFor(settingsFor === w.id ? null : w.id)}>
+                  <button type="button" className="cursor-pointer rounded p-1 text-text-2 hover:bg-surface-2 hover:text-text" aria-label={`Settings for ${title}`} aria-expanded={external ? undefined : settingsFor === w.id} aria-pressed={external ? settingsFor === w.id : undefined} onClick={() => setSettingsFor(settingsFor === w.id ? null : w.id)}>
                     <Settings2 className="h-3.5 w-3.5" aria-hidden />
                   </button>
                   <button type="button" className="cursor-pointer rounded p-1 text-text-2 hover:bg-critical-bg hover:text-critical-ink" aria-label={`Remove ${title}`} onClick={() => remove(w.id)}>
@@ -201,7 +210,7 @@ export function EditableGrid({
                   <span className="absolute right-1.5 bottom-1.5 h-2.5 w-2.5 border-r-2 border-b-2 border-text-3 group-hover:border-brand" />
                 </span>
               </div>
-              {settingsFor === w.id && (
+              {!external && settingsFor === w.id && (
                 <div className={cn("absolute top-9 z-30", r.left + 320 > width ? "right-0" : "left-0")}>
                   <WidgetSettings widget={w} linked={clientId ? linked : undefined} onApply={applySettings} onRemove={() => remove(w.id)} onClose={() => setSettingsFor(null)} />
                 </div>
