@@ -183,10 +183,12 @@ async function ClientOverview({ user, raw }: { user: SessionUser; raw: Record<st
         actions={
           <>
             {view === "issues" && user.role === "AGENCY_ADMIN" && <CheckNowButton />}
-            {view === "clients" && <Link href="/clients?view=performance" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-text hover:underline md:min-h-9">Compare performance</Link>}
-            <Suspense fallback={null}>
-              <OverviewBriefing user={user} />
-            </Suspense>
+            {/* The daily briefing opens from search (Ctrl+K) or /clients?briefing=1; no button on the page. */}
+            {raw.briefing === "1" && (
+              <Suspense fallback={null}>
+                <OverviewBriefing user={user} />
+              </Suspense>
+            )}
           </>
         }
       />
@@ -216,8 +218,9 @@ async function ClientOverview({ user, raw }: { user: SessionUser; raw: Record<st
           <Suspense fallback={null}>
             <OverviewReminders user={user} clientCount={clientCount} />
           </Suspense>
-          {clientCount > 0 && (
-            <Disclosure variant="card" headingLevel={2} summary="This month" hint={<span className="max-sm:hidden">Results, budget health and exports</span>}>
+          {/* Month figures, budget health and exports: from search (Ctrl+K) or /clients?month=1 only. */}
+          {clientCount > 0 && raw.month === "1" && (
+            <Disclosure variant="card" headingLevel={2} summary="This month" hint={<span className="max-sm:hidden">Results, budget health and exports</span>} defaultOpen>
               <Suspense fallback={<PageSkeleton tiles={4} cards={1} />}>
                 <ThisMonth user={user} />
               </Suspense>
