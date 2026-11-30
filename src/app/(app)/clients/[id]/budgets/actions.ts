@@ -89,7 +89,7 @@ export async function createBudget(clientId: string, _prev: FormState, form: For
     },
   });
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   return { ok: "Budget saved." };
 }
 
@@ -114,7 +114,7 @@ export async function reviseBudget(clientId: string, _prev: FormState, form: For
     data: { budgetId: budget.id, amountMinor: BigInt(amountMinor), effectiveDate: isoToDate(f.effectiveDate), note: f.note || null, createdById: user.id },
   });
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   return { ok: "Budget revised." };
 }
 
@@ -135,7 +135,7 @@ export async function deleteBudget(clientId: string, form: FormData): Promise<vo
     prisma.budget.delete({ where: { id: budget.id } }),
   ]);
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
 }
 
 /** Turns "Repeats every month" on or off for a whole-month budget. */

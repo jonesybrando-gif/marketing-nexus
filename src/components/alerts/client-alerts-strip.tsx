@@ -49,7 +49,7 @@ export async function ClientAlertsStrip({ clientId, user, criticalOnly = false }
           {critical.length > 1 && <span className="font-normal"> · +{critical.length - 1} more critical</span>}
         </span>
         <Link href={fix.href} className="font-medium text-brand-text hover:underline">{fix.label}</Link>
-        <Link href={`/insights?client=${clientId}`} className="text-text-2 hover:underline">All issues</Link>
+        <Link href={`/clients?view=issues&client=${clientId}`} className="text-text-2 hover:underline">All issues</Link>
       </section>
     );
   }
@@ -62,7 +62,7 @@ export async function ClientAlertsStrip({ clientId, user, criticalOnly = false }
             <h2 className="text-sm font-semibold">Open alerts ({alerts.length})</h2>
             <div className="flex items-center gap-2">
               <AcknowledgeButton alertIds={alerts.map((a) => a.id)} label={alerts.length === 1 ? "Acknowledge" : `Acknowledge all ${alerts.length}`} variant="ghost" />
-              <Link href={`/insights?client=${clientId}`} className="text-sm text-brand-text hover:underline">See all</Link>
+              <Link href={`/clients?view=issues&client=${clientId}`} className="text-sm text-brand-text hover:underline">See all</Link>
             </div>
           </div>
           <ul className="divide-y divide-border px-4 pb-1">
@@ -87,7 +87,7 @@ export async function ClientAlertsStrip({ clientId, user, criticalOnly = false }
               );
             })}
           </ul>
-          {issues.length > top.length && <p className="px-4 pb-3 text-xs text-text-3">+{issues.length - top.length} more — <Link href={`/insights?client=${clientId}`} className="text-brand-text hover:underline">see all</Link></p>}
+          {issues.length > top.length && <p className="px-4 pb-3 text-xs text-text-3">+{issues.length - top.length} more — <Link href={`/clients?view=issues&client=${clientId}`} className="text-brand-text hover:underline">see all</Link></p>}
         </>
       )}
       {muted.length > 0 && (

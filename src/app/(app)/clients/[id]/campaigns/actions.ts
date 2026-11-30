@@ -21,7 +21,7 @@ async function guarded(clientId: string, rangeQuery: string, fn: (agencyId: stri
     back(clientId, rangeQuery, "error", e.message);
   }
   revalidatePath(`/clients/${clientId}`, "layout");
-  revalidatePath("/dashboard");
+  revalidatePath("/clients");
   back(clientId, rangeQuery, "notice", notice);
 }
 

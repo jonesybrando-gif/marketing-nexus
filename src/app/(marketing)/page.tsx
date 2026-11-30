@@ -58,7 +58,7 @@ const STEPS = [
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  if (user) redirect(user.role === "CLIENT_USER" && user.clientId ? `/clients/${user.clientId}` : "/dashboard");
+  if (user) redirect(user.role === "CLIENT_USER" && user.clientId ? `/clients/${user.clientId}` : "/clients");
 
   return (
     <>

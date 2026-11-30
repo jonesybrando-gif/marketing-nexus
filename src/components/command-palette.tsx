@@ -21,25 +21,28 @@ export const OPEN_SEARCH_EVENT = "mn:open-search";
 
 /**
  * App-wide search and client switcher. Opens with Cmd-K / Ctrl-K (or "/"
- * outside text fields) and from the sidebar button; type to filter clients
- * and pages, arrow keys to move, Enter to open.
+ * outside text fields); type to filter clients and pages, arrow keys to move,
+ * Enter to open.
+ * - variant "icon": a search button (the phone top bar; the More sheet's Search opens it).
+ * - variant "shortcut": no visible control, keyboard only, from md up (the sidebar has no search field).
  */
-export function CommandPalette({ items, variant = "bar" }: { items: PaletteItem[]; variant?: "bar" | "icon" }) {
+export function CommandPalette({ items, variant = "shortcut" }: { items: PaletteItem[]; variant?: "icon" | "shortcut" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  /** Where focus was when the palette opened, for the keyboard-only variant. */
+  const returnTo = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
-  const [mac, setMac] = useState(true);
 
   useEffect(() => {
-    setMac(/Mac|iPhone|iPad/.test(navigator.platform));
+    // The layout renders one palette per breakpoint; only the one for this width answers.
+    const active = () => (variant === "shortcut" ? window.matchMedia("(min-width: 768px)").matches : !!trigger.current && trigger.current.offsetParent !== null);
     const onKey = (e: KeyboardEvent) => {
-      // The layout renders one palette per breakpoint; only the visible one answers shortcuts.
-      if (trigger.current && trigger.current.offsetParent === null) return;
+      if (!active()) return;
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
       if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
@@ -50,7 +53,7 @@ export function CommandPalette({ items, variant = "bar" }: { items: PaletteItem[
       }
     };
     const onOpen = () => {
-      if (trigger.current && trigger.current.offsetParent === null) return;
+      if (!active()) return;
       setOpen(true);
     };
     document.addEventListener("keydown", onKey);
@@ -59,10 +62,11 @@ export function CommandPalette({ items, variant = "bar" }: { items: PaletteItem[
       document.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
     };
-  }, []);
+  }, [variant]);
 
   useEffect(() => {
     if (open) {
+      returnTo.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
       setQ("");
       setActive(0);
       setTimeout(() => input.current?.focus(), 0);
@@ -96,7 +100,7 @@ export function CommandPalette({ items, variant = "bar" }: { items: PaletteItem[
 
   const close = () => {
     setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
+    (trigger.current ?? returnTo.current)?.focus({ preventScroll: true });
   };
   const go = (item: PaletteItem | undefined) => {
     if (!item) return;
@@ -117,18 +121,7 @@ export function CommandPalette({ items, variant = "bar" }: { items: PaletteItem[
         >
           <Search className="h-5 w-5" aria-hidden />
         </button>
-      ) : (
-        <button
-          ref={trigger}
-          type="button"
-          onClick={() => setOpen(true)}
-          className="flex h-10 w-full items-center gap-2 rounded-md border border-border bg-surface-2 px-3 text-sm text-text-3 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
-        >
-          <Search className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="flex-1 text-left">Search clients<span className="sr-only"> and pages</span>…</span>
-          <kbd aria-hidden className="hidden rounded border border-border bg-surface px-1.5 text-xs font-medium md:inline">{mac ? "⌘" : "Ctrl "}K</kbd>
-        </button>
-      )}
+      ) : null}
       {open && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
           <div role="dialog" aria-modal="true" aria-label="Search" className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">

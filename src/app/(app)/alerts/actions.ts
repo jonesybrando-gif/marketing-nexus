@@ -24,7 +24,7 @@ export async function acknowledgeAlert(alertId: string): Promise<void> {
 export async function acknowledgeAlerts(alertIds: string[]): Promise<void> {
   const { user, where } = await scope(alertIds);
   await prisma.alert.updateMany({ where: { ...where, status: "OPEN" }, data: { status: "ACKNOWLEDGED", acknowledgedAt: new Date(), acknowledgedById: user.id } });
-  revalidatePath("/insights");
+  revalidatePath("/clients");
   revalidatePath("/", "layout");
 }
 
@@ -33,13 +33,13 @@ export async function snoozeAlerts(alertIds: string[], days: number): Promise<vo
   if (![1, 3, 7].includes(days)) return;
   const { where } = await scope(alertIds);
   await prisma.alert.updateMany({ where: { ...where, status: { in: ["OPEN", "ACKNOWLEDGED"] } }, data: { snoozedUntil: new Date(Date.now() + days * 86_400_000) } });
-  revalidatePath("/insights");
+  revalidatePath("/clients");
 }
 
 export async function unsnoozeAlerts(alertIds: string[]): Promise<void> {
   const { where } = await scope(alertIds);
   await prisma.alert.updateMany({ where, data: { snoozedUntil: null } });
-  revalidatePath("/insights");
+  revalidatePath("/clients");
 }
 
 /**
@@ -54,7 +54,7 @@ export async function setAlertOwner(alertIds: string[], ownerId: string | null):
   const clientIds = [...new Set(rows.map((r) => r.clientId).filter((x): x is string => !!x))];
   if (!(await ownerAllowed(user, ownerId || null, clientIds))) throw new Error("That person can't own work for this client.");
   await prisma.alert.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { ownerId: ownerId || null } });
-  revalidatePath("/insights");
+  revalidatePath("/clients");
 }
 
 /** Action Center: an optional due date ("" clears it). Overdue alerts are flagged, nothing else happens. */
@@ -63,13 +63,13 @@ export async function setAlertDue(alertIds: string[], due: string): Promise<void
   if (!parsed.ok) throw new Error("Enter a valid date.");
   const { where } = await scope(alertIds);
   await prisma.alert.updateMany({ where: { ...where, status: { in: ["OPEN", "ACKNOWLEDGED"] } }, data: { dueAt: parsed.value ? isoToDate(parsed.value) : null } });
-  revalidatePath("/insights");
+  revalidatePath("/clients");
 }
 
 export async function checkAlertsNow(): Promise<string> {
   const admin = await requireAdmin();
   const r = await evaluateAgencyAlerts(admin.agencyId);
-  revalidatePath("/insights");
+  revalidatePath("/clients");
   revalidatePath("/", "layout");
   return `${r.created} new, ${r.refreshed} still open, ${r.resolved} resolved.`;
 }
@@ -90,7 +90,7 @@ export async function muteAlertType(clientId: string, type: string): Promise<voi
     await prisma.client.update({ where: { id: clientId }, data: { mutedAlertTypes: { set: [...c.mutedAlertTypes, type as AlertType] } } });
   }
   await prisma.alert.updateMany({ where: { clientId, agencyId: user.agencyId, type: type as AlertType, status: { in: ["OPEN", "ACKNOWLEDGED"] } }, data: { status: "RESOLVED", resolvedAt: new Date() } });
-  revalidatePath("/insights");
+  revalidatePath("/clients");
   revalidatePath(`/clients/${clientId}`);
   revalidatePath("/", "layout");
 }

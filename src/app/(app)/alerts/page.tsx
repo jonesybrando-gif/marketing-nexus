@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
+import { requireAgencyStaff } from "@/server/access";
+import { overviewRedirect } from "@/lib/app-nav";
 
-// Alerts now live in the Action Center (/insights). Old links (emails, Slack, bookmarks) keep working.
+// Alerts are Client Overview's Issues view (/clients?view=issues). Old links (emails, Slack, bookmarks) keep working.
 export default async function AlertsRedirect({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const sp = await searchParams;
-  const q = new URLSearchParams(Object.entries(sp).filter(([, v]) => v) as [string, string][]);
-  redirect(`/insights${q.size ? `?${q}` : ""}`);
+  await requireAgencyStaff();
+  redirect(overviewRedirect("/alerts", await searchParams));
 }

@@ -20,7 +20,7 @@ async function upsert(clientId: string, title: string, data: { ownerId?: string 
     create: { clientId, fingerprint, title: title.trim().slice(0, 300), status: "NEW", updatedById: userId, ...data },
     update: data,
   });
-  revalidatePath("/insights");
+  revalidatePath("/clients");
 }
 
 export async function setOpportunityOwner(clientId: string, title: string, ownerId: string | null): Promise<void> {

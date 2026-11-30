@@ -10,7 +10,6 @@ import { AiError } from "@/server/ai/assistant";
 export async function dismissSetupChecklist(): Promise<void> {
   const admin = await requireAdmin();
   await prisma.agency.update({ where: { id: admin.agencyId }, data: { setupChecklistDismissedAt: new Date() } });
-  revalidatePath("/dashboard");
   revalidatePath("/clients");
 }
 

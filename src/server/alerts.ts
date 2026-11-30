@@ -216,7 +216,7 @@ async function notify(agencyId: string, created: { id: string; c: AlertCandidate
     });
     if (u.emailAlerts) {
       const lines: AlertLine[] = mine.map((x) => ({ severity: x.c.severity, client: x.c.clientName, title: x.c.title, detail: x.c.detail }));
-      await sendEmail({ agencyId, to: u.email, kind: "alert", ...alertEmail(b, lines, appUrl("/insights")) });
+      await sendEmail({ agencyId, to: u.email, kind: "alert", ...alertEmail(b, lines, appUrl("/clients?view=issues")) });
       emails++;
     }
   }
@@ -224,7 +224,7 @@ async function notify(agencyId: string, created: { id: string; c: AlertCandidate
   const slack = await agencySlackWebhook(agencyId);
   if (slack) {
     const lines: AlertLine[] = created.map((x) => ({ severity: x.c.severity, client: x.c.clientName, title: x.c.title, detail: x.c.detail }));
-    const r = await postToSlack(slack, slackAlertText(b.name, lines, appUrl("/insights")));
+    const r = await postToSlack(slack, slackAlertText(b.name, lines, appUrl("/clients?view=issues")));
     if (!r.ok) console.error("[alerts] Slack delivery failed:", r.error);
   }
   return emails;
@@ -253,7 +253,7 @@ export async function sendDailySummaries(agencyId: string, now: Date = new Date(
     const mine = rows.filter((r) => userCanSee(u, r.clientId));
     if (!mine.length) continue;
     const { needAction, onTarget, staleOnTarget } = summaryLines(mine, muted, now);
-    await sendEmail({ agencyId, to: u.email, kind: "daily_summary", ...dailySummaryEmail(b, label, needAction, onTarget, appUrl("/dashboard"), staleOnTarget) });
+    await sendEmail({ agencyId, to: u.email, kind: "daily_summary", ...dailySummaryEmail(b, label, needAction, onTarget, appUrl("/clients"), staleOnTarget) });
     await prisma.user.update({ where: { id: u.id }, data: { lastDailySummaryAt: now } });
     sent++;
   }

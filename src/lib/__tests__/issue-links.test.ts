@@ -11,7 +11,7 @@ describe("issueHref: every issue goes to the client's own record", () => {
   it("maps every kind to a client-scoped destination, never the agency Budgets page", () => {
     for (const kind of ALL_KINDS) {
       const href = issueHref({ kind, clientId: "c1" });
-      expect(href.startsWith("/clients/c1") || href === "/insights?client=c1").toBe(true);
+      expect(href.startsWith("/clients/c1") || href === "/clients?view=issues&client=c1").toBe(true);
       expect(href).not.toMatch(/budget-pacing|^\/integrations/);
     }
   });
@@ -79,7 +79,7 @@ describe("alertIssue: each stored alert type to its record", () => {
   });
   it("no client, no issue; unknown types fall back to the client's alerts", () => {
     expect(alertIssue({ type: "SPEND_STOPPED", clientId: null })).toBeNull();
-    expect(issueHref(alertIssue({ ...base, type: "SOMETHING_NEW" })!)).toBe("/insights?client=c1");
+    expect(issueHref(alertIssue({ ...base, type: "SOMETHING_NEW" })!)).toBe("/clients?view=issues&client=c1");
   });
 });
 

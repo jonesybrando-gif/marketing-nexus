@@ -16,7 +16,7 @@ export default function NotFound() {
           The address may be mistyped, the page may have moved, or your account may not have access to it. If someone sent you this link, ask them to check it.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Link href="/dashboard" className={buttonVariants()}>Go to Home</Link>
+          <Link href="/clients" className={buttonVariants()}>Go to start page</Link>
           <Link href="/login" className={buttonVariants({ variant: "outline" })}>Sign in</Link>
         </div>
       </div>

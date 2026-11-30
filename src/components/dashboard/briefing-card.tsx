@@ -17,7 +17,17 @@ import type { BriefingView } from "@/server/briefing";
  * priorities; the steps, changes and budget risk are under Details.
  * When AI is off, a saved briefing still shows: only regenerating is unavailable.
  */
-export function BriefingCard({ initial, today, aiReady, clientLinks, admin = false }: { initial: BriefingView | null; today: string; aiReady: boolean; clientLinks: Record<string, string>; admin?: boolean }) {
+export function BriefingCard({ initial, today, aiReady, clientLinks, admin = false, variant = "card", onChange }: {
+  initial: BriefingView | null;
+  today: string;
+  aiReady: boolean;
+  clientLinks: Record<string, string>;
+  admin?: boolean;
+  /** "card": its own framed section with a heading (default). "drawer": inside BriefingDrawer, whose title is the heading. */
+  variant?: "card" | "drawer";
+  /** Told about a newly written briefing, so a drawer that closes and reopens shows it. */
+  onChange?: (b: BriefingView) => void;
+}) {
   const [b, setB] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -26,7 +36,10 @@ export function BriefingCard({ initial, today, aiReady, clientLinks, admin = fal
     start(async () => {
       setError(null);
       const r = await briefMeAction();
-      if (r?.briefing) setB(r.briefing);
+      if (r?.briefing) {
+        setB(r.briefing);
+        onChange?.(r.briefing);
+      }
       else setError(r?.error ?? "Couldn't write the briefing.");
     });
   const priorities = b?.briefing.priorities ?? [];
@@ -39,10 +52,10 @@ export function BriefingCard({ initial, today, aiReady, clientLinks, admin = fal
   );
 
   return (
-    <section aria-labelledby="briefing" className="card-frame card-pad" aria-busy={pending || undefined}>
+    <section aria-labelledby={variant === "card" ? "briefing" : undefined} aria-label={variant === "drawer" ? "Daily briefing" : undefined} className={variant === "card" ? "card-frame card-pad" : undefined} aria-busy={pending || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="briefing" className="flex items-center gap-1.5 type-section-title font-semibold"><Sparkles className="h-4 w-4 text-ai" aria-hidden /> Daily briefing</h2>
+          {variant === "card" && <h2 id="briefing" className="flex items-center gap-1.5 type-section-title font-semibold"><Sparkles className="h-4 w-4 text-ai" aria-hidden /> Daily briefing</h2>}
           <p className="type-small text-text-3">
             {b ? <>Written {relativeTime(b.createdAt).toLowerCase()}{stale ? " (not today)" : ""} · internal only{!aiReady && " · can't regenerate now"}</> : "A short AI summary of today's priorities."}
           </p>

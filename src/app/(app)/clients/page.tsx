@@ -23,7 +23,14 @@ import { ClientDirectory, type DirectoryClient } from "./client-directory";
 import { CLIENTS_VIEW_COOKIE, parseLayout } from "@/lib/client-directory";
 import type { SessionUser } from "@/lib/access";
 import { loadPacing } from "@/server/pacing-service";
-import { openAlertsByClient } from "@/server/alerts";
+import { openAlertIssueCount, openAlertsByClient } from "@/server/alerts";
+import { aiConfigured } from "@/server/ai/assistant";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoTip } from "@/components/ui/info-tip";
+import { CheckNowButton } from "../alerts/buttons";
+import { loadOpportunities } from "../insights/opportunities";
+import { IssuesView, type IssuesSp } from "./issues-view";
+import { OverviewBriefing, OverviewReminders, ThisMonth } from "./overview-home";
 import { clientAttention, portfolioResults } from "@/server/portfolio";
 import { attentionTier, type AttentionReason } from "@/lib/portfolio";
 import { clientStatusFromPacing } from "@/lib/client-status";
@@ -33,7 +40,7 @@ import { isAccountDisconnected } from "@/lib/account-health";
 import { openAlertsForIssues, sourceSignals, type SourceSignals } from "@/server/client-issues";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Clients" };
+export const metadata = { title: "Client Overview" };
 
 const PRESETS: RangePreset[] = ["mtd", "last_month", "last_7", "last_30", "last_90", "custom"];
 type View = "performance" | "combined" | "manage" | "removed";
@@ -44,7 +51,10 @@ const VIEWS: { key: Exclude<View, "removed" | "combined">; label: string }[] = [
 ];
 
 /**
- * /clients is the client directory: find a client and open its dashboard.
+ * /clients is Client Overview, the landing page for agency staff (Nov 30 nav
+ * brief): the client directory (default), Issues (?view=issues, the former
+ * Action Center alert inbox) and Suggestions (?view=suggestions, Suggested
+ * Improvements), plus Home's daily briefing, month figures and reminders.
  * The agency-wide Performance table and Manage (labels, adding and removing
  * clients) stay at ?view=performance and ?view=manage (search / Cmd-K).
  * Budget Pacing moved to /budget-pacing; old ?view=budgets links redirect.
@@ -54,7 +64,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const raw = await searchParams;
   const admin = user.role === "AGENCY_ADMIN";
   if (raw.view === "budgets") redirect(raw.month ? `/budget-pacing?month=${encodeURIComponent(raw.month)}` : "/budget-pacing");
-  if (!raw.view) return <Directory user={user} openNew={raw.new === "1"} query={{ q: raw.q, filter: raw.filter, sort: raw.sort }} />;
+  if (!raw.view || OVERVIEW_VIEWS.includes(raw.view)) return <ClientOverview user={user} raw={raw} />;
   const view: View = raw.view === "removed" && admin ? "removed" : raw.view === "manage" || raw.view === "combined" ? raw.view : "performance";
   const dated = view === "performance" || view === "combined";
   // Only the Performance views use a date range; the others keep their own query untouched.
@@ -126,6 +136,110 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   );
 }
 
+const OVERVIEW_VIEWS = ["issues", "suggestions", "opportunities"];
+type OverviewView = "clients" | "issues" | "suggestions";
+/** Action Center filters that carry over between Issues and Suggestions (as they did between its two views). */
+const SHARED_FILTERS = ["client", "label", "owner", "due"] as const;
+
+/**
+ * Client Overview: one page for Clients, Home and the Action Center. A view
+ * switch (Clients | Issues | Suggestions, in the URL as ?view=) and, in the
+ * header, the daily briefing. The Issues count is the one the sidebar shows:
+ * unresolved issues needing attention (open, not snoozed or muted, grouped by cause).
+ */
+async function ClientOverview({ user, raw }: { user: SessionUser; raw: Record<string, string | undefined> }) {
+  const view: OverviewView = raw.view === "issues" ? "issues" : raw.view === "suggestions" || raw.view === "opportunities" ? "suggestions" : "clients";
+  const visible = visibleClientsWhere(user);
+  const ai = aiConfigured();
+  const [clientCount, issueCount, suggestionCount] = await Promise.all([
+    prisma.client.count({ where: visible }),
+    openAlertIssueCount(user.agencyId, user.id).then((r) => r.issues).catch(() => 0),
+    // Open suggestions, shown only when AI is set up (as the Action Center did).
+    ai ? openSuggestionCount(user).catch(() => 0) : Promise.resolve(0),
+  ]);
+  const carried = new URLSearchParams();
+  if (view !== "clients") for (const k of SHARED_FILTERS) if (raw[k]) carried.set(k, raw[k]!);
+  const viewHref = (v: OverviewView) => (v === "clients" ? "/clients" : `/clients?view=${v}${carried.size ? `&${carried}` : ""}`);
+  const views: { key: OverviewView; label: string; count?: number; srCount?: string }[] = [
+    { key: "clients", label: "Clients" },
+    { key: "issues", label: "Issues", count: issueCount, srCount: `${issueCount} unresolved issue${issueCount === 1 ? "" : "s"}` },
+    { key: "suggestions", label: "Suggestions", count: suggestionCount || undefined, srCount: `${suggestionCount} open suggestion${suggestionCount === 1 ? "" : "s"}` },
+  ];
+  const sub =
+    view === "issues" ? "Alerts across your clients"
+    : view === "suggestions" ? "Suggested improvements from AI reviews"
+    : `${clientCount} client${clientCount === 1 ? "" : "s"}`;
+  return (
+    <div className="mx-auto flex max-w-[1400px] flex-col gap-5">
+      <PageHeader
+        className="mb-0"
+        title="Client Overview"
+        meta={
+          <span className="inline-flex items-center gap-1">
+            {user.role === "ACCOUNT_MANAGER" && view !== "clients" ? `Your clients · ${sub.charAt(0).toLowerCase()}${sub.slice(1)}` : sub}
+            {view !== "clients" && <InfoTip label="About issues and suggestions" text="Alerts come from rules checked after every hourly sync and close on their own when the problem clears. Suggested improvements come from each client's AI review. Each item has an owner and can have a due date." />}
+          </span>
+        }
+        actions={
+          <>
+            {view === "issues" && user.role === "AGENCY_ADMIN" && <CheckNowButton />}
+            {view === "clients" && <Link href="/clients?view=performance" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-text hover:underline md:min-h-9">Compare performance</Link>}
+            <Suspense fallback={null}>
+              <OverviewBriefing user={user} />
+            </Suspense>
+          </>
+        }
+      />
+      <nav aria-label="Client Overview views" className="inline-flex max-w-full self-start overflow-x-auto rounded-lg bg-track/50 p-0.5">
+        {views.map((v) => (
+          <Link
+            key={v.key}
+            href={viewHref(v.key)}
+            aria-current={view === v.key ? "page" : undefined}
+            className={cn(
+              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3.5 text-[13px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:min-h-8",
+              view === v.key ? "bg-surface font-semibold text-text shadow-sm" : "font-medium text-text-2 hover:text-text",
+            )}
+          >
+            {v.label}
+            {v.count ? (
+              <span className={cn("tabular", v.key === "issues" ? "font-semibold text-text-2" : "font-normal text-text-3")}>
+                <span aria-hidden>{v.count > 99 ? "99+" : v.count}</span>
+                <span className="sr-only">, {v.srCount}</span>
+              </span>
+            ) : null}
+          </Link>
+        ))}
+      </nav>
+      {view === "clients" ? (
+        <>
+          <Suspense fallback={null}>
+            <OverviewReminders user={user} clientCount={clientCount} />
+          </Suspense>
+          {clientCount > 0 && (
+            <Disclosure variant="card" headingLevel={2} summary="This month" hint={<span className="max-sm:hidden">Results, budget health and exports</span>}>
+              <Suspense fallback={<PageSkeleton tiles={4} cards={1} />}>
+                <ThisMonth user={user} />
+              </Suspense>
+            </Disclosure>
+          )}
+          <Directory user={user} openNew={raw.new === "1"} query={{ q: raw.q, filter: raw.filter, sort: raw.sort }} />
+        </>
+      ) : (
+        <IssuesView user={user} sp={{ ...(raw as IssuesSp), view }} view={view === "suggestions" ? "opportunities" : "issues"} />
+      )}
+    </div>
+  );
+}
+
+/** Open suggestions across the clients this person sees (the count the Action Center showed on Suggested Improvements). */
+async function openSuggestionCount(user: SessionUser): Promise<number> {
+  const now = new Date();
+  const clients = await prisma.client.findMany({ where: visibleClientsWhere(user), select: { id: true, name: true, primaryManagerId: true, timezone: true } });
+  const opp = await loadOpportunities(clients.map((c) => ({ id: c.id, name: c.name, primaryManagerId: c.primaryManagerId, today: todayInTimeZone(c.timezone, now) })));
+  return opp.items.filter((o) => o.workflow === "open").length;
+}
+
 /** The directory: every client the user can see, A–Z, with its status and what needs fixing. */
 async function Directory({ user, openNew, query }: { user: SessionUser; openNew: boolean; query: Record<string, string | undefined> }) {
   const admin = user.role === "AGENCY_ADMIN";
@@ -187,13 +301,7 @@ async function Directory({ user, openNew, query }: { user: SessionUser; openNew:
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   return (
-    <div className="mx-auto flex max-w-[1400px] flex-col gap-5">
-      <PageHeader
-        className="mb-0"
-        title="Clients"
-        meta={<span>{clients.length} client{clients.length === 1 ? "" : "s"}</span>}
-        actions={<Link href="/clients?view=performance" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline md:min-h-9">Compare performance</Link>}
-      />
+    <div className="flex flex-col gap-5">
       <ClientDirectory
         clients={rows}
         initialLayout={parseLayout(jar.get(CLIENTS_VIEW_COOKIE)?.value)}

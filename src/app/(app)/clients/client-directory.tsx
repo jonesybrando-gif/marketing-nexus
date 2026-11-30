@@ -10,7 +10,7 @@ import { CLIENTS_VIEW_COOKIE, type DirectoryLayout, type StatusFilter } from "@/
 import type { PlatformKey } from "@/lib/platforms";
 import { StatusLabel } from "@/components/ui/status-label";
 import { CLIENT_STATUS_LABEL, CLIENT_STATUS_RANK, CLIENT_STATUS_TONE, type ClientStatus } from "@/lib/client-status";
-import { directorySearch, hasDirectoryState, lastStateKey, parseDirectoryQuery, type DirectorySort, type DirectorySortKey } from "@/lib/list-context";
+import { directorySearch, effectiveSort, hasDirectoryState, lastStateKey, parseDirectoryQuery, type DirectorySort, type DirectorySortKey } from "@/lib/list-context";
 import { useScrollMemory } from "@/components/list-context";
 import { PlatformIcons } from "@/components/platform-badge";
 import { RowChevron } from "@/components/ui/table";
@@ -118,6 +118,9 @@ export function ClientDirectory({ clients, initialLayout, initialQuery, actions 
   const [q, setQ] = useState(initial.q);
   const [filter, setFilter] = useState<StatusFilter>(initial.status);
   const [sort, setSort] = useState<DirectorySort>(initial.sort);
+  // Needs attention lists the most urgent clients first (it replaces Home's Today's priorities),
+  // until someone picks a sort themselves.
+  const [sortChosen, setSortChosen] = useState(!!initialQuery.sort);
   const [layout, setLayout] = useState<DirectoryLayout>(initialLayout);
   // Ready once any remembered state has been applied, so the scroll is restored for the right list.
   const [ready, setReady] = useState(false);
@@ -130,6 +133,7 @@ export function ClientDirectory({ clients, initialLayout, initialQuery, actions 
       setQ(s.q);
       setFilter(s.status);
       setSort(s.sort);
+      setSortChosen(new URLSearchParams(search).has("sort"));
     };
     if (hasDirectoryState(window.location.search)) apply(window.location.search);
     else {
@@ -159,31 +163,36 @@ export function ClientDirectory({ clients, initialLayout, initialQuery, actions 
   }, [ready, q, filter, sort, search, pathname]);
   useScrollMemory(pathname, search, ready);
 
+  const effSort = effectiveSort(filter, sort, sortChosen);
   const counts = useMemo(() => Object.fromEntries(STATUS_FILTERS.map((f) => [f.key, clients.filter(f.test).length])) as Record<StatusFilter, number>, [clients]);
   const shown = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase();
     const test = (STATUS_FILTERS.find((f) => f.key === filter) ?? STATUS_FILTERS[0]).test;
     const list = clients.filter((c) => test(c) && (!needle || c.name.toLocaleLowerCase().includes(needle)));
     const val = (c: DirectoryClient): number | string =>
-      sort.key === "name" ? c.name.toLocaleLowerCase() : CLIENT_STATUS_RANK[c.status] * 10000 + (c.attentionTier === "critical" ? 2000 : c.attentionTier === "watch" ? 1000 : 0) + c.issues.length;
+      effSort.key === "name" ? c.name.toLocaleLowerCase() : CLIENT_STATUS_RANK[c.status] * 10000 + (c.attentionTier === "critical" ? 2000 : c.attentionTier === "watch" ? 1000 : 0) + c.issues.length;
     return [...list].sort((a, b) => {
       const x = val(a), y = val(b);
       const r = typeof x === "string" ? x.localeCompare(y as string) : (x as number) - (y as number);
-      return (sort.desc ? -r : r) || a.name.localeCompare(b.name);
+      return (effSort.desc ? -r : r) || a.name.localeCompare(b.name);
     });
-  }, [clients, q, filter, sort]);
+  }, [clients, q, filter, effSort.key, effSort.desc]);
 
   const choose = (l: DirectoryLayout) => {
     setLayout(l);
     document.cookie = `${CLIENTS_VIEW_COOKIE}=${l}; path=/; max-age=31536000; samesite=lax`;
   };
-  const sortBy = (key: DirectorySortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "name" }));
+  const sortBy = (key: DirectorySortKey) => {
+    const s = effSort;
+    setSortChosen(true);
+    setSort(s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "name" });
+  };
 
   const SortHead = ({ k, children, className }: { k: DirectorySortKey; children: React.ReactNode; className?: string }) => (
-    <th scope="col" aria-sort={sort.key === k ? (sort.desc ? "descending" : "ascending") : undefined} className={cn("px-3 py-2.5 font-semibold", className)}>
+    <th scope="col" aria-sort={effSort.key === k ? (effSort.desc ? "descending" : "ascending") : undefined} className={cn("px-3 py-2.5 font-semibold", className)}>
       <button type="button" onClick={() => sortBy(k)} className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-sm hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
         {children}
-        {sort.key === k && (sort.desc ? <ArrowDown className="h-3 w-3" aria-hidden /> : <ArrowUp className="h-3 w-3" aria-hidden />)}
+        {effSort.key === k && (effSort.desc ? <ArrowDown className="h-3 w-3" aria-hidden /> : <ArrowUp className="h-3 w-3" aria-hidden />)}
       </button>
     </th>
   );
