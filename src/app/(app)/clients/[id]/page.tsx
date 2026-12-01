@@ -514,7 +514,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <>
           <div className="hidden md:block"><RangeControls preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
           <div className="md:hidden"><CompactRangeControls label={shortRangeLabel(range.from, range.to)} preset={preset} compare={compareMode} from={range.from} to={range.to} /></div>
-          <ExportButtons base={exportBase} query={view === "report" ? { ...sp, view: clientView } : sp} />
+          {/* Client logins download here. The staff preview shows the report only: staff download from Share report. */}
+          {!previewing && <ExportButtons base={exportBase} query={view === "report" ? { ...sp, view: clientView } : sp} />}
         </>
       }
     />
@@ -535,7 +536,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <WithReport report={loadFull()}>
             {(rep) => (
               <>
-                <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={base} query={sp} editHref={base} doneHref={base} view={clientView} viewHref={viewHref} />
+                <ClientReportTab rep={rep} staff={false} canEdit={false} editing={false} basePath={base} query={sp} editHref={base} doneHref={base} view={clientView} />
                 <ClientFacingDashboards dashboards={sharedReportDashboards(id)} rep={rep} staff={false} basePath={base} query={sp} view={clientView} />
               </>
             )}
