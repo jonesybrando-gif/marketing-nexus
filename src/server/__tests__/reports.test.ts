@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { loadClientReport } from "../client-report";
 import { clientDailyCsv } from "../exports";
-import { renderAgencyReportPdf, renderClientReportPdf } from "../pdf/reports";
+import { renderAgencyReportPdf } from "../pdf/reports";
+import { buildClientReportPdf } from "../pdf/client-report-pdf";
 import { loadPacing, summarize } from "../pacing-service";
 import { getClientTemplate, resetClientTemplate, saveTemplate } from "../report-templates";
 import { DEFAULT_TEMPLATE } from "@/lib/report-template";
@@ -45,7 +46,7 @@ describe.skipIf(!hasDb)("reports (database)", () => {
 
   it("renders a client PDF with branding, sections and safe text", async () => {
     const rep = await loadClientReport(clientId, { range: "last_30", compare: "previous_period" });
-    const pdf = await renderClientReportPdf(rep, brand, { internal: true, compress: false });
+    const pdf = await buildClientReportPdf(rep, brand, { view: "detailed", internal: true, compress: false });
     const text = pdf.toString("latin1");
     expect(text.startsWith("%PDF-")).toBe(true);
     // PDFKit writes text as hex glyph strings; check the document metadata and structure instead.
@@ -57,8 +58,8 @@ describe.skipIf(!hasDb)("reports (database)", () => {
   it("client-facing PDF omits internal recommendations", async () => {
     const rep = await loadClientReport(clientId, { range: "mtd" });
     const [internal, external] = await Promise.all([
-      renderClientReportPdf(rep, brand, { internal: true, compress: false }),
-      renderClientReportPdf(rep, brand, { internal: false, compress: false }),
+      buildClientReportPdf(rep, brand, { view: "detailed", internal: true, compress: false }),
+      buildClientReportPdf(rep, brand, { view: "detailed", internal: false, compress: false }),
     ]);
     expect(internal.length).toBeGreaterThan(external.length);
   });
@@ -101,12 +102,13 @@ describe.skipIf(!hasDb)("reports (database)", () => {
     expect((await getClientTemplate(agencyId, clientId)).template.title).toBe("Agency layout");
   });
 
-  it("leaves sections out of the PDF when the template turns them off", async () => {
+  it("the Summary PDF is shorter than the Detailed one", async () => {
     const rep = await loadClientReport(clientId, { range: "last_30", compare: "previous_period" });
-    const full = await renderClientReportPdf({ ...rep, template: { ...DEFAULT_TEMPLATE, summary: "A note for the client." } }, brand, { internal: false, compress: false });
-    const none = Object.fromEntries(Object.keys(DEFAULT_TEMPLATE.sections).map((k) => [k, false])) as typeof DEFAULT_TEMPLATE.sections;
-    const bare = await renderClientReportPdf({ ...rep, template: { ...DEFAULT_TEMPLATE, sections: none } }, brand, { internal: false, compress: false });
-    expect(bare.subarray(0, 5).toString()).toBe("%PDF-");
-    expect(bare.length).toBeLessThan(full.length / 2);
+    const [detailed, summary] = await Promise.all([
+      buildClientReportPdf(rep, brand, { view: "detailed", internal: false, compress: false }),
+      buildClientReportPdf(rep, brand, { view: "summary", internal: false, compress: false }),
+    ]);
+    expect(summary.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(summary.length).toBeLessThan(detailed.length);
   });
 });
