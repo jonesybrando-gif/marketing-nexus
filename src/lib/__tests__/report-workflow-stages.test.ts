@@ -98,6 +98,8 @@ describe("Reports page statuses", () => {
   it("maps the existing readiness one to one, apart from Delivered", () => {
     expect(reportsStatus(ready({ activeLinks: 0 }), none)).toBe("needs_setup");
     expect(reportsStatus(ready({ summaryApproved: false }), none)).toBe("needs_review");
+    // Review comes before sharing, as on the Report tab: unreviewed and unshared is Needs review.
+    expect(reportsStatus(ready({ summaryApproved: false, activeLinks: 0 }), none)).toBe("needs_review");
     expect(reportsStatus(ready({ dataFresh: false }), none)).toBe("needs_review");
     expect(reportsStatus(ready(), none)).toBe("ready");
     expect(reportsStatus(ready({ scheduled: true }), none)).toBe("scheduled");
@@ -120,7 +122,7 @@ describe("Reports page statuses", () => {
   });
 
   it("has the five filters in order and keeps old links working", () => {
-    expect(REPORTS_STATUS_ORDER.map((k) => REPORTS_STATUS_LABEL[k])).toEqual(["Needs setup", "Needs review", "Ready", "Scheduled", "Delivered"]);
+    expect(REPORTS_STATUS_ORDER.map((k) => REPORTS_STATUS_LABEL[k])).toEqual(["Needs review", "Not shared yet", "Ready", "Scheduled", "Delivered"]);
     expect(parseReportsFilter("not_set_up")).toBe("needs_setup");
     expect(parseReportsFilter("delivered")).toBe("delivered");
     expect(parseReportsFilter("nope")).toBeNull();

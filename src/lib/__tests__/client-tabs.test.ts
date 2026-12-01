@@ -5,7 +5,7 @@ const none = { gsc: false, rank: false };
 
 describe("client tabs", () => {
   it("lists the nine sections in the agreed order", () => {
-    expect(CLIENT_TABS.map((t) => t.label)).toEqual(["Report", "Advertising", "Google Analytics", "Google Search Console", "Keyword Rankings", "Site Audits", "Calls", "Budgets", "Insights"]);
+    expect(CLIENT_TABS.map((t) => t.label)).toEqual(["Report", "Advertising", "Google Analytics", "Google Search Console", "Keyword Rankings", "Site Audits", "Calls", "Budgets", "Insights", "Dashboards"]);
   });
 
   it("keeps every old ?tab= value working", () => {
@@ -41,7 +41,7 @@ describe("client tabs", () => {
   });
 
   it("highlights the owning tab for inner views", () => {
-    expect(tabOfView("dashboards")).toBe("report");
+    expect(tabOfView("dashboards")).toBe("dashboards");
     expect(tabOfView("settings")).toBeNull();
     expect(tabOfView("rankings")).toBe("rankings");
   });

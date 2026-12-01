@@ -121,7 +121,8 @@ describe("setup checklist order", () => {
 
 describe("share options", () => {
   it("has the four choices", () => {
-    expect(SHARE_OPTIONS).toEqual(["link", "email", "schedule", "portal"]);
+    expect(SHARE_OPTIONS).toEqual(["link", "email", "schedule", "portal", "download"]);
+    expect(shareOptionFrom("#download")).toBe("download");
   });
   it("keeps old anchors working", () => {
     expect(shareOptionFrom("#links")).toBe("link");

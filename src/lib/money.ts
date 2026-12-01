@@ -43,6 +43,8 @@ const compact = new Map<string, Intl.NumberFormat>();
 export function formatMoneyCompact(minor: number, currency = "USD"): string {
   // Intl's compact notation renders zero as "$0.0"
   if (minor === 0) return formatMoney(0, currency, { whole: true });
+  // Under 1,000 there's nothing to abbreviate, and Intl would print "$891.0": show whole units instead.
+  if (Math.abs(minor) < 100_000) return formatMoney(minor, currency, { whole: true });
   let f = compact.get(currency);
   if (!f) {
     f = new Intl.NumberFormat("en-US", { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 });

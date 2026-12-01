@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarClock, Link2, Mail, UserPlus } from "lucide-react";
+import { CalendarClock, Download, Link2, Mail, UserPlus } from "lucide-react";
 import { SHARE_OPTIONS, shareOptionFrom, type ShareOption } from "@/lib/share-options";
 import { cn } from "@/components/ui/cn";
 
@@ -10,10 +10,11 @@ const META: Record<ShareOption, { title: string; Icon: typeof Link2; hash: strin
   email: { title: "Send by email", Icon: Mail, hash: "email" },
   schedule: { title: "Schedule reports", Icon: CalendarClock, hash: "schedule" },
   portal: { title: "Invite to client portal", Icon: UserPlus, hash: "portal" },
+  download: { title: "Download", Icon: Download, hash: "download" },
 };
 
 /**
- * The four ways to share (brief section 22). Only the chosen option's fields
+ * The ways to share (brief section 22) and Download. Only the chosen option's fields
  * show. Old links (#links, #schedule, #portal) open their option, and the
  * choice is kept in the URL hash so it survives a refresh.
  */
@@ -34,7 +35,7 @@ export function ShareChooser({ status, panels, initial }: { status: Record<Share
   };
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-4" role="group" aria-label="How to share">
+      <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-5" role="group" aria-label="How to share">
         {SHARE_OPTIONS.map((o) => {
           const { title, Icon } = META[o];
           const on = chosen === o;

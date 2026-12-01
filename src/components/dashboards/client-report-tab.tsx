@@ -2,9 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, Pencil } from "lucide-react";
 import type { ClientReport } from "@/server/client-report";
-import { contextFromReport, resolveWidgets, scopeToPlatform } from "@/server/dashboards/data";
-import { linkedSources } from "@/server/dashboards/sources";
-import { loadClientReportLayout } from "@/server/dashboards/report";
+import { loadReportDocument } from "@/server/report-document";
 import { saveClientReportAction } from "@/server/dashboards/report-actions";
 import { wantsAiSummary } from "@/server/exec-summary";
 import { ExecutiveSummary } from "@/components/reports/executive-summary";
@@ -18,11 +16,6 @@ import { cn } from "@/components/ui/cn";
 import { DashboardGrid } from "./dashboard-grid";
 import { ReportEditor } from "./report-editor";
 import { NewSectionsNotice, ReportSectionView } from "./report-section-view";
-import { SECTION_TYPE, type SectionType } from "@/lib/dashboards/report-sections";
-import { headlineCandidates, pickHeadline, summarizeSection } from "@/lib/dashboards/report-summary";
-import type { DashboardWidget } from "@/lib/dashboards/types";
-import type { PlatformKey } from "@/lib/platforms";
-import { formatMoney } from "@/lib/money";
 import { REPORT_VIEW_LABEL, REPORT_VIEWS, type ReportView } from "@/lib/report-view";
 import { adSlots } from "./dashboard-section";
 
@@ -96,27 +89,10 @@ export async function ClientReportTab({
   showAccountFilter?: boolean;
 }) {
   const clientId = rep.client.id;
-  const linked = await linkedSources(clientId);
-  const platforms = [...new Set(rep.client.accounts.map((a) => a.platform as PlatformKey))];
-  const layout = await loadClientReportLayout(clientId, linked, platforms);
-  // Widgets of all-platform sections resolve in one pass (shared queries); each ad platform section
-  // (Google Ads, Meta Ads…) resolves against that platform's accounts only.
-  const base = contextFromReport(rep, linked, staff);
-  const platformOf = (type: SectionType) => SECTION_TYPE[type].platform;
-  const shown = layout.layout.sections;
-  const summaryView = view === "summary" && !editing;
-  const headCands = summaryView ? headlineCandidates(rep.template.kpis, linked, rep.client.accounts.length > 0) : [];
-  const shared = [...shown.filter((s) => !platformOf(s.type)).flatMap((s) => s.widgets), ...headCands];
-  const byPlatform = new Map<PlatformKey, DashboardWidget[]>();
-  for (const s of shown) {
-    const pl = platformOf(s.type);
-    if (pl) byPlatform.set(pl, [...(byPlatform.get(pl) ?? []), ...s.widgets]);
-  }
-  const parts = await Promise.all([
-    resolveWidgets(shared, base),
-    ...[...byPlatform].map(async ([pl, ws]) => resolveWidgets(ws, await scopeToPlatform(base, pl))),
-  ]);
-  const data = Object.assign({}, ...parts);
+  // The same document the PDF draws (src/server/report-document.ts): sections, headline figures and data.
+  const doc = await loadReportDocument(rep, { staff, view, editing });
+  const { layout, linked, platforms, data } = doc;
+  const summaryView = doc.view === "summary";
   const slotOpts = { rep, staff, basePath, query };
   const params = { range: query.range, compare: query.compare, from: query.from, to: query.to, accounts: query.accounts };
   const scope = rep.accountScope;
@@ -170,9 +146,8 @@ export async function ClientReportTab({
     );
   }
 
-  const headline = summaryView ? pickHeadline(headCands, data) : [];
-  const pacingLine = rep.pacing.total ? `Spent ${formatMoney(rep.pacing.total.actualToDateMinor, currency, { whole: true })} of ${formatMoney(rep.pacing.total.budgetMinor, currency, { whole: true })}` : undefined;
-  const sections = layout.layout.sections.filter((s) => s.widgets.length > 0);
+  const headline = doc.headline;
+  const sections = doc.sections;
   const hasToolbar = !!viewHref || (showAccountFilter && scope.all.length > 1) || canEdit || !!toolbar;
   return (
     <div className="flex flex-col gap-4">
@@ -209,22 +184,19 @@ export async function ClientReportTab({
         </Card>
       ) : (
         <div className={cn("flex flex-col", summaryView ? "gap-1" : "gap-5")}>
-          {sections.map((s) => {
-            const sum = summarizeSection(s.widgets, data, currency, s.type === "pacing" ? pacingLine : undefined);
-            return (
-              <ReportSectionView
-                key={s.id}
-                anchor={`section-${s.id}`}
-                storageKey={`${view}:${clientId}:${s.id}`}
-                title={s.title}
-                defaultCollapsed={summaryView || !!s.collapsed}
-                summary={sum.line}
-                empty={sum.empty ? sum.reason : undefined}
-              >
-                <DashboardGrid widgets={s.widgets} data={data} currency={currency} slots={adSlots(slotOpts, s.widgets, platformOf(s.type))} staff={staff} hideEmpty />
-              </ReportSectionView>
-            );
-          })}
+          {sections.map((s) => (
+            <ReportSectionView
+              key={s.id}
+              anchor={`section-${s.id}`}
+              storageKey={`${view}:${clientId}:${s.id}`}
+              title={s.title}
+              defaultCollapsed={summaryView || s.collapsed}
+              summary={s.line}
+              empty={s.empty ? s.reason : undefined}
+            >
+              <DashboardGrid widgets={s.widgets} data={data} currency={currency} slots={adSlots(slotOpts, s.widgets, s.platform)} staff={staff} hideEmpty />
+            </ReportSectionView>
+          ))}
         </div>
       )}
       {summaryView && viewHref && sections.length > 0 && (

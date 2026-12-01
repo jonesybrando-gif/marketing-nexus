@@ -10,6 +10,7 @@ import { PRESET_LABEL } from "@/lib/date-ranges";
 import { derive, type MetricTotals } from "@/lib/metrics";
 import { ALL_KPI_KEYS, dailyKpiValue, KPI_BY_KEY, kpiValues, untrackedKpis, type KpiKey, type KpiValue } from "@/lib/kpis";
 import { stillCounting, tracksValue } from "@/lib/results";
+import { campaignRows as sharedCampaignRows } from "@/lib/report-campaigns";
 import { pacingHeadline } from "@/lib/at-a-glance";
 import { displayPacingStatus } from "@/lib/pacing/display-status";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -148,7 +149,8 @@ export function PacingSection({ rep, staff, basePath, query, marker, showLines =
     return `${basePath}?${q.toString()}`;
   };
   // The report's range and the budget period can differ (e.g. "Last month" vs this month's budget).
-  const differentPeriod = range.from > pacing.period.end || range.to < pacing.period.start || preset !== "mtd";
+  // The note shows only when the report's range isn't inside the budget period shown (e.g. Last 30 days across two months).
+  const differentPeriod = range.from < pacing.period.start || range.to > pacing.period.end;
   const caveats = [...new Set(allLines.flatMap((r) => r.warnings))];
   // Clients don't need the combined line as a second chip (it is the total) or lines with no budget behind them.
   const chipLines = allLines.filter((r) => pacing.seriesByKey[r.key] && (staff || (r.level !== "CLIENT" && r.level !== "UNBUDGETED" && !r.notConnected)));
@@ -197,7 +199,7 @@ export function PacingSection({ rep, staff, basePath, query, marker, showLines =
           {differentPeriod && (
             <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md bg-surface-2 px-2 py-0.5 text-xs text-text-2">
               <CalendarRange className="h-3.5 w-3.5 shrink-0 text-text-3" aria-hidden />
-              Pacing covers the current budget period, not the {PRESET_LABEL[preset].toLowerCase()} range used elsewhere on this page.
+              Pacing covers the {pacingPeriodLabel(rep).replace(/^This month · |^Current period · /, "")} budget period, not the {PRESET_LABEL[preset].toLowerCase()} range used elsewhere on this page.
             </p>
           )}
           {(staff ? allLines.length > 1 : chipLines.length > 0) && (
@@ -470,27 +472,8 @@ export function TrendsSection({ rep, marker, metrics, title = "Performance trend
 }
 
 export function campaignRows(rep: ClientReport, platform?: PlatformKey): CampaignRow[] {
-  // Only the accounts the page adds up (the account selector, one currency), and one platform when asked.
-  const ids = rep.accountScope?.ids;
-  return rep.client.accounts.filter((a) => (!ids || ids.includes(a.id)) && (!platform || a.platform === platform)).flatMap((a) =>
-    a.campaigns.map((cmp) => {
-      const m = rep.perf.byCampaign[cmp.id];
-      return {
-        id: cmp.id,
-        name: cmp.name,
-        platform: a.platform,
-        status: cmp.status,
-        costMinor: m?.costMinor ?? 0,
-        clicks: m?.clicks ?? 0,
-        conversions: m?.conversions ?? 0,
-        conversionValueMinor: m?.conversionValueMinor ?? 0,
-        impressions: m?.impressions ?? 0,
-        leads: m?.leads ?? 0,
-        accountId: a.id,
-        accountName: a.name,
-      };
-    }),
-  );
+  // Shared with the PDF (src/lib/report-campaigns.ts), so both list the same campaigns with the same figures.
+  return sharedCampaignRows(rep, platform);
 }
 
 export function CampaignsSection({ rep, staff, basePath, marker, detail, description, platform }: { rep: ClientReport; staff: boolean; basePath: string; marker?: ReactNode; detail?: { clientId: string; params: ReportParams }; description?: string; platform?: PlatformKey }) {

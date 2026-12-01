@@ -216,6 +216,11 @@ function drawPlainWords(doc: Doc, rep: ClientReport) {
   doc.moveDown(0.8);
 }
 
+/**
+ * @deprecated The old fixed-layout client PDF. Every route now uses buildClientReportPdf
+ * (src/server/pdf/client-report-pdf.ts), which draws the client's saved Report layout so the PDF
+ * matches the page. Kept only until its tests move over; don't use it for new code.
+ */
 export async function renderClientReportPdf(
   rep: ClientReport,
   brand: Brand,

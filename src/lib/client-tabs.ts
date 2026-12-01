@@ -12,14 +12,17 @@ export const CLIENT_TABS = [
   { key: "callrail", label: "Calls" },
   { key: "budgets", label: "Budgets" },
   { key: "insights", label: "Insights" },
+  // Staff-only: custom dashboards are a different thing from the client's report, so they get their own tab
+  // rather than a menu in the report's toolbar.
+  { key: "dashboards", label: "Dashboards" },
 ] as const;
 
 export type ClientTabKey = (typeof CLIENT_TABS)[number]["key"];
 /** Views opened from inside a tab or the header rather than the tab bar. */
-export type ClientView = ClientTabKey | "dashboards" | "settings";
+export type ClientView = ClientTabKey | "settings";
 
-/** Views reached from inside a tab (Dashboards under Report) or the header (Settings: no tab highlighted). */
-export const INNER_VIEWS: Record<"dashboards" | "settings", ClientTabKey | null> = { dashboards: "report", settings: null };
+/** Views reached from the header rather than the tab bar (Settings: no tab highlighted). */
+export const INNER_VIEWS: Record<"settings", ClientTabKey | null> = { settings: null };
 
 /** Agency-only views: client logins see the reporting tabs only. */
 export const STAFF_ONLY_VIEWS: readonly string[] = ["insights", "settings", "dashboards"];
@@ -67,7 +70,7 @@ export function requestedView(tab: string | undefined, has: { gsc: boolean; rank
   return isClientView(v) ? v : "report";
 }
 
-/** The tab highlighted for a view (Dashboards under Report; Settings highlights none). */
+/** The tab highlighted for a view (Settings highlights none). */
 export function tabOfView(view: ClientView): ClientTabKey | null {
   return view in INNER_VIEWS ? INNER_VIEWS[view as keyof typeof INNER_VIEWS] : (view as ClientTabKey);
 }

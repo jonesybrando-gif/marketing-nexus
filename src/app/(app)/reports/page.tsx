@@ -118,7 +118,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <span className="flex shrink-0 items-center">
           <InfoTip
             label="What the statuses mean"
-            text={`Needs setup: no schedule, live link or client login. Needs review: the summary, next steps or data aren't ready. Ready: the summary for the period is approved, at least one next step is approved with no drafts waiting, and the data synced within about a day. Scheduled: ready, with a scheduled email. Delivered: the client has this period's report. ${LIVE_CONTENT_NOTE}`}
+            text={`Needs review: the summary, next steps or data aren't ready. Not shared yet: reviewed, but there's no schedule, live link or client login. Ready: the summary for the period is approved, at least one next step is approved with no drafts waiting, and the data synced within about a day. Scheduled: ready, with a scheduled email. Delivered: the client has this period's report. ${LIVE_CONTENT_NOTE}`}
           />
         </span>
       </nav>
