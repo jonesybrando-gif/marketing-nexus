@@ -145,8 +145,8 @@ export async function ExecutiveSummary({ rep, marker, copyable = false, compact 
       <Link href={stepsHref} className="inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:min-h-0">Approve next steps</Link>
     </p>
   ) : undefined;
-  // "Copy for email" copies what clients read: approved next steps only.
-  const copy = copyable && !clientFacing ? { ...summary, nextSteps: approvedSteps } : undefined;
+  // No "Copy for email" on the card: emailing the report is one place, Share report → Send by email.
+  const copy = undefined;
   const text = <SummaryText summary={summary} steps={steps} stepsNote={stepsNote} heading={heading} copy={copy} compact={compact} clientFacing={clientFacing} pending={pending} />;
   const body = (
     <div className="flex flex-col gap-3">
