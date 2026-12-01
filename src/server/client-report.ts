@@ -4,7 +4,7 @@ import { loadPacing } from "./pacing-service";
 import { getClientPerformance } from "./reporting";
 import { getClientTemplate } from "./report-templates";
 import { comparisonRange, resolveRange, type CompareMode, type RangePreset } from "@/lib/date-ranges";
-import { addDays, dateToIso, isoToDate, maxDate, minDate, monthBounds, todayInTimeZone } from "@/lib/pacing/dates";
+import { addDays, dateToIso, isoToDate, maxDate, minDate, monthBounds, todayInTimeZone, type IsoDate } from "@/lib/pacing/dates";
 import { linkedSources } from "./dashboards/sources";
 import { isPaidCallSource } from "@/lib/call-sources";
 import { resolveGoal, resultsFor, stillCounting, type Results } from "@/lib/results";
@@ -155,8 +155,26 @@ async function loadCallsFromAds(clientId: string, range: DateRange, cmpRange: Da
  */
 export async function loadClientReport(clientId: string, params: ReportParams, now: Date = new Date()) {
   const base = await loadReportBase(clientId, params, now);
-  const [[pacing], detail] = await Promise.all([loadPacing({ id: clientId }, now), loadReportDetail(base, now)]);
+  const [[current], detail] = await Promise.all([loadPacing({ id: clientId }, now), loadReportDetail(base, now)]);
+  const pacing = await reportPeriodPacing(clientId, base.range, current, now);
   return { ...base, pacing, ...detail };
+}
+
+/**
+ * The budget the report talks about. A report for a period that has ended (Last month, a past custom
+ * range) shows how that period's budget finished, not the budget period running today: a November
+ * report never shows "December · Not started · $0 spent". Ranges that reach into the current budget
+ * period keep the current pacing. The header's status and setup checks always use the current pacing.
+ */
+async function reportPeriodPacing<P extends { period: { start: IsoDate } }>(clientId: string, range: DateRange, current: P, now: Date): Promise<P> {
+  if (!current || range.to >= current.period.start) return current;
+  try {
+    const [past] = await loadPacing({ id: clientId }, now, range.to);
+    return (past as unknown as P) ?? current;
+  } catch (e) {
+    console.error("Report pacing: loading the report period's budget failed", e);
+    return current;
+  }
 }
 
 /**
@@ -173,7 +191,8 @@ export type ClientReportHead = Awaited<ReturnType<typeof loadClientReportHead>>;
 
 /** Loads the rest of a report started with loadClientReportHead (pass the same `now`). */
 export async function completeClientReport(head: ClientReportHead, now: Date): Promise<ClientReport> {
-  return { ...head, ...(await loadReportDetail(head, now)) };
+  const [detail, pacing] = await Promise.all([loadReportDetail(head, now), reportPeriodPacing(head.client.id, head.range, head.pacing, now)]);
+  return { ...head, pacing, ...detail };
 }
 
 export type ClientReport = Awaited<ReturnType<typeof loadClientReport>>;

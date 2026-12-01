@@ -111,20 +111,22 @@ export function readinessChecks(f: ReadinessFacts) {
 
 /**
  * One status per client, for the Reports page filters:
- *  - not_set_up: the client gets no report (no schedule, live link or login);
- *  - needs_review: it does, but the summary, next steps or data need attention;
+ *  - needs_review: the summary, next steps or data need attention (checked first, like the Report tab);
+ *  - not_set_up: reviewed, but the client gets no report yet (no schedule, live link or login);
  *  - scheduled: ready, with a scheduled email;
  *  - ready: ready, shared by link or login only.
  */
 export function reportReadiness(f: ReadinessFacts): Readiness {
-  if (!f.scheduled && f.activeLinks === 0 && f.clientLogins === 0) return "not_set_up";
+  // Same order as the Report tab's Review → Approve → Share: a report that still needs review says so,
+  // whether or not it has been shared yet (the Reports page and the client's page never disagree).
   const c = readinessChecks(f);
   if (!c.summary || !c.nextSteps || !c.data) return "needs_review";
+  if (!f.scheduled && f.activeLinks === 0 && f.clientLogins === 0) return "not_set_up";
   return f.scheduled ? "scheduled" : "ready";
 }
 
 /** Filter keys for the Reports page (the URL's ?status=). */
-export const READINESS_ORDER: Readiness[] = ["not_set_up", "needs_review", "ready", "scheduled"];
+export const READINESS_ORDER: Readiness[] = ["needs_review", "not_set_up", "ready", "scheduled"];
 export const parseReadinessFilter = (v: string | undefined): Readiness | null => (READINESS_ORDER as string[]).includes(v ?? "") ? (v as Readiness) : null;
 
 /** How the last scheduled email went, from the email log rows for one client (newest first). */
@@ -198,15 +200,15 @@ export function nextWorkflowAction(steps: WorkflowStep[]): { step: StepKey; labe
 }
 
 // ---------------------------------------------------------------------------
-// Reports page statuses: Needs setup, Needs review, Ready, Scheduled, Delivered.
+// Reports page statuses: Needs review, Not shared yet, Ready, Scheduled, Delivered.
 // The first four are reportReadiness unchanged; Delivered is a ready report the
 // client already has for this period (the scheduled email for it was sent, or
 // they opened a live link or signed in after the period ended).
 // ---------------------------------------------------------------------------
 
 export type ReportsStatus = "needs_setup" | "needs_review" | "ready" | "scheduled" | "delivered";
-export const REPORTS_STATUS_ORDER: ReportsStatus[] = ["needs_setup", "needs_review", "ready", "scheduled", "delivered"];
-export const REPORTS_STATUS_LABEL: Record<ReportsStatus, string> = { needs_setup: "Needs setup", needs_review: "Needs review", ready: "Ready", scheduled: "Scheduled", delivered: "Delivered" };
+export const REPORTS_STATUS_ORDER: ReportsStatus[] = ["needs_review", "needs_setup", "ready", "scheduled", "delivered"];
+export const REPORTS_STATUS_LABEL: Record<ReportsStatus, string> = { needs_setup: "Not shared yet", needs_review: "Needs review", ready: "Ready", scheduled: "Scheduled", delivered: "Delivered" };
 
 export interface DeliveryFacts {
   /** Last day of the period the report covers (YYYY-MM-DD). */
@@ -234,4 +236,4 @@ export const parseReportsFilter = (v: string | undefined): ReportsStatus | null 
   v === "not_set_up" ? "needs_setup" : (REPORTS_STATUS_ORDER as string[]).includes(v ?? "") ? (v as ReportsStatus) : null;
 
 /** The one next action per client on the Reports page. */
-export const REPORTS_NEXT_ACTION: Record<ReportsStatus, string> = { needs_setup: "Set up", needs_review: "Review", ready: "Open", scheduled: "Open", delivered: "Open" };
+export const REPORTS_NEXT_ACTION: Record<ReportsStatus, string> = { needs_setup: "Share", needs_review: "Review", ready: "Open", scheduled: "Open", delivered: "Open" };

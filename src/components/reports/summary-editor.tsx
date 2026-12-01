@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { MessageSquarePlus, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { editSummaryAction } from "@/app/(app)/clients/[id]/summary-actions";
 import { reloadAfterSave } from "@/lib/reload-after-save";
 import type { ReportParams } from "@/server/client-report";
@@ -12,9 +12,9 @@ import { Label } from "@/components/ui/input";
 const area = "w-full rounded-md border border-border bg-surface px-3 py-2 text-sm leading-relaxed text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
 
 /**
- * Agency only: "Edit summary" rewrites the summary's wording, "Add update"
- * opens the same form at the notes ("Updates from our team"), which show
- * under the takeaway. Shows `children` (the summary) while not editing.
+ * Agency only: "Edit summary" rewrites the summary's wording and the team's
+ * own updates ("Updates from our team", shown under the takeaway) in one form;
+ * it is the card's only button. Shows `children` (the summary) while not editing.
  */
 export function SummaryEditor({ clientId, params, insightId, summary, approved, channelNames = [], children }: { clientId: string; params: ReportParams; insightId: string | null; summary: SummaryWithNotes; approved: boolean; channelNames?: string[]; children: ReactNode }) {
   const [editing, setEditing] = useState<false | "all" | "notes">(false);
@@ -48,9 +48,6 @@ export function SummaryEditor({ clientId, params, insightId, summary, approved, 
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => open("all")}>
             <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit summary
-          </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => open("notes")}>
-            <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden /> {summary.notes?.trim() ? "Edit update" : "Add update"}
           </Button>
         </div>
       </div>

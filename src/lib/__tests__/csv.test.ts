@@ -45,6 +45,8 @@ describe("formatting for charts and PDFs", () => {
   it("compact money", () => {
     expect(formatMoneyCompact(0)).toBe("$0");
     expect(formatMoneyCompact(1250000)).toBe("$12.5K");
+    // Small amounts stay whole, never "$891.0".
+    expect(formatMoneyCompact(89_100)).toBe("$891");
   });
   it("maps characters the PDF font can't draw", () => {
     expect(pdfText("Reduce from ≈$200 to ≈$118 → now ▲ 3% “quoted”")).toBe('Reduce from ~$200 to ~$118 -> now + 3% "quoted"');

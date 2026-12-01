@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "./db";
 import { loadClientReport } from "./client-report";
 import { clientFacingSummary } from "./exec-summary";
-import { renderClientReportPdf } from "./pdf/reports";
+import { buildClientReportPdf } from "./pdf/client-report-pdf";
 import { firstView } from "@/lib/report-view";
 import { agencyBrand, clientReportBrand } from "./pdf/brand";
 import { emailConfigured, sendEmail } from "./email";
@@ -102,7 +102,7 @@ export async function sendScheduledReport(clientId: string, range: ScheduleRange
   const steps = await clientNextStepLines(rep.client.id, rep.client.timezone, now);
   const summary = { ...(await clientFacingSummary(rep)), nextSteps: steps };
   // The PDF carries the client's logo and name; the email itself comes from the agency.
-  const pdf = await renderClientReportPdf(rep, await clientReportBrand(client.agencyId, rep.client), { internal: false, executiveSummary: summary, generatedAt: now, clientNextSteps: steps, view: firstView(rep.client.reportFirstView) });
+  const pdf = await buildClientReportPdf(rep, await clientReportBrand(client.agencyId, rep.client), { internal: false, executiveSummary: summary, generatedAt: now, clientNextSteps: steps, view: firstView(rep.client.reportFirstView) });
   const period = `${rangeLabel(rep.preset, rep.range)} (${formatDate(rep.range.from)} – ${formatDate(rep.range.to, { month: "short", day: "numeric", year: "numeric" })})`;
   const heading = `${rep.client.name}: performance summary, ${formatDate(rep.range.from)} – ${formatDate(rep.range.to, { month: "short", day: "numeric", year: "numeric" })}`;
   const email = scheduledReportEmail(

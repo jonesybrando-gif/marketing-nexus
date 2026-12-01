@@ -73,7 +73,11 @@ export function comparisonRange(range: DateRange, mode: CompareMode): DateRange 
     const len = diffDays(range.from, range.to) + 1;
     return { from: addDays(range.from, -len), to: addDays(range.from, -1) };
   }
-  return { from: shiftMonth(range.from, -1), to: shiftMonth(range.to, -1) };
+  // A range that ends on a month's last day compares with the whole of the earlier month:
+  // Nov 1–30 → Oct 1–31 (not Oct 1–30), Feb 1–28 → Jan 1–31.
+  const endsMonth = range.to === monthBounds(range.to).end;
+  const to = endsMonth ? monthBounds(shiftMonth(range.to, -1)).end : shiftMonth(range.to, -1);
+  return { from: shiftMonth(range.from, -1), to };
 }
 
 function shiftMonth(d: IsoDate, n: number): IsoDate {

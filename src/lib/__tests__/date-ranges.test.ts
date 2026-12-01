@@ -30,6 +30,9 @@ describe("date ranges", () => {
   it("comparison ranges", () => {
     expect(comparisonRange({ from: "2026-10-01", to: "2026-10-16" }, "previous_month")).toEqual({ from: "2026-09-01", to: "2026-09-16" });
     expect(comparisonRange({ from: "2026-03-01", to: "2026-03-31" }, "previous_month")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    // A whole month compares with the whole earlier month, even when the earlier month is longer.
+    expect(comparisonRange({ from: "2026-11-01", to: "2026-11-30" }, "previous_month")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+    expect(comparisonRange({ from: "2026-02-01", to: "2026-02-28" }, "previous_month")).toEqual({ from: "2026-01-01", to: "2026-01-31" });
     expect(comparisonRange({ from: "2026-10-10", to: "2026-10-16" }, "previous_period")).toEqual({ from: "2026-10-03", to: "2026-10-09" });
     expect(comparisonRange({ from: "2026-10-10", to: "2026-10-16" }, "none")).toBeNull();
   });

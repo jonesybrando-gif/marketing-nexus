@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { clientBackHref } from "@/lib/client-nav";
-import { ChevronLeft, ExternalLink, Eye, Lock, PenLine } from "lucide-react";
+import { clientBackHref, withReportQuery } from "@/lib/client-nav";
+import { ChevronLeft, Download, ExternalLink, Eye, FileText, Lock, PenLine } from "lucide-react";
 import { prisma } from "@/server/db";
 import { requireClientEdit } from "@/server/access";
 import { getClientTemplate } from "@/server/report-templates";
@@ -20,6 +20,8 @@ import { CopyButton, CreateShareLinkForm, InviteClientForm, RevokeButton, Schedu
 import { ShareChooser } from "./share-chooser";
 import { LIVE_CONTENT_NOTE } from "@/components/reports/report-workflow";
 import { ActionButton } from "@/components/action-button";
+import { exportHref } from "@/components/export-buttons";
+import { firstView, REPORT_VIEW_LABEL, REPORT_VIEWS } from "@/lib/report-view";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +50,7 @@ export default async function ShareLinksPage({ params, searchParams }: { params:
   const user = await requireClientEdit(id);
   const admin = user.role === "AGENCY_ADMIN";
   const [client, { template }, links, schedule] = await Promise.all([
-    prisma.client.findUniqueOrThrow({ where: { id }, select: { name: true, timezone: true, users: { where: { deactivatedAt: null }, select: { id: true, name: true, email: true, passwordHash: true, lastLoginAt: true }, orderBy: { name: "asc" } } } }),
+    prisma.client.findUniqueOrThrow({ where: { id }, select: { name: true, timezone: true, reportFirstView: true, users: { where: { deactivatedAt: null }, select: { id: true, name: true, email: true, passwordHash: true, lastLoginAt: true }, orderBy: { name: "asc" } } } }),
     getClientTemplate(user.agencyId, id),
     listShareLinks(id),
     getClientSchedule(id),
@@ -165,6 +167,27 @@ export default async function ShareLinksPage({ params, searchParams }: { params:
     </Panel>
   );
 
+  // Download: the same PDF the client gets (the page's date range, the client's view), the other view,
+  // the staff-only copy with internal notes, and the daily rows as CSV.
+  const exportBase = `/api/reports/clients/${id}`;
+  const clientFirst = firstView(client.reportFirstView);
+  const pdfFor = (view: string, extra = "") => exportHref(exportBase, { ...sp, view }, "pdf", extra);
+  const downloadPanel = (
+    <Panel title="Download" note={`For the page's date range. The client's PDF is the ${REPORT_VIEW_LABEL[clientFirst]} view, exactly as they see it.`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <a href={pdfFor(clientFirst)} download className={buttonVariants({})}><FileText className="h-4 w-4" aria-hidden /> PDF ({REPORT_VIEW_LABEL[clientFirst]})</a>
+        {REPORT_VIEWS.filter((v) => v !== clientFirst).map((v) => (
+          <a key={v} href={pdfFor(v)} download className={buttonVariants({ variant: "outline" })}><FileText className="h-4 w-4" aria-hidden /> PDF ({REPORT_VIEW_LABEL[v]})</a>
+        ))}
+        <a href={exportHref(exportBase, sp, "csv")} download className={buttonVariants({ variant: "outline" })}><Download className="h-4 w-4" aria-hidden /> CSV (every daily row)</a>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-4">
+        <a href={pdfFor(clientFirst, "internal=1")} download className={buttonVariants({ variant: "ghost" })}><FileText className="h-4 w-4" aria-hidden /> PDF with internal notes</a>
+        <span className="type-small text-text-3">For your team only: adds the AI&apos;s suggestions and supporting analysis.</span>
+      </div>
+    </Panel>
+  );
+
   const portalPanel = (
     <Panel title="Invite to client portal" note={`A read-only login that sees only ${client.name}.`}>
       {client.users.length > 0 && (
@@ -194,7 +217,7 @@ export default async function ShareLinksPage({ params, searchParams }: { params:
         <Link href={back} className="inline-flex min-h-8 items-center gap-1 text-sm text-text-2 hover:text-text"><ChevronLeft className="h-4 w-4" aria-hidden /> {client.name}</Link>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1 className="type-page-title text-text">Share report</h1>
-          <Link className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-text hover:underline md:min-h-8" href={`/clients/${id}?preview=client`}><Eye className="h-4 w-4" aria-hidden /> Preview as client</Link>
+          <Link className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-text hover:underline md:min-h-8" href={withReportQuery(`/clients/${id}?preview=client`, sp, { tab: false })}><Eye className="h-4 w-4" aria-hidden /> Preview as client</Link>
         </div>
         <p className="flex items-center gap-1 type-small text-text-2">
           Clients see the client-facing report only, never internal notes or AI suggestions.
@@ -209,8 +232,9 @@ export default async function ShareLinksPage({ params, searchParams }: { params:
           email: lastSent ?? "Send the PDF now",
           schedule: schedule?.enabled ? describeSchedule(schedule) : schedule ? "Paused" : "Not scheduled",
           portal: client.users.length ? `${client.users.length} client login${client.users.length === 1 ? "" : "s"}` : "No client logins",
+          download: "PDF or CSV",
         }}
-        panels={{ link: linkPanel, email: emailPanel, schedule: schedulePanel, portal: portalPanel }}
+        panels={{ link: linkPanel, email: emailPanel, schedule: schedulePanel, portal: portalPanel, download: downloadPanel }}
       />
     </div>
   );

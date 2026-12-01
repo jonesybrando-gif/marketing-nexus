@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, Hash, Maximize2, Minimize2, Plus, RotateCcw, Settings2, Trash2 } from "lucide-react";
 import type { MetricSource } from "@/lib/metrics-registry";
@@ -543,8 +544,10 @@ export function ReportEditor({
             <RotateCcw className="h-4 w-4" aria-hidden /> Reset to default
           </Button>
           <span className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Edit report is the one place for the report: its title, logo and goal live one click away. */}
+            <Link href={`/clients/${clientId}/report`} className="text-xs font-medium text-brand-text hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">Title, logo &amp; goal</Link>
             <label className="flex items-center gap-2 text-xs text-text-2">
-              Clients open on
+              Clients and the PDF open on
               <Select value={firstView} onChange={(e) => setFirstView(e.target.value as ReportView)} className="h-8 w-auto max-lg:h-11">
                 {REPORT_VIEWS.map((v) => <option key={v} value={v}>{REPORT_VIEW_LABEL[v]}</option>)}
               </Select>
