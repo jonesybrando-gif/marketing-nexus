@@ -4,6 +4,7 @@ import { createGoogleAdsAdapter } from "./google-ads/adapter";
 import { missingGoogleAdsEnv } from "./google-ads/config";
 import { createMetaAdsAdapter } from "./meta-ads/adapter";
 import { missingMetaEnv } from "./meta-ads/config";
+import { createWindsorMetaAdapter, WINDSOR_IDENTITY_PROVIDER } from "./windsor/adapter";
 import { createMicrosoftAdsAdapter, identityProviderOf } from "./microsoft-ads/adapter";
 import { missingMicrosoftEnv, missingMicrosoftGoogleEnv } from "./microsoft-ads/config";
 
@@ -27,7 +28,8 @@ export interface IntegrationInfo {
 const adapters: Record<Platform, (identityProvider?: string | null) => PlatformAdapter> = {
   GOOGLE_ADS: () => createGoogleAdsAdapter(),
   GOOGLE_LSA: () => createGoogleAdsAdapter({ localServices: true }),
-  META_ADS: () => createMetaAdsAdapter(),
+  // A Meta Ads login made through Windsor.ai (identityProvider "windsor") reads Meta data from Windsor's API.
+  META_ADS: (idp) => (idp === WINDSOR_IDENTITY_PROVIDER ? createWindsorMetaAdapter() : createMetaAdsAdapter()),
   MICROSOFT_ADS: (idp) => createMicrosoftAdsAdapter({ identityProvider: identityProviderOf(idp) }),
 };
 
@@ -110,6 +112,7 @@ export function integrationStatus(): IntegrationInfo[] {
         "Facebook Login tokens last about 60 days and cannot be refreshed; reconnect before they expire, or use a Business Manager system-user token, which does not expire.",
         "Conversions = leads + purchases + calls placed, as reported by Meta under each ad account's attribution setting; the last 28 days are re-fetched every sync.",
         "Daily reach is stored per day and never summed across days.",
+        "Accounts the Meta app can't read yet can be linked through a Windsor.ai login (connector tool connect_windsor_meta, server env WINDSOR_API_KEY). Their data is Windsor's copy of Meta's numbers, refreshed about daily; conversions there are leads + purchases (calls placed aren't included).",
       ],
     },
     {

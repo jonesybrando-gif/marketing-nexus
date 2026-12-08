@@ -13,7 +13,8 @@ import { setCampaignIncluded, setIncludeNewCampaigns, CampaignSelectionError } f
 import { linkAccountToClient, removeStoppedAccount, stopTrackingAccount } from "../client-accounts";
 import { findOrCreateLabel } from "../client-admin";
 import { getAdapter } from "../integrations/registry";
-import { withAccessToken } from "../integrations/tokens";
+import { storeTokens, withAccessToken } from "../integrations/tokens";
+import { createWindsorMetaAdapter, windsorApiKeyFromEnv, WINDSOR_ENV_TOKEN, WINDSOR_IDENTITY_PROVIDER } from "../integrations/windsor/adapter";
 import { IntegrationError } from "../integrations/errors";
 import { syncAccount } from "../sync/sync-account";
 import { ToolInputError, type McpTool } from "./protocol";
@@ -423,6 +424,47 @@ async function linkAdAccount(args: Record<string, unknown>) {
   throw new ToolInputError(`None of the saved ${connPlatform} logins (${connections.map((x) => x.label).join("; ")}) can reach account ${externalId}. Connect a login that has access in the app, then try again.`);
 }
 
+/**
+ * Saves a Meta Ads login that reads data through Windsor.ai (API key from the
+ * WINDSOR_API_KEY server env; the key never passes through the connector).
+ * Accounts are then linked with link_ad_account like any Meta account.
+ */
+async function connectWindsorMeta(args: Record<string, unknown>) {
+  const agencyId = await connectorAgencyId();
+  if (!windsorApiKeyFromEnv()) {
+    throw new ToolInputError("WINDSOR_API_KEY is not set on the server. Add it in Railway (Windsor.ai: Settings > API key), redeploy, then run this again.");
+  }
+  const adapter = createWindsorMetaAdapter();
+  let accounts;
+  try {
+    accounts = await adapter.listAccounts(WINDSOR_ENV_TOKEN);
+  } catch (e) {
+    throw new ToolInputError(`Windsor.ai didn't accept the request: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const summary = accounts.map((a) => ({ accountId: a.externalId, name: a.name, currency: a.currency, timezone: a.timezone }));
+  const existing = await prisma.platformConnection.findFirst({
+    where: { agencyId, platform: "META_ADS", identityProvider: WINDSOR_IDENTITY_PROVIDER, status: { not: "DISCONNECTED" } },
+    select: { id: true, label: true, status: true },
+  });
+  if (existing) {
+    if (existing.status !== "ACTIVE") {
+      requireConfirm(args, `This sets the saved Windsor.ai login "${existing.label}" back to active (it is ${existing.status}).`);
+      await prisma.$transaction([
+        prisma.platformConnection.update({ where: { id: existing.id }, data: { status: "ACTIVE", lastError: null } }),
+        prisma.adAccount.updateMany({ where: { connectionId: existing.id, status: "NEEDS_REAUTH" }, data: { status: "ACTIVE" } }),
+      ]);
+    }
+    return { ok: true, connectionId: existing.id, login: existing.label, created: false, accounts: summary, note: "Link accounts with link_ad_account (platform META_ADS, connection_id above)." };
+  }
+  requireConfirm(args, `This saves a Meta Ads login "Windsor.ai (Meta Ads)" that reads data for these Windsor accounts: ${summary.map((a) => `${a.name} (${a.accountId})`).join(", ") || "none"}. Nothing is linked to a client until you use link_ad_account.`);
+  const connection = await prisma.platformConnection.create({
+    data: { agencyId, platform: "META_ADS", label: "Windsor.ai (Meta Ads)", externalId: "windsor:facebook", identityProvider: WINDSOR_IDENTITY_PROVIDER, status: "ACTIVE" },
+  });
+  await storeTokens(connection.id, { accessToken: WINDSOR_ENV_TOKEN, scopes: "windsor:facebook:read" });
+  console.info(`[mcp] saved Windsor.ai Meta Ads login ${connection.id}`);
+  return { ok: true, connectionId: connection.id, login: "Windsor.ai (Meta Ads)", created: true, accounts: summary, note: "Link accounts with link_ad_account (platform META_ADS, connection_id above). Accounts already linked through a direct Meta login keep using it." };
+}
+
 async function stopTrackingAdAccount(args: Record<string, unknown>) {
   const agencyId = await connectorAgencyId();
   const c = await oneClient(agencyId, args.client);
@@ -568,6 +610,15 @@ export const MCP_WRITE_TOOLS: McpTool[] = [
     },
     annotations: { ...WRITE, openWorldHint: true },
     handler: linkAdAccount,
+  },
+  {
+    name: "connect_windsor_meta",
+    title: "Save a Windsor.ai Meta Ads login",
+    description:
+      "Save a Meta Ads login that reads campaign data through Windsor.ai (for Meta ad accounts Marketing Nexus can't read directly yet). Uses the WINDSOR_API_KEY set on the server. Lists the Meta accounts Windsor can read; link them with link_ad_account using the returned connection_id. Read only toward Meta and Windsor. Requires confirm: true to create the login.",
+    inputSchema: { type: "object", properties: { confirm: confirmProp }, additionalProperties: false },
+    annotations: { ...WRITE, idempotentHint: true },
+    handler: connectWindsorMeta,
   },
   {
     name: "stop_tracking_ad_account",
