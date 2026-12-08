@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { getAdapter } from "./registry";
 import { withAccessToken } from "./tokens";
 import { pickReattachments, type OrphanAccount } from "@/lib/reattach";
+import { WINDSOR_IDENTITY_PROVIDER } from "./windsor/adapter";
 
 // When a platform login is reconnected, the OAuth callback creates a new
 // connection. Ad accounts linked through the old one (now NEEDS_REAUTH or
@@ -42,6 +43,9 @@ export async function reattachAccounts(agencyId: string, connectionId: string): 
   try {
     const connection = await prisma.platformConnection.findFirst({ where: { id: connectionId, agencyId, status: "ACTIVE" } });
     if (!connection) return [];
+    // A Windsor.ai login only serves accounts linked to it on purpose; it never adopts an account
+    // whose own Meta login lapsed, so a data source never changes without someone choosing it.
+    if (connection.identityProvider === WINDSOR_IDENTITY_PROVIDER) return [];
     const adapter = getAdapter(connection.platform, connection.identityProvider);
     const platforms = adapter.linkablePlatforms as string[];
     const orphans = await orphanedAccounts(agencyId, platforms);
