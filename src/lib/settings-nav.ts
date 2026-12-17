@@ -20,6 +20,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
     items: [
       { href: "/settings", label: "Agency branding" },
       { href: "/settings/team", label: "Team and permissions" },
+      { href: "/settings/api-keys", label: "API keys" },
       { href: "/account", label: "My account" },
     ],
   },

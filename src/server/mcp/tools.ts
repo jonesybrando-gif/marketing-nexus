@@ -70,7 +70,7 @@ export function pacingSummary(r: Omit<PacingResult, "series"> | PacingResult | n
   };
 }
 
-function rowSummary(row: PacingRow) {
+export function rowSummary(row: PacingRow) {
   return {
     label: row.label,
     level: row.level,
