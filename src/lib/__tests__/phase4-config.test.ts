@@ -17,7 +17,7 @@ describe("settings navigation", () => {
 
   it("uses the brief's labels", () => {
     expect(SETTINGS_NAV.flatMap((g) => g.items.map((i) => i.label))).toEqual([
-      "Agency branding", "Team and permissions", "My account",
+      "Agency branding", "Team and permissions", "API keys", "My account",
       "Connections", "Budget rules", "Alerts",
       "Report schedules", "Dashboard templates", "Email history",
     ]);

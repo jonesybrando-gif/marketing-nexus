@@ -59,6 +59,7 @@ model Agency {
   dataSourceConnections DataSourceConnection[]
   dashboards            Dashboard[]
   briefings             AgencyBriefing[]
+  apiKeys               ApiKey[]
 }
 
 enum Role {
@@ -1106,4 +1107,27 @@ model SiteAuditPage {
   onpageScore Float?
 
   @@index([auditId])
+}
+
+/// Read-only key for the Data API (/api/v1). Only a SHA-256 hash of the key is
+/// stored; the key itself is shown once, when it is created.
+model ApiKey {
+  id          String    @id @default(cuid())
+  agencyId    String
+  agency      Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  /// e.g. "Board and Brew dashboard (Vercel)"
+  name        String
+  /// First 12 characters of the key, shown in the app to tell keys apart.
+  prefix      String    @unique
+  /// SHA-256 hex of the full key.
+  keyHash     String    @unique
+  /// Clients this key can read. Empty = every client in the agency.
+  clientIds   String[]  @default([])
+  createdById String?
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+
+  @@index([agencyId])
 }
