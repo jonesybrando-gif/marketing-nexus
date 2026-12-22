@@ -15,7 +15,7 @@ import { safeClientReturn, withParam } from "@/lib/client-tabs";
 
 export type PickState = { error?: string } | undefined;
 
-/** Link the account chosen on a client's picker page (one per platform; replaces the previous one). The account may also be tracked by other clients. */
+/** Link the account chosen on a client's picker page (replaces the client's other accounts on the platform unless the admin keeps them). The account may also be tracked by other clients. */
 export async function linkClientAccountAction(clientId: string, connectionId: string, _prev: PickState, form: FormData): Promise<PickState> {
   const user = await requireAdmin();
   const [client, connection] = await Promise.all([
@@ -39,7 +39,7 @@ export async function linkClientAccountAction(clientId: string, connectionId: st
       ? [...(form.get("ads") === "on" ? (["GOOGLE_ADS"] as const) : []), ...(form.get("lsa") === "on" ? (["GOOGLE_LSA"] as const) : [])]
       : [connection.platform];
   if (platforms.length === 0) return { error: "Choose Google Ads, Local Services Ads, or both." };
-  const result = await linkAccountToClient({ agencyId: user.agencyId, clientId, connectionId: connection.id, remote, platforms });
+  const result = await linkAccountToClient({ agencyId: user.agencyId, clientId, connectionId: connection.id, remote, platforms, keepOthers: form.get("mode") !== "replace" });
   if (!result.ok) return { error: result.error };
   // Import history after the response is sent.
   after(async () => {

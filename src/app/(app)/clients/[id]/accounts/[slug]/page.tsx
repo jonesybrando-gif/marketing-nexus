@@ -39,7 +39,7 @@ export default async function PickClientAccountPage({ params, searchParams }: { 
   }
   const live = await prisma.adAccount.findMany({
     where: { platform: { in: adapter.linkablePlatforms }, isDemo: false, status: { not: "DISCONNECTED" }, client: { agencyId: user.agencyId } },
-    select: { platform: true, externalId: true, clientId: true, client: { select: { name: true } } },
+    select: { platform: true, externalId: true, name: true, clientId: true, client: { select: { name: true } } },
   });
   const rows: PickRow[] = remote.map((a) => {
     const here = live.filter((l) => l.externalId === a.externalId);
@@ -56,6 +56,7 @@ export default async function PickClientAccountPage({ params, searchParams }: { 
       current: here.some((l) => l.clientId === id),
     };
   });
+  const tracked = live.filter((l) => l.clientId === id && l.platform === platform).map((l) => ({ externalId: l.externalId, name: l.name }));
   const hasLsa = live.some((l) => l.clientId === id && l.platform === "GOOGLE_LSA");
 
   return (
@@ -71,7 +72,7 @@ export default async function PickClientAccountPage({ params, searchParams }: { 
           {!error && rows.length === 0 && <CardDescription>This login has no advertising accounts. Try connecting with a different login.</CardDescription>}
         </CardHeader>
         <CardContent>
-          {error ? <p className="text-sm text-critical-ink" role="alert">{error}</p> : rows.length > 0 && <AccountChoice clientId={id} connectionId={connection.id} rows={rows} google={platform === "GOOGLE_ADS"} defaultLsa={hasLsa} back={back} />}
+          {error ? <p className="text-sm text-critical-ink" role="alert">{error}</p> : rows.length > 0 && <AccountChoice clientId={id} connectionId={connection.id} rows={rows} google={platform === "GOOGLE_ADS"} defaultLsa={hasLsa} tracked={tracked} back={back} />}
         </CardContent>
       </Card>
     </div>

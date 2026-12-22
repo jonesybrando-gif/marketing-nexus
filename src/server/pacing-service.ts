@@ -305,7 +305,12 @@ function buildClientPacing(
   const periodRef = periodDate ?? today;
   const yesterday = addDays(today, -1);
   const thresholds = thresholdsFor(client);
-  const accounts = client.accounts.map((a) => accountMeta(a, now));
+  // Two accounts on one platform can share a name (an agency's and the client's own); the account id tells them apart.
+  const accounts = client.accounts.map((a) => {
+    const meta = accountMeta(a, now);
+    const twin = client.accounts.some((b) => b.id !== a.id && b.platform === a.platform && b.name === a.name);
+    return twin ? { ...meta, name: `${meta.name} (${a.externalId})` } : meta;
+  });
   const campaigns = client.accounts.flatMap((a) => a.campaigns);
   const campaignAccount = new Map(campaigns.map((c) => [c.id, c.accountId]));
   const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));

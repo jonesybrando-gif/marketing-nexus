@@ -3,9 +3,11 @@ import type { Platform } from "@prisma/client";
 import { prisma } from "./db";
 import type { RemoteAccount } from "./integrations/types";
 
-// One ad account per platform per client: linking an account from a client's
-// "Ad accounts" page replaces whatever that client had for the platform. The
-// replaced account stops syncing; its history is kept.
+// Linking an account to a client replaces whatever that client tracked for the
+// platform, unless the caller asks to keep the others (a business can run ads
+// from two accounts, e.g. the agency's and its own). A replaced account stops
+// syncing; its history is kept. Re-linking an account the client already tracks
+// (say, with a new login) never touches its other accounts.
 //
 // One ad account can be shared by several clients (e.g. an agency account that
 // holds campaigns for several practices). Each client gets its own record and
@@ -24,8 +26,10 @@ export async function linkAccountToClient(opts: {
   remote: RemoteAccount;
   /** GOOGLE_ADS and/or GOOGLE_LSA for Google; the connection's platform otherwise. */
   platforms: Platform[];
+  /** Track this account alongside the client's others on the platform instead of replacing them. */
+  keepOthers?: boolean;
 }): Promise<LinkResult> {
-  const { agencyId, clientId, connectionId, remote, platforms } = opts;
+  const { agencyId, clientId, connectionId, remote, platforms, keepOthers = false } = opts;
   if (remote.isManager) return { ok: false, error: "That's a manager account. Choose the client's own advertising account." };
 
   return prisma.$transaction(async (tx) => {
@@ -38,11 +42,14 @@ export async function linkAccountToClient(opts: {
         select: { client: { select: { name: true } } },
       });
       for (const e of elsewhere) sharedWith.add(e.client.name);
-      const { count } = await tx.adAccount.updateMany({
-        where: { clientId, platform, isDemo: false, status: { not: "DISCONNECTED" }, externalId: { not: remote.externalId } },
-        data: { status: "DISCONNECTED", connectionId: null },
-      });
-      replaced += count;
+      const alreadyTracked = await tx.adAccount.count({ where: { clientId, platform, isDemo: false, status: { not: "DISCONNECTED" }, externalId: remote.externalId } });
+      if (!keepOthers && !alreadyTracked) {
+        const { count } = await tx.adAccount.updateMany({
+          where: { clientId, platform, isDemo: false, status: { not: "DISCONNECTED" }, externalId: { not: remote.externalId } },
+          data: { status: "DISCONNECTED", connectionId: null },
+        });
+        replaced += count;
+      }
       const data = {
         connectionId,
         name: platform === "GOOGLE_LSA" ? `${remote.name} — Local Services` : remote.name,
