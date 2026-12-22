@@ -54,13 +54,13 @@ The **Integrations** page shows which values are still missing.
 
 ## 4. Connect each client's account
 
-**From the client (one account per client):**
+**From the client (one or more accounts per client):**
 1. As an **agency administrator**, open the client and choose **Ad accounts**.
 2. Under Google Ads, click **Connect Google Ads**. Google asks which login to use: pick one that can see this client's account.
 3. Choose the client's account. Tick **Local Services Ads** too if the client runs them, then click **Link to this client**.
 4. A login you've already connected can be reused for another client with **Use this login**, with no new sign-in.
 
-Each client has one account per platform. Linking a different one replaces it; the old one stops syncing and keeps its history. An account can't be live under two clients at once.
+A client can track several accounts on one platform. When you link another one, choose **Track both** or **Replace it**; a replaced account stops syncing and keeps its history.
 
 **In bulk, from one MCC login:** **Integrations → Connect Google Ads** lists every account under the manager hierarchy and lets you assign several at once.
 

@@ -66,6 +66,17 @@ describe.skipIf(!hasDb)("per-client ad accounts (database)", () => {
     expect((await prisma.adAccount.findFirstOrThrow({ where: { clientId: beta, externalId: "1111111111" } })).includeNewCampaigns).toBe(true);
   });
 
+  it("tracks a second account alongside the first when asked, and re-linking either keeps both", async () => {
+    const both = async () => (await prisma.adAccount.findMany({ where: { clientId: acme, platform: "GOOGLE_ADS", status: "ACTIVE" }, orderBy: { externalId: "asc" } })).map((a) => a.externalId);
+    const r = await linkAccountToClient({ agencyId, clientId: acme, connectionId, remote: remote("4444444444"), platforms: ["GOOGLE_ADS"], keepOthers: true });
+    expect(r).toMatchObject({ ok: true, replaced: 0 });
+    expect(await both()).toEqual(["1111111111", "4444444444"]);
+    expect(await linkAccountToClient({ agencyId, clientId: acme, connectionId, remote: remote("1111111111", "Acme Search"), platforms: ["GOOGLE_ADS"] })).toMatchObject({ ok: true, replaced: 0 });
+    expect(await both()).toEqual(["1111111111", "4444444444"]);
+    const second = await prisma.adAccount.findFirstOrThrow({ where: { clientId: acme, externalId: "4444444444" } });
+    await stopTrackingAccount(agencyId, acme, second.id);
+  });
+
   it("won't link a manager account", async () => {
     const m = await linkAccountToClient({ agencyId, clientId: beta, connectionId, remote: { ...remote("3333333333"), isManager: true }, platforms: ["GOOGLE_ADS"] });
     expect(m.ok).toBe(false);

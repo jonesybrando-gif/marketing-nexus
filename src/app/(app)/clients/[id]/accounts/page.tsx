@@ -114,7 +114,7 @@ export default async function ClientAccountsPage({ params, searchParams }: { par
                 ) : (
                   <div className="flex flex-wrap items-end gap-3">
                     <a href={`/api/integrations/${slug}/connect?client=${id}${returnTo ? `&back=${encodeURIComponent(returnTo)}` : ""}`} className={buttonVariants()}>
-                      {linked.length ? "Change account" : `Connect ${PLATFORM_LABEL[s.via]}`}
+                      {linked.length ? "Add or change account" : `Connect ${PLATFORM_LABEL[s.via]}`}
                     </a>
                     {logins.length > 0 && (
                       <form action={`/clients/${id}/accounts/${slug}`} method="get" className="flex flex-wrap items-center gap-2">

@@ -379,6 +379,7 @@ async function linkAdAccount(args: Record<string, unknown>) {
   const c = await oneClient(agencyId, args.client);
   const platform = parsePlatform(args.platform, true)!;
   const externalId = normalizeExternalId(args.account_id);
+  if (args.add === true && args.replace === true) throw new ToolInputError("Pass add: true to track both accounts, or replace: true to swap, not both.");
   const connPlatform = platform === "GOOGLE_LSA" ? "GOOGLE_ADS" : platform;
   const connections = await prisma.platformConnection.findMany({
     where: { agencyId, platform: connPlatform, status: { not: "DISCONNECTED" }, ...(typeof args.connection_id === "string" && args.connection_id ? { id: args.connection_id } : {}) },
@@ -395,14 +396,15 @@ async function linkAdAccount(args: Record<string, unknown>) {
       continue;
     }
     if (!remote) continue;
-    const current = await prisma.adAccount.findFirst({
-      where: { clientId: c.id, platform, isDemo: false, status: { not: "DISCONNECTED" }, externalId: { not: externalId } },
+    const tracked = await prisma.adAccount.findMany({
+      where: { clientId: c.id, platform, isDemo: false, status: { not: "DISCONNECTED" } },
       select: { name: true, externalId: true },
     });
-    if (current && args.replace !== true) {
-      throw new ToolInputError(`${c.name} already tracks ${platform} account ${current.name} (${current.externalId}). A client has one account per platform; linking this one stops syncing that one. Pass replace: true to go ahead.`);
+    const others = tracked.filter((a) => a.externalId !== externalId);
+    if (others.length && others.length === tracked.length && args.replace !== true && args.add !== true) {
+      throw new ToolInputError(`${c.name} already tracks ${platform} ${others.map((a) => `account ${a.name} (${a.externalId})`).join(", ")}. Pass add: true to track this account as well, or replace: true to swap (the current one stops syncing, its history stays).`);
     }
-    const result = await linkAccountToClient({ agencyId, clientId: c.id, connectionId: conn.id, remote, platforms: [platform] });
+    const result = await linkAccountToClient({ agencyId, clientId: c.id, connectionId: conn.id, remote, platforms: [platform], keepOthers: args.add === true });
     if (!result.ok) throw new ToolInputError(result.error);
     after(async () => {
       for (const id of result.accountIds) await syncAccount(id, "scheduled");
@@ -528,7 +530,7 @@ export const MCP_WRITE_TOOLS: McpTool[] = [
     name: "create_client",
     title: "Create a client",
     description:
-      "Add a new client to Marketing Nexus (the app's New client form). Refuses a name that already exists. A client tracks one ad account per platform, so a business with several Google Ads accounts needs one client per account. Afterwards link accounts with link_ad_account and set budgets with set_budget.",
+      "Add a new client to Marketing Nexus (the app's New client form). Refuses a name that already exists. A client can track several ad accounts on one platform (link_ad_account with add: true). Afterwards link accounts with link_ad_account and set budgets with set_budget.",
     inputSchema: {
       type: "object",
       properties: {
@@ -601,10 +603,10 @@ export const MCP_WRITE_TOOLS: McpTool[] = [
     name: "link_ad_account",
     title: "Link an ad account to a client",
     description:
-      "Link an ad account to a client using a platform login already saved in Marketing Nexus (see list_linkable_accounts), then import its history in the background. A client has one account per platform: if it already tracks a different one on that platform, pass replace: true to swap (the old one stops syncing, its history stays). Use platform GOOGLE_LSA for Local Services.",
+      "Link an ad account to a client using a platform login already saved in Marketing Nexus (see list_linkable_accounts), then import its history in the background. If the client already tracks a different account on that platform, pass add: true to track both, or replace: true to swap (the old one stops syncing, its history stays). Use platform GOOGLE_LSA for Local Services.",
     inputSchema: {
       type: "object",
-      properties: { client: clientProp, platform: platformProp, account_id: accountProp, connection_id: { type: "string", description: "Optional: which saved login to use (from list_linkable_accounts). Default: the first that can reach the account." }, replace: { type: "boolean" } },
+      properties: { client: clientProp, platform: platformProp, account_id: accountProp, connection_id: { type: "string", description: "Optional: which saved login to use (from list_linkable_accounts). Default: the first that can reach the account." }, add: { type: "boolean", description: "Track this account alongside the client's other accounts on the platform." }, replace: { type: "boolean", description: "Swap: stop syncing the client's other accounts on the platform." } },
       required: ["client", "platform", "account_id"],
       additionalProperties: false,
     },

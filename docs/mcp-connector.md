@@ -27,7 +27,7 @@ Set `MCP_READ_ONLY=true` to switch the write tools off and go back to read-only.
 | `delete_budget` | Deletes one budget (needs `confirm: true`) and stops last month's matching budget from re-creating it |
 | `set_campaign_included` | Includes or leaves out a campaign from a client's reports, pacing and alerts |
 | `set_include_new_campaigns` | Whether new campaigns in an account start out included |
-| `link_ad_account` | Links an ad account to a client with a login already saved in the app, then imports history. Replacing a client's existing account on that platform needs `replace: true`. |
+| `link_ad_account` | Links an ad account to a client with a login already saved in the app, then imports history. If the client already tracks another account on that platform, pass `add: true` to track both or `replace: true` to swap. |
 | `stop_tracking_ad_account` | Stops syncing an account (needs `confirm: true`); history stays |
 | `remove_ad_account` | Permanently removes an account that is no longer tracked, with its stored history (needs `confirm: true`) |
 

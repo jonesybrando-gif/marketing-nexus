@@ -20,10 +20,12 @@ export interface PickRow {
   current: boolean;
 }
 
-export function AccountChoice({ clientId, connectionId, rows, google, defaultLsa, back }: { clientId: string; connectionId: string; rows: PickRow[]; google: boolean; defaultLsa: boolean; /** The client tab to return to after linking (already checked as safe). */ back?: string | null }) {
+export function AccountChoice({ clientId, connectionId, rows, google, defaultLsa, tracked, back }: { clientId: string; connectionId: string; rows: PickRow[]; google: boolean; defaultLsa: boolean; /** Accounts this client already tracks on this platform. */ tracked: { externalId: string; name: string }[]; /** The client tab to return to after linking (already checked as safe). */ back?: string | null }) {
   const [state, action, pending] = useActionState(linkClientAccountAction.bind(null, clientId, connectionId), undefined);
   const form = useFormSubmit(action);
   const [chosen, setChosen] = useState(rows.find((r) => r.current)?.externalId ?? (rows.length === 1 ? rows[0].externalId : ""));
+  // Only a new account can push another one out; re-linking one already tracked leaves the rest alone.
+  const others = chosen && !tracked.some((t) => t.externalId === chosen) ? tracked : [];
   return (
     <form {...form} className="flex flex-col gap-4">
       {back && <input type="hidden" name="back" value={back} />}
@@ -50,11 +52,18 @@ export function AccountChoice({ clientId, connectionId, rows, google, defaultLsa
           <label className="flex items-center gap-2"><input type="checkbox" name="lsa" defaultChecked={defaultLsa} className="h-4 w-4 accent-[var(--brand)]" /> Local Services Ads</label>
         </fieldset>
       )}
+      {others.length > 0 && (
+        <fieldset className="flex flex-col gap-2 text-sm">
+          <legend className="mb-1 text-xs font-medium text-text-2">This client already tracks {others.map((t) => `${t.name} (${t.externalId})`).join(", ")}</legend>
+          <label className="flex items-center gap-2"><input type="radio" name="mode" value="add" defaultChecked className="h-4 w-4 accent-[var(--brand)]" /> Track both</label>
+          <label className="flex items-center gap-2"><input type="radio" name="mode" value="replace" className="h-4 w-4 accent-[var(--brand)]" /> Replace it (it stops syncing and keeps its history)</label>
+        </fieldset>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending || !chosen}>{pending ? "Linking…" : "Link to this client"}</Button>
         {state?.error && <p className="text-sm text-critical-ink" role="alert">{state.error}</p>}
       </div>
-      <p className="text-xs text-text-3">A client has one account per platform. Linking a different one replaces the current one, which stops syncing and keeps its history. One account can be shared by several clients, each counting only the campaigns chosen for it. About 13 months of history imports in the background.</p>
+      <p className="text-xs text-text-3">A client can track several accounts on one platform. One account can be shared by several clients, each counting only the campaigns chosen for it. About 13 months of history imports in the background.</p>
     </form>
   );
 }
