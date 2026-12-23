@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { DisconnectButton } from "./disconnect-button";
+import { RenameConnection } from "./rename-connection";
 import { TokenConnectForm } from "./token-connect-form";
 
 const STATE_BADGE: Record<IntegrationState, { label: string; variant: "neutral" | "warning" | "info" | "good" }> = {
@@ -97,6 +98,7 @@ export async function AdPlatformManage({ user, info }: { user: SessionUser; info
                 {c.status !== "DISCONNECTED" && <DisconnectButton connectionId={c.id} />}
               </div>
             )}
+            {admin && c.status !== "DISCONNECTED" && <RenameConnection connectionId={c.id} label={c.label} />}
           </div>
         );
       })}

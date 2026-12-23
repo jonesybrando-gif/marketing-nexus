@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db";
 import { requireAdmin, requireClientEdit } from "@/server/access";
 import { disconnectPlatformConnection } from "@/server/integrations/disconnect";
+import { RenameConnectionError, renamePlatformConnection } from "@/server/integrations/rename";
 import { getAdapter } from "@/server/integrations/registry";
 import { storeTokens, withAccessToken } from "@/server/integrations/tokens";
 import { IntegrationError } from "@/server/integrations/errors";
@@ -115,6 +116,19 @@ export async function disconnectConnection(connectionId: string): Promise<void> 
   await disconnectPlatformConnection(user.agencyId, connection.id);
   revalidatePath("/integrations", "layout");
   revalidatePath("/clients");
+}
+
+/** Change the name a login is shown under (admins only). */
+export async function renameConnection(connectionId: string, _prev: LinkState, form: FormData): Promise<LinkState> {
+  const user = await requireAdmin();
+  try {
+    await renamePlatformConnection(user.agencyId, connectionId, String(form.get("label") ?? ""));
+  } catch (e) {
+    if (e instanceof RenameConnectionError) return { errors: [e.message] };
+    throw e;
+  }
+  revalidatePath("/integrations", "layout");
+  return { ok: "Name saved." };
 }
 
 /** Manual "Refresh now" for one live account. */
